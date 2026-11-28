@@ -2,9 +2,11 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
+  BarChart3,
   ChevronRight,
   Flame,
   Gauge,
+  LayoutList,
   Mountain,
   RefreshCw,
   Snowflake,
@@ -21,8 +23,10 @@ import {
   snowHeatColor,
   snowTextClass,
 } from '../utils/weather.ts';
+import { SnowTimelineChart } from './SnowTimelineChart.tsx';
 
-type SortKey = 'snow5d' | 'snow24h' | 'snow10d' | 'snotelDepth' | 'pctNormal' | 'quality';
+type SortKey = 'snow5d' | 'snow24h' | 'snow10d' | 'snow15d' | 'snotelDepth' | 'pctNormal' | 'quality';
+type ViewMode = 'timeline' | 'table';
 
 interface LeaderboardViewProps {
   items: ResortLeaderboardItem[];
@@ -51,6 +55,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const [passFilter, setPassFilter] = useState<'all' | PassType>('all');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('snow5d');
+  const [viewMode, setViewMode] = useState<ViewMode>('timeline');
 
   const top5d = useMemo(
     () => [...items].sort((a, b) => b.snow5dIn - a.snow5dIn)[0],
@@ -79,6 +84,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     return list.sort((a, b) => {
       if (sortBy === 'snow24h') return b.snow24hIn - a.snow24hIn;
       if (sortBy === 'snow10d') return b.snow10dIn - a.snow10dIn;
+      if (sortBy === 'snow15d') return b.snow15dIn - a.snow15dIn;
       if (sortBy === 'snotelDepth') return (b.snotelDepthIn ?? -1) - (a.snotelDepthIn ?? -1);
       if (sortBy === 'pctNormal') return (b.snotelPctNormal ?? -1) - (a.snotelPctNormal ?? -1);
       if (sortBy === 'quality') return b.powderQuality.score - a.powderQuality.score;
@@ -100,7 +106,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-8 text-center">
           <Snowflake className="w-8 h-8 text-sky-400 animate-spin mx-auto mb-3" />
           <p className="text-slate-200 font-medium">
-            Running 5-model APEX Blend across 35 North American ski resorts...
+            Running 5-model Wet-Bulb APEX Blend & 30-day snow timelines across 35 resorts...
           </p>
           <p className="text-xs text-slate-400 mt-1">
             Querying Open-Meteo (HRRR, Euro, GFS, GEM, ICON) + USDA SNOTEL + NOAA NWS Alerts
@@ -236,10 +242,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </div>
           <div className="mt-1">
             <div className="text-sm font-semibold text-white">
-              5 Models · Dynamic Kuchera SLR
+              30-Day Snow Timelines · Wet-Bulb SLR
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              HRRR/Best Match + Euro + GFS + GEM + ICON at mid-mountain elevation.
+              Past 15d + Last 24h SNOTEL + Next 15d 5-Model Blend at mid-mountain elevation.
             </p>
           </div>
           {generatedAt && (
@@ -269,7 +275,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           ))}
         </div>
 
-        {/* Right filters: Favorites, Pass, Sort */}
+        {/* Right filters: Favorites, Pass, Sort, View Toggle */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setFavoritesOnly((v) => !v)}
@@ -305,126 +311,210 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               <option value="snow5d">Sort: 5-Day Snow</option>
               <option value="snow24h">Sort: Next 24h</option>
               <option value="snow10d">Sort: 10-Day Snow</option>
+              <option value="snow15d">Sort: 15-Day Snow</option>
               <option value="snotelDepth">Sort: SNOTEL Depth</option>
               <option value="pctNormal">Sort: % of Normal</option>
               <option value="quality">Sort: Powder Quality</option>
             </select>
           </div>
+
+          <div className="hidden md:flex items-center bg-slate-950/80 border border-slate-700 rounded-xl p-0.5">
+            <button
+              onClick={() => setViewMode('timeline')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
+                viewMode === 'timeline'
+                  ? 'bg-sky-500/20 text-sky-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="30-Day Snow Timeline Cards"
+            >
+              <BarChart3 className="w-3.5 h-3.5" /> Timelines
+            </button>
+            <button
+              onClick={() => setViewMode('table')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-sky-500/20 text-sky-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="Compact Table View"
+            >
+              <LayoutList className="w-3.5 h-3.5" /> Table
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Mobile-First Resort Cards (< md) */}
-      <div className="md:hidden space-y-3">
-        {filtered.length === 0 ? (
-          <div className="p-8 rounded-2xl bg-slate-900/80 border border-slate-800 text-center text-sm text-slate-400">
-            No resorts match your current filters.
-          </div>
-        ) : (
-          filtered.map((item) => {
-            const isFav = favorites.includes(item.resort.id);
-            const hasPowderAlert = alertResortIds.has(item.resort.id);
-            return (
-              <div
-                key={item.resort.id}
-                onClick={() => onSelectResort(item.resort.id)}
-                className="p-4 rounded-2xl bg-slate-900/85 border border-slate-800 active:scale-[0.99] transition cursor-pointer space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleFavorite(item.resort.id);
-                      }}
-                      className="mt-0.5 shrink-0"
-                    >
-                      <Star
-                        className={`w-4 h-4 ${
-                          isFav ? 'text-amber-400 fill-amber-400' : 'text-slate-600'
-                        }`}
-                      />
-                    </button>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-white text-base truncate">
-                          {item.resort.name}
-                        </span>
-                        <span className="text-xs text-slate-400">{item.resort.state}</span>
-                        {hasPowderAlert && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                            POW
+      {/* DEFAULT VIEW: 30-DAY SNOW TIMELINE CARDS FOR EVERY RESORT */}
+      {viewMode === 'timeline' ? (
+        <div className="space-y-4">
+          {filtered.length === 0 ? (
+            <div className="p-12 rounded-2xl bg-slate-900/80 border border-slate-800 text-center text-sm text-slate-400">
+              No resorts match your current filters.
+            </div>
+          ) : (
+            filtered.map((item) => {
+              const isFav = favorites.includes(item.resort.id);
+              const hasPowderAlert = alertResortIds.has(item.resort.id);
+
+              return (
+                <div
+                  key={item.resort.id}
+                  className="rounded-2xl bg-slate-900/85 border border-slate-800 hover:border-slate-600/90 transition overflow-hidden shadow-lg"
+                >
+                  {/* Card Top Bar */}
+                  <div
+                    onClick={() => onSelectResort(item.resort.id)}
+                    className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-slate-800/40 transition"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleFavorite(item.resort.id);
+                        }}
+                        className="p-1 rounded-lg hover:bg-slate-700/60 transition cursor-pointer shrink-0"
+                        title={isFav ? 'Remove favorite' : 'Add to favorites'}
+                      >
+                        <Star
+                          className={`w-4 h-4 ${
+                            isFav
+                              ? 'text-amber-400 fill-amber-400'
+                              : 'text-slate-600 hover:text-slate-400'
+                          }`}
+                        />
+                      </button>
+
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base sm:text-lg font-extrabold text-white tracking-tight">
+                            {item.resort.name}
+                          </h3>
+                          <span className="text-xs font-medium text-slate-400">
+                            {item.resort.state} · {item.resort.regionLabel}
                           </span>
-                        )}
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/80">
+                            {item.resort.pass}
+                          </span>
+                          {hasPowderAlert && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                              POW ALERT
+                            </span>
+                          )}
+                          {item.topAlertEvent && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              <AlertTriangle className="w-2.5 h-2.5" />
+                              {item.topAlertEvent}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-slate-400">
+                          <span className="font-mono-num">
+                            {item.resort.midElevationFt.toLocaleString()} ft mid
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <span
+                              className="w-2 h-2 rounded-full"
+                              style={{ backgroundColor: item.powderQuality.color }}
+                            />
+                            <span className="text-slate-200 font-medium">
+                              {item.powderQuality.label}
+                            </span>
+                            <span className="font-mono-num text-slate-500">
+                              ({item.powderQuality.avgSlr}:1)
+                            </span>
+                          </span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.2 rounded border ${confidenceBadgeClass(
+                              item.confidence
+                            )}`}
+                          >
+                            {item.confidence} Conf
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-xs text-slate-400 mt-0.5">
-                        {item.powderQuality.label} · {item.powderQuality.avgSlr}:1 · {item.tempNowF}°F
+                    </div>
+
+                    {/* Right Quick Telemetry Pills + Open CTA */}
+                    <div className="flex flex-wrap items-center gap-3 sm:gap-4 font-mono-num text-xs">
+                      {item.snotelDepthIn !== null && (
+                        <div className="text-right">
+                          <div className="text-[10px] text-slate-500 uppercase font-sans">SNOTEL Base</div>
+                          <div className="font-bold text-indigo-300">
+                            {formatInches(item.snotelDepthIn)}
+                            {item.snotelPctNormal !== null && (
+                              <span
+                                className={`ml-1 text-[11px] font-normal ${
+                                  item.snotelPctNormal >= 100
+                                    ? 'text-emerald-400'
+                                    : item.snotelPctNormal >= 75
+                                    ? 'text-amber-300'
+                                    : 'text-rose-400'
+                                }`}
+                              >
+                                ({item.snotelPctNormal}%)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="hidden sm:block text-right">
+                        <div className="text-[10px] text-slate-500 uppercase font-sans">Now · Snow Lvl</div>
+                        <div className="text-slate-200 flex items-center gap-2">
+                          <span className="inline-flex items-center gap-0.5">
+                            <Thermometer className="w-3 h-3 text-sky-400" />
+                            {item.tempNowF}°F
+                          </span>
+                          <span className="text-slate-500">·</span>
+                          <span className="text-sky-300">
+                            {(item.snowLevelNowFt / 1000).toFixed(1)}k ft
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700 text-sky-300 font-sans text-xs font-semibold hover:border-sky-400">
+                        Details <ChevronRight className="w-3.5 h-3.5" />
                       </div>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <div className={`text-xl font-extrabold font-mono-num ${snowTextClass(item.snow5dIn)}`}>
-                      {formatInches(item.snow5dIn)}
-                    </div>
-                    <div className="text-[10px] font-mono-num text-slate-500">5-day</div>
+
+                  {/* 30-Day OpenSnow-Style Bar Timeline */}
+                  <div
+                    onClick={() => onSelectResort(item.resort.id)}
+                    className="px-3 pb-3 cursor-pointer"
+                  >
+                    <SnowTimelineChart timeline={item.timeline} compact />
                   </div>
                 </div>
-
-                <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-800/80 text-center font-mono-num text-xs">
-                  <div>
-                    <div className="text-[10px] text-slate-500">4p→8a</div>
-                    <div className="font-bold text-cyan-300">{formatInches(item.overnightRefillIn)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-slate-500">24h</div>
-                    <div className="font-bold text-sky-300">{formatInches(item.snow24hIn)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-slate-500">10-Day</div>
-                    <div className="font-bold text-slate-200">{formatInches(item.snow10dIn)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-slate-500">SNOTEL</div>
-                    <div className="font-bold text-indigo-300">
-                      {item.snotelDepthIn !== null ? formatInches(item.snotelDepthIn) : '—'}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Desktop Forecast Leaderboard Table (>= md) */}
-      <div className="hidden md:block rounded-2xl bg-slate-900/80 border border-slate-800 overflow-hidden shadow-xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
-                <th className="py-3 pl-4 pr-2 w-10"></th>
-                <th className="py-3 px-3">Resort</th>
-                <th className="py-3 px-3 text-right">24h</th>
-                <th className="py-3 px-3 text-right">5-Day (Range)</th>
-                <th className="py-3 px-3 hidden md:table-cell">5-Day Daily Trend</th>
-                <th className="py-3 px-3 text-right">10-Day</th>
-                <th className="py-3 px-3 hidden lg:table-cell">Powder Quality</th>
-                <th className="py-3 px-3 text-right hidden sm:table-cell">SNOTEL Base</th>
-                <th className="py-3 px-3 text-right hidden xl:table-cell">Current Mtn</th>
-                <th className="py-3 pl-2 pr-4 w-8"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="py-12 text-center text-sm text-slate-400">
-                    No resorts match your current filters.
-                  </td>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        /* COMPACT TABLE VIEW */
+        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 overflow-hidden shadow-xl">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
+                  <th className="py-3 pl-4 pr-2 w-10"></th>
+                  <th className="py-3 px-3">Resort</th>
+                  <th className="py-3 px-3 text-right">24h</th>
+                  <th className="py-3 px-3 text-right">5-Day (Range)</th>
+                  <th className="py-3 px-3">5-Day Trend</th>
+                  <th className="py-3 px-3 text-right">10-Day</th>
+                  <th className="py-3 px-3 text-right">15-Day</th>
+                  <th className="py-3 px-3 hidden lg:table-cell">Powder Quality</th>
+                  <th className="py-3 px-3 text-right">SNOTEL Base</th>
+                  <th className="py-3 px-3 text-right hidden xl:table-cell">Current Mtn</th>
+                  <th className="py-3 pl-2 pr-4 w-8"></th>
                 </tr>
-              ) : (
-                filtered.map((item) => {
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {filtered.map((item) => {
                   const isFav = favorites.includes(item.resort.id);
-                  const hasPowderAlert = alertResortIds.has(item.resort.id);
-
                   return (
                     <tr
                       key={item.resort.id}
@@ -438,78 +528,33 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           onToggleFavorite(item.resort.id);
                         }}
                       >
-                        <button
-                          className="p-1 rounded-lg hover:bg-slate-700/60 transition cursor-pointer"
-                          title={isFav ? 'Remove favorite' : 'Add to favorites'}
-                        >
-                          <Star
-                            className={`w-4 h-4 ${
-                              isFav
-                                ? 'text-amber-400 fill-amber-400'
-                                : 'text-slate-600 group-hover:text-slate-400'
-                            }`}
-                          />
-                        </button>
+                        <Star
+                          className={`w-4 h-4 ${
+                            isFav ? 'text-amber-400 fill-amber-400' : 'text-slate-600'
+                          }`}
+                        />
                       </td>
-
                       <td className="py-3.5 px-3">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-100 group-hover:text-sky-300 transition">
-                            {item.resort.name}
-                          </span>
-                          <span className="text-xs text-slate-400">
-                            {item.resort.state}
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/80 hidden sm:inline">
-                            {item.resort.pass}
-                          </span>
-                          {hasPowderAlert && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                              POW ALERT
-                            </span>
-                          )}
+                        <div className="font-semibold text-slate-100 group-hover:text-sky-300">
+                          {item.resort.name}, <span className="text-slate-400 font-normal">{item.resort.state}</span>
                         </div>
-                        <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-500">
-                          <span>
-                            {item.resort.midElevationFt.toLocaleString()} ft mid
-                          </span>
-                          {item.topAlertEvent && (
-                            <span className="inline-flex items-center gap-1 text-amber-300/90 truncate max-w-[200px]">
-                              <AlertTriangle className="w-3 h-3 shrink-0" />
-                              {item.topAlertEvent}
-                            </span>
-                          )}
+                        <div className="text-xs text-slate-500">
+                          {item.resort.midElevationFt.toLocaleString()} ft · {item.resort.pass}
                         </div>
                       </td>
-
-                      {/* 24h */}
+                      <td className="py-3.5 px-3 text-right font-mono-num text-sm font-bold text-sky-300">
+                        {formatInches(item.snow24hIn)}
+                      </td>
                       <td className="py-3.5 px-3 text-right font-mono-num">
-                        <span
-                          className={`text-sm font-bold ${snowTextClass(
-                            item.snow24hIn * 2
-                          )}`}
-                        >
-                          {formatInches(item.snow24hIn)}
-                        </span>
-                      </td>
-
-                      {/* 5-day + range */}
-                      <td className="py-3.5 px-3 text-right">
-                        <div
-                          className={`text-base font-extrabold font-mono-num ${snowTextClass(
-                            item.snow5dIn
-                          )}`}
-                        >
+                        <div className={`text-base font-extrabold ${snowTextClass(item.snow5dIn)}`}>
                           {formatInches(item.snow5dIn)}
                         </div>
-                        <div className="text-[11px] font-mono-num text-slate-500">
+                        <div className="text-[11px] text-slate-500">
                           {formatInches(item.snow5dMinIn)}–{formatInches(item.snow5dMaxIn)}
                         </div>
                       </td>
-
-                      {/* Mini 5-day sparkbars */}
-                      <td className="py-3.5 px-3 hidden md:table-cell">
-                        <div className="flex items-end gap-1.5 h-10 w-36">
+                      <td className="py-3.5 px-3">
+                        <div className="flex items-end gap-1.5 h-9 w-32">
                           {item.daily5d.map((d) => {
                             const hPct =
                               d.snowIn > 0.05
@@ -522,119 +567,49 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                                 title={`${formatShortDate(d.date)}: ${formatInches(d.snowIn)}`}
                               >
                                 <div
-                                  className="w-full rounded-t-sm transition-all"
+                                  className="w-full rounded-t-sm"
                                   style={{
                                     height: `${hPct}%`,
                                     backgroundColor: snowHeatColor(d.snowIn * 2),
                                   }}
                                 />
-                                <span className="text-[9px] font-mono-num text-slate-500 mt-0.5">
-                                  {d.snowIn >= 0.5 ? Math.round(d.snowIn) : '·'}
-                                </span>
                               </div>
                             );
                           })}
                         </div>
                       </td>
-
-                      {/* 10-day */}
-                      <td className="py-3.5 px-3 text-right font-mono-num">
-                        <span
-                          className={`text-sm font-bold ${snowTextClass(
-                            item.snow10dIn * 0.7
-                          )}`}
-                        >
-                          {formatInches(item.snow10dIn)}
-                        </span>
+                      <td className="py-3.5 px-3 text-right font-mono-num text-sm font-bold text-slate-200">
+                        {formatInches(item.snow10dIn)}
                       </td>
-
-                      {/* Powder Quality + Confidence */}
-                      <td className="py-3.5 px-3 hidden lg:table-cell">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="inline-block w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: item.powderQuality.color }}
-                          />
-                          <span className="text-xs font-medium text-slate-200">
-                            {item.powderQuality.label}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="text-[11px] font-mono-num text-slate-400">
-                            {item.powderQuality.avgSlr}:1 SLR
-                          </span>
-                          <span
-                            className={`text-[10px] px-1.5 py-0.2 rounded border ${confidenceBadgeClass(
-                              item.confidence
-                            )}`}
-                          >
-                            {item.confidence}
-                          </span>
-                        </div>
+                      <td className="py-3.5 px-3 text-right font-mono-num text-sm font-bold text-amber-300">
+                        {formatInches(item.snow15dIn)}
                       </td>
-
-                      {/* SNOTEL Base */}
-                      <td className="py-3.5 px-3 text-right hidden sm:table-cell font-mono-num">
-                        {item.snotelDepthIn !== null ? (
-                          <div>
-                            <div className="text-sm font-semibold text-slate-200">
-                              {formatInches(item.snotelDepthIn)}
-                              {item.snotelChange24hIn !== null &&
-                                item.snotelChange24hIn !== 0 && (
-                                  <span
-                                    className={`ml-1 text-[11px] ${
-                                      item.snotelChange24hIn > 0
-                                        ? 'text-cyan-300'
-                                        : 'text-slate-500'
-                                    }`}
-                                  >
-                                    ({item.snotelChange24hIn > 0 ? '+' : ''}
-                                    {item.snotelChange24hIn}&quot;)
-                                  </span>
-                                )}
-                            </div>
-                            {item.snotelPctNormal !== null && (
-                              <div
-                                className={`text-[11px] ${
-                                  item.snotelPctNormal >= 100
-                                    ? 'text-emerald-400'
-                                    : item.snotelPctNormal >= 75
-                                    ? 'text-amber-300'
-                                    : 'text-rose-400'
-                                }`}
-                              >
-                                {item.snotelPctNormal}% norm
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-600">—</span>
+                      <td className="py-3.5 px-3 hidden lg:table-cell text-xs text-slate-300">
+                        {item.powderQuality.label} ({item.powderQuality.avgSlr}:1)
+                      </td>
+                      <td className="py-3.5 px-3 text-right font-mono-num text-xs text-indigo-300">
+                        {formatInches(item.snotelDepthIn)}
+                        {item.snotelPctNormal !== null && (
+                          <div className="text-emerald-400">{item.snotelPctNormal}%</div>
                         )}
                       </td>
-
-                      {/* Current Temp / Wind */}
                       <td className="py-3.5 px-3 text-right hidden xl:table-cell font-mono-num text-xs text-slate-300">
-                        <div className="flex items-center justify-end gap-1">
-                          <Thermometer className="w-3 h-3 text-sky-400" />
-                          {item.tempNowF}°F
-                        </div>
-                        <div className="flex items-center justify-end gap-1 text-slate-500 mt-0.5">
-                          <Wind className="w-3 h-3" />
-                          {item.windNowMph} mph
+                        <div>{item.tempNowF}°F</div>
+                        <div className="text-slate-500 flex items-center justify-end gap-0.5">
+                          <Wind className="w-3 h-3" /> {item.windNowMph}m
                         </div>
                       </td>
-
-                      <td className="py-3.5 pl-2 pr-4 text-slate-500 group-hover:text-sky-300">
+                      <td className="py-3.5 pl-2 pr-4 text-slate-500">
                         <ChevronRight className="w-4 h-4" />
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

@@ -53,6 +53,7 @@ import {
   weatherCodeLabel,
   windDirectionLabel,
 } from '../utils/weather.ts';
+import { SnowTimelineChart } from './SnowTimelineChart.tsx';
 
 type DetailSubTab = 'forecast' | 'ops' | 'forecasters' | 'models' | 'snotel';
 
@@ -338,6 +339,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             );
           })}
         </div>
+      )}
+
+      {/* 30-Day OpenSnow-Style Past + Future Snow Timeline */}
+      {data.timeline && (
+        <SnowTimelineChart timeline={data.timeline} />
       )}
 
       {/* 5:30 AM First Chair Quick Call Strip */}

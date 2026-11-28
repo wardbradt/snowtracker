@@ -264,6 +264,19 @@ export interface LocalForecasterHub {
   localBlogPosts: MeteorologistPost[];
 }
 
+export interface SnowTimelineDay {
+  date: string; // YYYY-MM-DD
+  snowIn: number;
+}
+
+export interface SnowTimeline30d {
+  past15: SnowTimelineDay[]; // 15 days oldest -> most recent (today/yesterday)
+  next15: SnowTimelineDay[]; // 15 days starting today -> +14 days
+  last24hIn: number;
+  last24hSource: 'SNOTEL' | 'Modeled';
+  last24hTimestamp: string;
+}
+
 export interface ResortLeaderboardItem {
   resort: Resort;
   snow24hIn: number;
@@ -271,10 +284,12 @@ export interface ResortLeaderboardItem {
   snow72hIn: number;
   snow5dIn: number;
   snow10dIn: number;
+  snow15dIn: number;
   snow5dMinIn: number;
   snow5dMaxIn: number;
   overnightRefillIn: number;
   daily5d: { date: string; snowIn: number }[];
+  timeline: SnowTimeline30d;
   tempNowF: number;
   wetBulbNowF: number;
   windNowMph: number;
@@ -320,6 +335,7 @@ export interface ResortDetailResponse {
   aspectGuidance: AspectGuidance;
   powderQuality5d: PowderQuality;
   confidence5d: 'High' | 'Medium' | 'Low';
+  timeline: SnowTimeline30d;
   daily: DailyForecastPoint[];
   hourly: HourlyForecastPoint[];
   models: ModelSummary[];
