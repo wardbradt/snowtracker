@@ -42,6 +42,22 @@ const M_TO_FT = 3.28084;
 const MODELS_PARAM = WEATHER_MODELS.map((m) => m.id).join(',');
 const EXTENDED_MODELS_PARAM = 'best_match,gfs_seamless,ecmwf_ifs025';
 
+async function fetchOpenMeteoWithRetry(url: string, timeoutMs = 20000): Promise<Response> {
+  const delays = [0, 800, 2000];
+  let lastRes: Response | null = null;
+  for (let attempt = 0; attempt < delays.length; attempt++) {
+    if (delays[attempt] > 0) {
+      await new Promise((r) => setTimeout(r, delays[attempt]));
+    }
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    if (res.ok || (res.status !== 429 && res.status < 500)) {
+      return res;
+    }
+    lastRes = res;
+  }
+  return lastRes!;
+}
+
 export function getElevationForBand(resort: Resort, band: ElevationBand): number {
   if (band === 'base') return resort.baseElevationFt;
   if (band === 'summit') return resort.summitElevationFt;
@@ -183,10 +199,32 @@ function buildTimeline30d(params: {
     });
   }
 
-  // Fallback if extended API failed: use apexDaily
-  if (next15.length === 0) {
-    for (const d of apexDaily) {
-      next15.push({ date: d.date, snowIn: d.snowIn });
+  // Fallback if extended API failed: generate 15 past dates ending today + pad next15 to 15 days
+  const addDaysIso = (baseIso: string, delta: number): string => {
+    const [y, m, d] = baseIso.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + delta));
+    return dt.toISOString().slice(0, 10);
+  };
+
+  if (past15.length < 15) {
+    past15.length = 0;
+    for (let offset = -14; offset <= 0; offset++) {
+      past15.push({
+        date: addDaysIso(todayStr, offset),
+        snowIn: offset === 0 ? last24hIn : 0,
+      });
+    }
+  }
+
+  if (next15.length < 15) {
+    const existing = new Map(next15.map((d) => [d.date, d.snowIn]));
+    next15.length = 0;
+    for (let offset = 0; offset < 15; offset++) {
+      const date = addDaysIso(todayStr, offset);
+      next15.push({
+        date,
+        snowIn: existing.get(date) ?? apexByDate.get(date) ?? 0,
+      });
     }
   }
 
@@ -232,8 +270,8 @@ export async function fetchResortDetail(
     ];
 
     const [weatherRes, extendedRes, snotel, multiStations, alerts] = await Promise.all([
-      fetch(hourlyUrl, { signal: AbortSignal.timeout(15000) }),
-      fetch(extendedUrl, { signal: AbortSignal.timeout(12000) }).catch(() => null),
+      fetchOpenMeteoWithRetry(hourlyUrl, 15000),
+      fetchOpenMeteoWithRetry(extendedUrl, 12000).catch(() => null),
       resort.snotel ? fetchSnotelForStation(resort.snotel, 30) : Promise.resolve(null),
       allStations.length > 1
         ? fetchMultiStationSnapshots(allStations)
@@ -500,61 +538,75 @@ export async function fetchSpotlight(): Promise<SpotlightResponse> {
 }
 
 export async function fetchLeaderboard(): Promise<ResortLeaderboardItem[]> {
-  return cache.getOrSet('leaderboard:v3', 15 * 60 * 1000, async () => {
-    const chunkSize = 12;
+  return cache.getOrSet('leaderboard:v3', 30 * 60 * 1000, async () => {
+    const chunkSize = 18;
     const chunks: Resort[][] = [];
     for (let i = 0; i < RESORTS.length; i += chunkSize) {
       chunks.push(RESORTS.slice(i, i + chunkSize));
     }
 
-    const [snotelSummaries, stateAlerts, ...chunkResults] = await Promise.all([
+    // Fetch SNOTEL, NWS alerts, and 1 single 35-resort daily extended call in parallel
+    const allLats = RESORTS.map((r) => r.lat).join(',');
+    const allLons = RESORTS.map((r) => r.lon).join(',');
+    const allElevs = RESORTS.map((r) => Math.round(r.midElevationFt * FT_TO_M)).join(',');
+    const extendedAllUrl =
+      `https://api.open-meteo.com/v1/forecast` +
+      `?latitude=${allLats}&longitude=${allLons}&elevation=${allElevs}` +
+      `&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min` +
+      `&temperature_unit=fahrenheit&precipitation_unit=inch` +
+      `&timezone=auto&past_days=14&forecast_days=15&models=${EXTENDED_MODELS_PARAM}`;
+
+    const [snotelSummaries, stateAlerts, extendedAllRes] = await Promise.all([
       fetchAllSnotelSummaries(),
       fetchWinterAlertsByState(),
-      ...chunks.map(async (chunk) => {
-        const lats = chunk.map((r) => r.lat).join(',');
-        const lons = chunk.map((r) => r.lon).join(',');
-        const elevs = chunk.map((r) => Math.round(r.midElevationFt * FT_TO_M)).join(',');
+      fetchOpenMeteoWithRetry(extendedAllUrl, 18000).catch(() => null),
+    ]);
 
-        const hourlyUrl =
-          `https://api.open-meteo.com/v1/forecast` +
-          `?latitude=${lats}&longitude=${lons}&elevation=${elevs}` +
-          `&hourly=temperature_2m,relative_humidity_2m,precipitation,snowfall,wind_speed_10m,wind_gusts_10m,freezing_level_height,weather_code` +
-          `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch` +
-          `&timezone=auto&forecast_days=10&models=${MODELS_PARAM}`;
+    let extendedByResortId = new Map<string, OpenMeteoDailyExtendedResponse>();
+    if (extendedAllRes && extendedAllRes.ok) {
+      const extJson = (await extendedAllRes.json()) as
+        | OpenMeteoDailyExtendedResponse
+        | OpenMeteoDailyExtendedResponse[];
+      const extArr = Array.isArray(extJson) ? extJson : [extJson];
+      RESORTS.forEach((r, idx) => {
+        if (extArr[idx]) extendedByResortId.set(r.id, extArr[idx]);
+      });
+    }
 
-        const extendedUrl =
-          `https://api.open-meteo.com/v1/forecast` +
-          `?latitude=${lats}&longitude=${lons}&elevation=${elevs}` +
-          `&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min` +
-          `&temperature_unit=fahrenheit&precipitation_unit=inch` +
-          `&timezone=auto&past_days=14&forecast_days=15&models=${EXTENDED_MODELS_PARAM}`;
+    // Fetch hourly multi-model chunks sequentially with retry to avoid Open-Meteo 429 burst limits
+    const chunkResults: {
+      resort: Resort;
+      payload: OpenMeteoResponse;
+      extended?: OpenMeteoDailyExtendedResponse;
+    }[][] = [];
 
-        const [hourlyRes, extendedRes] = await Promise.all([
-          fetch(hourlyUrl, { signal: AbortSignal.timeout(20000) }),
-          fetch(extendedUrl, { signal: AbortSignal.timeout(15000) }).catch(() => null),
-        ]);
+    for (const chunk of chunks) {
+      const lats = chunk.map((r) => r.lat).join(',');
+      const lons = chunk.map((r) => r.lon).join(',');
+      const elevs = chunk.map((r) => Math.round(r.midElevationFt * FT_TO_M)).join(',');
 
-        if (!hourlyRes.ok) {
-          throw new Error(`Open-Meteo batch failed (${hourlyRes.status})`);
-        }
-        const hourlyJson = (await hourlyRes.json()) as OpenMeteoResponse | OpenMeteoResponse[];
-        const hourlyArr = Array.isArray(hourlyJson) ? hourlyJson : [hourlyJson];
+      const hourlyUrl =
+        `https://api.open-meteo.com/v1/forecast` +
+        `?latitude=${lats}&longitude=${lons}&elevation=${elevs}` +
+        `&hourly=temperature_2m,relative_humidity_2m,precipitation,snowfall,wind_speed_10m,wind_gusts_10m,freezing_level_height,weather_code` +
+        `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch` +
+        `&timezone=auto&forecast_days=10&models=${MODELS_PARAM}`;
 
-        let extArr: OpenMeteoDailyExtendedResponse[] = [];
-        if (extendedRes && extendedRes.ok) {
-          const extJson = (await extendedRes.json()) as
-            | OpenMeteoDailyExtendedResponse
-            | OpenMeteoDailyExtendedResponse[];
-          extArr = Array.isArray(extJson) ? extJson : [extJson];
-        }
+      const hourlyRes = await fetchOpenMeteoWithRetry(hourlyUrl, 20000);
+      if (!hourlyRes.ok) {
+        throw new Error(`Open-Meteo batch failed (${hourlyRes.status})`);
+      }
+      const hourlyJson = (await hourlyRes.json()) as OpenMeteoResponse | OpenMeteoResponse[];
+      const hourlyArr = Array.isArray(hourlyJson) ? hourlyJson : [hourlyJson];
 
-        return chunk.map((resort, idx) => ({
+      chunkResults.push(
+        chunk.map((resort, idx) => ({
           resort,
           payload: hourlyArr[idx],
-          extended: extArr[idx],
-        }));
-      }),
-    ]);
+          extended: extendedByResortId.get(resort.id),
+        }))
+      );
+    }
 
     const items: ResortLeaderboardItem[] = [];
 
