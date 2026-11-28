@@ -54,19 +54,16 @@ function parseRoute(pathname: string): ParsedRoute {
       return { tab: 'forecasts', resortId: rid };
     }
   }
-  if (clean === '/resorts' || clean === '/forecasts') {
-    return { tab: 'forecasts', resortId: null };
-  }
+  if (clean === '/spotlight') return { tab: 'spotlight', resortId: null };
   if (clean === '/daily-snow') return { tab: 'daily-snow', resortId: null };
   if (clean === '/map') return { tab: 'map', resortId: null };
   if (clean === '/avalanche') return { tab: 'avalanche', resortId: null };
-  return { tab: 'spotlight', resortId: null };
+  return { tab: 'forecasts', resortId: null };
 }
 
 function routePathFor(tab: ActiveTab, resortId: string | null): string {
   if (resortId) return `/resort/${encodeURIComponent(resortId)}`;
-  if (tab === 'spotlight') return '/';
-  if (tab === 'forecasts') return '/resorts';
+  if (tab === 'forecasts') return '/';
   return `/${tab}`;
 }
 
@@ -250,7 +247,7 @@ export const App: React.FC = () => {
             onToggleFavorite={
               selectedResortId ? () => toggleFavorite(selectedResortId) : undefined
             }
-            onBack={() => navigate('spotlight', null)}
+            onBack={() => navigate('forecasts', null)}
           />
         ) : activeTab === 'spotlight' ? (
           <SpotlightView

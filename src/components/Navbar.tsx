@@ -79,8 +79,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, []);
 
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'spotlight', label: 'Snowbird vs Palisades', icon: <Mountain className="w-4 h-4" /> },
     { id: 'forecasts', label: 'All Resorts', icon: <Snowflake className="w-4 h-4" /> },
+    { id: 'spotlight', label: 'Snowbird vs Palisades', icon: <Mountain className="w-4 h-4" /> },
     { id: 'daily-snow', label: 'Daily Snow', icon: <Newspaper className="w-4 h-4" /> },
     { id: 'map', label: 'Radar & Map', icon: <MapIcon className="w-4 h-4" /> },
     { id: 'avalanche', label: 'Avalanche', icon: <ShieldAlert className="w-4 h-4" /> },
