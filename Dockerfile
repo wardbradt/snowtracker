@@ -12,11 +12,11 @@ RUN npm run build
 FROM node:22-slim AS runner
 WORKDIR /app
 
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm install -g tsx
+
 ENV NODE_ENV=production
 ENV PORT=8080
-
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm install --no-save tsx
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server ./server
@@ -24,4 +24,4 @@ COPY --from=builder /app/shared ./shared
 
 EXPOSE 8080
 
-CMD ["./node_modules/.bin/tsx", "server/index.ts"]
+CMD ["tsx", "server/index.ts"]
