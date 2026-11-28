@@ -1,0 +1,231 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Clock,
+  ExternalLink,
+  ShieldAlert,
+} from 'lucide-react';
+import type { AvalancheZone } from '../../shared/types.ts';
+
+interface AvalancheViewProps {
+  zones: AvalancheZone[];
+  loading: boolean;
+}
+
+const DANGER_LABELS: Record<number, { label: string; color: string }> = {
+  5: { label: 'Extreme (5)', color: '#111827' },
+  4: { label: 'High (4)', color: '#ef4444' },
+  3: { label: 'Considerable (3)', color: '#f97316' },
+  2: { label: 'Moderate (2)', color: '#facc15' },
+  1: { label: 'Low (1)', color: '#22c55e' },
+};
+
+export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) => {
+  const [stateFilter, setStateFilter] = useState<string>('ALL');
+  const [minDanger, setMinDanger] = useState<number>(-1);
+
+  const states = useMemo(
+    () => Array.from(new Set(zones.map((z) => z.state).filter(Boolean))).sort(),
+    [zones]
+  );
+
+  const counts = useMemo(() => {
+    const c = { highPlus: 0, considerable: 0, moderate: 0, low: 0, warnings: 0 };
+    for (const z of zones) {
+      if (z.hasWarning) c.warnings++;
+      if (z.dangerLevel >= 4) c.highPlus++;
+      else if (z.dangerLevel === 3) c.considerable++;
+      else if (z.dangerLevel === 2) c.moderate++;
+      else if (z.dangerLevel === 1) c.low++;
+    }
+    return c;
+  }, [zones]);
+
+  const filtered = useMemo(() => {
+    return zones
+      .filter((z) => {
+        if (stateFilter !== 'ALL' && z.state !== stateFilter) return false;
+        if (minDanger > 0 && z.dangerLevel < minDanger) return false;
+        return true;
+      })
+      .sort((a, b) => b.dangerLevel - a.dangerLevel || a.name.localeCompare(b.name));
+  }, [zones, stateFilter, minDanger]);
+
+  if (loading && zones.length === 0) {
+    return (
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-12 text-center">
+        <ShieldAlert className="w-8 h-8 text-amber-400 animate-pulse mx-auto mb-3" />
+        <p className="text-slate-200 font-medium">
+          Loading live US Backcountry Forecasts from Avalanche.org (National Avalanche Center)...
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+      {/* Header & Safety Attribution */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400 mb-1">
+            <ShieldAlert className="w-3.5 h-3.5" /> Backcountry Safety · Powered by Avalanche.org / NAC
+          </div>
+          <h1 className="text-2xl font-extrabold text-white tracking-tight">
+            US Avalanche Forecast Zones
+          </h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Official North American Public Avalanche Danger Scale ratings from US Forest Service & regional avalanche centers. Always read the full official bulletin before entering backcountry terrain.
+          </p>
+        </div>
+        <a
+          href="https://avalanche.org/"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-sky-300 hover:border-sky-400 self-start"
+        >
+          Visit Avalanche.org <ExternalLink className="w-3.5 h-3.5" />
+        </a>
+      </div>
+
+      {/* Danger Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30">
+          <div className="text-xs text-rose-300 font-semibold">High / Extreme</div>
+          <div className="text-2xl font-extrabold font-mono-num text-white mt-1">
+            {counts.highPlus}
+          </div>
+        </div>
+        <div className="p-4 rounded-2xl bg-orange-500/10 border border-orange-500/30">
+          <div className="text-xs text-orange-300 font-semibold">Considerable</div>
+          <div className="text-2xl font-extrabold font-mono-num text-white mt-1">
+            {counts.considerable}
+          </div>
+        </div>
+        <div className="p-4 rounded-2xl bg-yellow-500/10 border border-yellow-500/30">
+          <div className="text-xs text-yellow-300 font-semibold">Moderate</div>
+          <div className="text-2xl font-extrabold font-mono-num text-white mt-1">
+            {counts.moderate}
+          </div>
+        </div>
+        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+          <div className="text-xs text-emerald-300 font-semibold">Low</div>
+          <div className="text-2xl font-extrabold font-mono-num text-white mt-1">
+            {counts.low}
+          </div>
+        </div>
+        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 col-span-2 sm:col-span-1">
+          <div className="text-xs text-slate-400 font-semibold">Active Warnings</div>
+          <div className="text-2xl font-extrabold font-mono-num text-amber-300 mt-1">
+            {counts.warnings}
+          </div>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/75 border border-slate-800 rounded-2xl p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => setStateFilter('ALL')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+              stateFilter === 'ALL'
+                ? 'bg-sky-500 text-slate-950'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            All States ({zones.length})
+          </button>
+          {states.map((st) => (
+            <button
+              key={st}
+              onClick={() => setStateFilter(st)}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                stateFilter === st
+                  ? 'bg-sky-500 text-slate-950'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+
+        <select
+          value={minDanger}
+          onChange={(e) => setMinDanger(Number(e.target.value))}
+          className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 border border-slate-700"
+        >
+          <option value={-1}>All Danger Ratings</option>
+          <option value={1}>Rated Zones Only (1+)</option>
+          <option value={2}>Moderate & Above (2+)</option>
+          <option value={3}>Considerable & Above (3+)</option>
+          <option value={4}>High & Extreme (4+)</option>
+        </select>
+      </div>
+
+      {/* Zones Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {filtered.map((z) => {
+          const dangerMeta = DANGER_LABELS[z.dangerLevel];
+          return (
+            <div
+              key={z.id}
+              className="rounded-2xl bg-slate-900/85 border border-slate-800 p-4 flex flex-col justify-between hover:border-slate-700 transition"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                      {z.center} · {z.state}
+                    </div>
+                    <h3 className="text-base font-bold text-white mt-0.5">
+                      {z.name}
+                    </h3>
+                  </div>
+                  <span
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold uppercase shrink-0"
+                    style={{
+                      backgroundColor: z.color || '#334155',
+                      color: z.dangerLevel === 2 ? '#0f172a' : '#ffffff',
+                    }}
+                  >
+                    {dangerMeta?.label ?? z.danger}
+                  </span>
+                </div>
+
+                {z.hasWarning && (
+                  <div className="mt-2.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-xs font-bold text-rose-300 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    Active Avalanche Warning / Watch
+                  </div>
+                )}
+
+                <p className="text-xs text-slate-300 mt-3 leading-relaxed">
+                  {z.travelAdvice || 'No active danger rating issued for this period.'}
+                </p>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500 font-mono-num flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  {z.endDate
+                    ? `Exp ${new Date(z.endDate).toLocaleDateString([], { month: 'short', day: 'numeric' })}`
+                    : z.offSeason
+                    ? 'Off-season'
+                    : 'Current'}
+                </span>
+                <a
+                  href={z.link}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 font-semibold"
+                >
+                  Full Bulletin <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

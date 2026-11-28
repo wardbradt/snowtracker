@@ -1,0 +1,393 @@
+export type RegionId =
+  | 'utah'
+  | 'colorado'
+  | 'tahoe-sierra'
+  | 'northern-rockies'
+  | 'pnw'
+  | 'southwest'
+  | 'northeast'
+  | 'canada-alaska';
+
+export type PassType = 'Ikon' | 'Epic' | 'Indy' | 'Independent';
+
+export type ElevationBand = 'base' | 'mid' | 'summit';
+
+export type WeatherModelId =
+  | 'best_match'
+  | 'ecmwf_ifs025'
+  | 'gfs_seamless'
+  | 'gem_seamless'
+  | 'icon_seamless';
+
+export interface SnotelStationRef {
+  triplet: string;
+  name: string;
+  elevationFt: number;
+  distanceMi: number;
+}
+
+export interface Resort {
+  id: string;
+  name: string;
+  state: string;
+  country: 'US' | 'CA';
+  region: RegionId;
+  regionLabel: string;
+  pass: PassType;
+  lat: number;
+  lon: number;
+  baseElevationFt: number;
+  midElevationFt: number;
+  summitElevationFt: number;
+  verticalFt: number;
+  nwsOffice?: string;
+  snotel?: SnotelStationRef;
+  secondarySnotels?: SnotelStationRef[];
+  avyCenterId?: string;
+  avyZoneId?: number;
+  webcamUrl?: string;
+  isCustom?: boolean;
+}
+
+export interface PowderQuality {
+  score: number; // 0-100
+  label:
+    | 'Blower Pow'
+    | 'Cold Dry Powder'
+    | 'Creamy Powder'
+    | 'Dense / Sierra Cement'
+    | 'Wind-Affected'
+    | 'Wet / Mixed'
+    | 'Dry / No Snow';
+  color: string;
+  avgSlr: number;
+  summary: string;
+}
+
+export interface HourlyForecastPoint {
+  time: string;
+  tempF: number;
+  wetBulbF: number;
+  precipIn: number;
+  snowIn: number; // APEX wet-bulb Kuchera SLR-adjusted snow
+  rawModelSnowIn: number;
+  rainIn: number;
+  slr: number;
+  windMph: number;
+  windGustMph: number;
+  windDirDeg: number;
+  freezingLevelFt: number;
+  snowLevelFt: number;
+  cloudCoverPct: number;
+  humidityPct: number;
+  weatherCode: number;
+  cumulativeSnowIn: number;
+}
+
+export interface DailyForecastPoint {
+  date: string;
+  dayName: string;
+  snowIn: number; // APEX Blend
+  snowMinIn: number;
+  snowMaxIn: number;
+  amSnowIn: number;
+  pmSnowIn: number;
+  nightSnowIn: number;
+  rainIn: number;
+  precipIn: number;
+  tempHighF: number;
+  tempLowF: number;
+  windMaxMph: number;
+  windGustMaxMph: number;
+  snowLevelAvgFt: number;
+  avgSlr: number;
+  powderQuality: PowderQuality;
+  confidence: 'High' | 'Medium' | 'Low';
+  weatherCode: number;
+  modelSnow: Record<WeatherModelId, number>;
+}
+
+export interface ModelSummary {
+  id: WeatherModelId | 'apex';
+  name: string;
+  shortName: string;
+  description: string;
+  color: string;
+  total24hIn: number;
+  total72hIn: number;
+  total5dIn: number;
+  total10dIn: number;
+  dailySnow: number[];
+}
+
+export interface NwsAlert {
+  id: string;
+  event: string;
+  severity: string;
+  urgency: string;
+  headline: string;
+  description: string;
+  onset?: string;
+  expires?: string;
+  senderName?: string;
+}
+
+export interface SnotelDayPoint {
+  date: string;
+  snowDepthIn: number | null;
+  sweIn: number | null;
+  medianSweIn: number | null;
+  tempF: number | null;
+}
+
+export interface SnotelHourPoint {
+  time: string;
+  snowDepthIn: number | null;
+  sweIn: number | null;
+  tempF: number | null;
+}
+
+export interface SnotelData {
+  station: SnotelStationRef;
+  currentSnowDepthIn: number | null;
+  change24hIn: number | null;
+  change72hIn: number | null;
+  overnightGainIn: number | null;
+  hourlyChange12hIn: number | null;
+  currentSweIn: number | null;
+  medianSweIn: number | null;
+  percentOfNormal: number | null;
+  currentTempF: number | null;
+  medianPeakSweIn: number | null;
+  medianPeakDate: string | null;
+  medianMeltoutDate: string | null;
+  lastUpdated: string | null;
+  history: SnotelDayPoint[];
+  hourlyHistory: SnotelHourPoint[];
+}
+
+export interface StationSnapshot {
+  station: SnotelStationRef;
+  snowDepthIn: number | null;
+  change24hIn: number | null;
+  sweIn: number | null;
+  percentOfNormal: number | null;
+  tempF: number | null;
+  lastUpdated: string | null;
+}
+
+export interface FirstChairBrief {
+  targetLabel: string; // e.g., "Tomorrow 9:00 AM" or "Today 9:00 AM"
+  overnightWindowLabel: string; // "4 PM → 8 AM"
+  overnightForecastSnowIn: number;
+  overnightActualSnotelIn: number | null;
+  firstChairTempF: number;
+  firstChairWindMph: number;
+  firstChairGustMph: number;
+  firstChairSnowLevelFt: number;
+  visibilityLabel: 'Bluebird / Clear' | 'Partly Cloudy' | 'Flat Light / Overcast' | 'Storm / Low Vis';
+  verdict: 'Powder Alert — Early Alarm' | 'Great Refill Day' | 'Storm Skiing / Wind Watch' | 'Cruiser / Groomer Day' | 'Warm / Watch Snow Line';
+  verdictColor: string;
+  summary: string;
+}
+
+export interface LiftZoneWindHold {
+  zoneName: string;
+  elevationFt: number;
+  lifts: string;
+  currentRisk: 'Low' | 'Elevated' | 'Likely Hold';
+  next12hRisk: 'Low' | 'Elevated' | 'Likely Hold';
+  peakGust24hMph: number;
+  holdThresholdMph: number;
+  clearingWindow: string;
+}
+
+export interface RoadCheckpoint {
+  route: string;
+  location: string;
+  direction?: string;
+  status: string; // e.g. R-0, R-1, R-2, Traction Law, Open
+  description: string;
+  severity: 'clear' | 'caution' | 'restricted';
+}
+
+export interface RoadAccessStatus {
+  corridorName: string;
+  overallStatus: 'Clear / Normal' | 'Traction / Chain Controls' | 'High Closure / Delay Risk';
+  severity: 'clear' | 'caution' | 'restricted';
+  summary: string;
+  checkpoints: RoadCheckpoint[];
+  officialLinks: { label: string; url: string }[];
+  sourceLabel: string;
+  updatedAt: string;
+}
+
+export interface AspectGuidance {
+  prevailingWindDir: string;
+  loadedAspects: string;
+  scouredAspects: string;
+  surfaceNote: string;
+  snowLineStatus: 'All Mountain Snow' | 'Mid-to-Summit Snow' | 'Summit Only / Base Rain';
+}
+
+export interface MeteorologistPost {
+  source: string;
+  author: string;
+  region: 'utah' | 'tahoe-sierra' | 'north-america';
+  title: string;
+  link: string;
+  publishedAt: string;
+  excerpt: string;
+}
+
+export interface AvalancheForecasterBrief {
+  centerName: string;
+  zoneName: string;
+  author: string | null;
+  danger: string;
+  dangerLevel: number;
+  color: string;
+  bottomLine: string | null;
+  weatherDiscussion: string | null;
+  publishedAt: string | null;
+  link: string;
+}
+
+export interface LocalForecasterHub {
+  apexSynthesis: {
+    headline: string;
+    bullets: string[];
+    generatedBy: 'APEX Meteorologist Engine' | 'Gemini + APEX';
+  };
+  nwsDiscussion: DailySnowReport | null;
+  avalancheBrief: AvalancheForecasterBrief | null;
+  localBlogPosts: MeteorologistPost[];
+}
+
+export interface ResortLeaderboardItem {
+  resort: Resort;
+  snow24hIn: number;
+  snow48hIn: number;
+  snow72hIn: number;
+  snow5dIn: number;
+  snow10dIn: number;
+  snow5dMinIn: number;
+  snow5dMaxIn: number;
+  overnightRefillIn: number;
+  daily5d: { date: string; snowIn: number }[];
+  tempNowF: number;
+  wetBulbNowF: number;
+  windNowMph: number;
+  snowLevelNowFt: number;
+  powderQuality: PowderQuality;
+  confidence: 'High' | 'Medium' | 'Low';
+  snotelDepthIn: number | null;
+  snotelChange24hIn: number | null;
+  snotelPctNormal: number | null;
+  activeAlertCount: number;
+  topAlertEvent: string | null;
+}
+
+export interface ResortDetailResponse {
+  resort: Resort;
+  elevationBand: ElevationBand;
+  queriedElevationFt: number;
+  localTimeIso: string;
+  generatedAt: string;
+  current: {
+    tempF: number;
+    wetBulbF: number;
+    windMph: number;
+    windGustMph: number;
+    windDirDeg: number;
+    freezingLevelFt: number;
+    snowLevelFt: number;
+    weatherCode: number;
+    humidityPct: number;
+  };
+  totals: {
+    next24hIn: number;
+    next48hIn: number;
+    next72hIn: number;
+    next5dIn: number;
+    next10dIn: number;
+    next5dMinIn: number;
+    next5dMaxIn: number;
+  };
+  firstChair: FirstChairBrief;
+  windHolds: LiftZoneWindHold[];
+  roadAccess: RoadAccessStatus | null;
+  aspectGuidance: AspectGuidance;
+  powderQuality5d: PowderQuality;
+  confidence5d: 'High' | 'Medium' | 'Low';
+  daily: DailyForecastPoint[];
+  hourly: HourlyForecastPoint[];
+  models: ModelSummary[];
+  snotel: SnotelData | null;
+  multiStations: StationSnapshot[];
+  alerts: NwsAlert[];
+  localForecasters: LocalForecasterHub;
+}
+
+export interface SpotlightResponse {
+  generatedAt: string;
+  snowbird: ResortDetailResponse;
+  palisades: ResortDetailResponse;
+  winner: {
+    resortId: 'snowbird' | 'palisades-tahoe' | 'tie';
+    headline: string;
+    reasons: string[];
+  };
+}
+
+export interface DailySnowReport {
+  officeId: string;
+  regionName: string;
+  subRegions: string;
+  issuingOffice: string;
+  issuedAt: string;
+  headline: string;
+  keyTakeaways: string[];
+  sections: {
+    title: string;
+    body: string;
+  }[];
+  rawText: string;
+  resortIds: string[];
+}
+
+export interface AvalancheZone {
+  id: string;
+  name: string;
+  center: string;
+  centerId: string;
+  state: string;
+  danger: string;
+  dangerLevel: number;
+  color: string;
+  travelAdvice: string;
+  link: string;
+  centerLink: string;
+  startDate: string | null;
+  endDate: string | null;
+  offSeason: boolean;
+  hasWarning: boolean;
+  geometry: unknown;
+}
+
+export interface RadarFrame {
+  time: number;
+  path: string;
+  tileUrl: string;
+}
+
+export interface CustomLocationResult {
+  id: string;
+  name: string;
+  admin1?: string;
+  country: string;
+  countryCode: string;
+  lat: number;
+  lon: number;
+  elevationFt: number;
+}

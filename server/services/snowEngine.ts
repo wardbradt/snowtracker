@@ -1,0 +1,600 @@
+import type {
+  DailyForecastPoint,
+  HourlyForecastPoint,
+  ModelSummary,
+  PowderQuality,
+  WeatherModelId,
+} from '../../shared/types.ts';
+
+export const WEATHER_MODELS: {
+  id: WeatherModelId;
+  name: string;
+  shortName: string;
+  description: string;
+  color: string;
+  weight: number;
+}[] = [
+  {
+    id: 'best_match',
+    name: 'HRRR / Best Match',
+    shortName: 'Best Match',
+    description: 'High-res regional blend (HRRR/NAM short-range + seamless global)',
+    color: '#38bdf8',
+    weight: 0.30,
+  },
+  {
+    id: 'ecmwf_ifs025',
+    name: 'ECMWF (Euro)',
+    shortName: 'Euro',
+    description: 'European Centre medium-range global model (0.25°)',
+    color: '#a78bfa',
+    weight: 0.30,
+  },
+  {
+    id: 'gfs_seamless',
+    name: 'NOAA GFS',
+    shortName: 'GFS',
+    description: 'NOAA Global Forecast System seamless blend',
+    color: '#34d399',
+    weight: 0.20,
+  },
+  {
+    id: 'gem_seamless',
+    name: 'GEM (Canadian)',
+    shortName: 'GEM',
+    description: 'Environment Canada Global Environmental Multiscale',
+    color: '#fbbf24',
+    weight: 0.12,
+  },
+  {
+    id: 'icon_seamless',
+    name: 'ICON (DWD)',
+    shortName: 'ICON',
+    description: 'German Weather Service global/regional model',
+    color: '#fb7185',
+    weight: 0.08,
+  },
+];
+
+/**
+ * Stull (2011) wet-bulb temperature approximation from air temperature (°F)
+ * and relative humidity (%). Critical for Sierra/Wasatch snow lines because
+ * dry mountain air (e.g., 36°F at 40% RH) has a wet-bulb ~28.5°F and still
+ * falls as snow via evaporative cooling.
+ */
+export function computeWetBulbF(tempF: number, humidityPct: number): number {
+  const rh = Math.max(5, Math.min(100, humidityPct));
+  const tC = ((tempF - 32) * 5) / 9;
+  const twC =
+    tC * Math.atan(0.151977 * Math.sqrt(rh + 8.313659)) +
+    Math.atan(tC + rh) -
+    Math.atan(rh - 1.676331) +
+    0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh) -
+    4.686035;
+  return round1((twC * 9) / 5 + 32);
+}
+
+/**
+ * Finds the exact index in Open-Meteo's local-time ISO array (`YYYY-MM-DDTHH:00`)
+ * matching the resort's current local wall-clock hour, immune to server UTC timezone!
+ */
+export function findLocalNowIndex(
+  times: string[],
+  utcOffsetSeconds: number
+): { index: number; localTimeIso: string } {
+  const shifted = new Date(Date.now() + utcOffsetSeconds * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const targetHourIso = `${shifted.getUTCFullYear()}-${pad(
+    shifted.getUTCMonth() + 1
+  )}-${pad(shifted.getUTCDate())}T${pad(shifted.getUTCHours())}:00`;
+
+  const exactIdx = times.indexOf(targetHourIso);
+  if (exactIdx >= 0) {
+    return { index: exactIdx, localTimeIso: targetHourIso };
+  }
+
+  // Fallback: first timestamp >= targetHourIso
+  const nextIdx = times.findIndex((t) => t >= targetHourIso);
+  if (nextIdx >= 0) {
+    return { index: nextIdx, localTimeIso: times[nextIdx] };
+  }
+
+  return { index: 0, localTimeIso: times[0] ?? targetHourIso };
+}
+
+/**
+ * Kuchera-inspired dynamic Snow-to-Liquid Ratio (SLR) driven by wet-bulb
+ * temperature (°F) and wind speed (mph) at the queried mountain elevation.
+ */
+export function computeDynamicSLR(wetBulbF: number, windMph: number): number {
+  if (wetBulbF >= 34.5) return 0; // Pure rain
+
+  let baseSlr: number;
+  if (wetBulbF >= 32) {
+    baseSlr = 4.5 + ((34.5 - wetBulbF) / 2.5) * 2.8; // ~4.5 to 7.3
+  } else if (wetBulbF >= 27) {
+    baseSlr = 7.3 + ((32 - wetBulbF) / 5) * 3.5; // 7.3 to 10.8
+  } else if (wetBulbF >= 19) {
+    baseSlr = 10.8 + ((27 - wetBulbF) / 8) * 4.2; // 10.8 to 15.0
+  } else if (wetBulbF >= 9) {
+    // Dendritic growth zone — blower powder!
+    baseSlr = 15.0 + ((19 - wetBulbF) / 10) * 4.2; // 15.0 to 19.2
+  } else if (wetBulbF >= 0) {
+    baseSlr = 16.8 + (wetBulbF / 9) * 2.0; // 16.8 to 18.8
+  } else {
+    baseSlr = 15.2;
+  }
+
+  // Wind fracturing / packing penalty above 18 mph
+  const windPenalty =
+    windMph > 18 ? Math.min(0.32, ((windMph - 18) / 45) * 0.32) : 0;
+
+  return Math.round(baseSlr * (1 - windPenalty) * 10) / 10;
+}
+
+/**
+ * Fraction of total precipitation falling as snow vs rain using wet-bulb temp (°F).
+ */
+export function computeSnowFraction(wetBulbF: number): number {
+  if (wetBulbF <= 30.0) return 1.0;
+  if (wetBulbF >= 35.0) return 0.0;
+  return (35.0 - wetBulbF) / 5.0;
+}
+
+export function computePowderQuality(params: {
+  snowIn: number;
+  rainIn: number;
+  avgSlr: number;
+  maxWindMph: number;
+  avgTempF: number;
+}): PowderQuality {
+  const { snowIn, rainIn, avgSlr, maxWindMph, avgTempF } = params;
+
+  if (snowIn < 0.25) {
+    return {
+      score: 0,
+      label: 'Dry / No Snow',
+      color: '#64748b',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: 'Minimal or no fresh accumulation expected.',
+    };
+  }
+
+  const rainRatio = rainIn / Math.max(0.01, rainIn + snowIn / Math.max(8, avgSlr));
+
+  if (rainRatio > 0.22 || avgTempF > 33.5) {
+    return {
+      score: Math.max(15, Math.round(35 - rainRatio * 30)),
+      label: 'Wet / Mixed',
+      color: '#f97316',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: 'Marginal wet-bulb temperatures — expect wet snow or rain mix near this elevation.',
+    };
+  }
+
+  let score = 45;
+  if (avgSlr >= 15) score += 38;
+  else if (avgSlr >= 12.5) score += 30;
+  else if (avgSlr >= 10) score += 20;
+  else score += 8;
+
+  score += Math.min(17, snowIn * 1.4);
+
+  if (maxWindMph > 35) score -= 22;
+  else if (maxWindMph > 25) score -= 12;
+  else if (maxWindMph > 18) score -= 5;
+
+  score = Math.max(10, Math.min(100, Math.round(score)));
+
+  if (maxWindMph >= 34 && score < 72) {
+    return {
+      score,
+      label: 'Wind-Affected',
+      color: '#eab308',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: `Strong ridge winds (~${Math.round(maxWindMph)} mph) will transport and slab fresh snow.`,
+    };
+  }
+
+  if (avgSlr >= 14.5 && score >= 78) {
+    return {
+      score,
+      label: 'Blower Pow',
+      color: '#38bdf8',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: `Ultra-light ${avgSlr.toFixed(1)}:1 crystal density with cold wet-bulb temps — snorkel conditions.`,
+    };
+  }
+
+  if (avgSlr >= 12 && score >= 65) {
+    return {
+      score,
+      label: 'Cold Dry Powder',
+      color: '#60a5fa',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: `Light ${avgSlr.toFixed(1)}:1 dry powder with great float and soft turns.`,
+    };
+  }
+
+  if (avgSlr >= 9.5) {
+    return {
+      score,
+      label: 'Creamy Powder',
+      color: '#818cf8',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: `Supportive ${avgSlr.toFixed(1)}:1 creamy snow that skis fast and covers base well.`,
+    };
+  }
+
+  return {
+    score,
+    label: 'Dense / Sierra Cement',
+    color: '#a78bfa',
+    avgSlr: Math.round(avgSlr * 10) / 10,
+    summary: `Higher-moisture ${avgSlr.toFixed(1)}:1 snowpack builder — heavier turns, great base.`,
+  };
+}
+
+export function computeConfidence(values: number[]): 'High' | 'Medium' | 'Low' {
+  const valid = values.filter((v) => Number.isFinite(v));
+  if (valid.length < 2) return 'Medium';
+  const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
+  if (mean < 0.8) return 'High';
+  const variance =
+    valid.reduce((acc, v) => acc + (v - mean) ** 2, 0) / valid.length;
+  const std = Math.sqrt(variance);
+  const cv = std / Math.max(0.5, mean);
+  if (cv <= 0.25 || std <= 1.2) return 'High';
+  if (cv <= 0.50 || std <= 3.0) return 'Medium';
+  return 'Low';
+}
+
+export function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+export function getDayName(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+}
+
+interface OpenMeteoHourlyPayload {
+  time: string[];
+  [key: string]: (number | null)[] | string[];
+}
+
+function getSeries(
+  hourly: OpenMeteoHourlyPayload,
+  field: string,
+  model: WeatherModelId
+): (number | null)[] {
+  const key = `${field}_${model}`;
+  const raw = hourly[key] ?? hourly[field];
+  return Array.isArray(raw) ? (raw as (number | null)[]) : [];
+}
+
+/**
+ * Core APEX Blend Engine (v2 with Wet-Bulb Snow Level & Kuchera SLR):
+ */
+export function buildApexForecast(params: {
+  hourly: OpenMeteoHourlyPayload;
+  queriedElevationFt: number;
+  nowIndex?: number;
+}): {
+  hourlyPoints: HourlyForecastPoint[];
+  dailyPoints: DailyForecastPoint[];
+  modelSummaries: ModelSummary[];
+} {
+  const { hourly, queriedElevationFt, nowIndex = 0 } = params;
+  const times = hourly.time ?? [];
+
+  const modelHourlySnow: Record<WeatherModelId, number[]> = {
+    best_match: [],
+    ecmwf_ifs025: [],
+    gfs_seamless: [],
+    gem_seamless: [],
+    icon_seamless: [],
+  };
+
+  const hourlyPoints: HourlyForecastPoint[] = [];
+  let cumulativeSnow = 0;
+
+  for (let i = 0; i < times.length; i++) {
+    let weightedSnow = 0;
+    let weightSum = 0;
+    let weightedTemp = 0;
+    let tempWeightSum = 0;
+    let weightedRh = 0;
+    let rhWeightSum = 0;
+    let weightedPrecip = 0;
+    let precipWeightSum = 0;
+    let weightedWind = 0;
+    let windWeightSum = 0;
+    let maxGust = 0;
+    let weightedRawSnow = 0;
+
+    for (const m of WEATHER_MODELS) {
+      const tempArr = getSeries(hourly, 'temperature_2m', m.id);
+      const rhArr = getSeries(hourly, 'relative_humidity_2m', m.id);
+      const precipArr = getSeries(hourly, 'precipitation', m.id);
+      const rawSnowArr = getSeries(hourly, 'snowfall', m.id);
+      const windArr = getSeries(hourly, 'wind_speed_10m', m.id);
+      const gustArr = getSeries(hourly, 'wind_gusts_10m', m.id);
+
+      const t = tempArr[i];
+      const rh = rhArr[i];
+      const p = precipArr[i];
+      const rs = rawSnowArr[i];
+      const w = windArr[i];
+      const g = gustArr[i];
+
+      if (t !== null && t !== undefined) {
+        weightedTemp += t * m.weight;
+        tempWeightSum += m.weight;
+      }
+      if (rh !== null && rh !== undefined) {
+        weightedRh += rh * m.weight;
+        rhWeightSum += m.weight;
+      }
+      if (w !== null && w !== undefined) {
+        weightedWind += w * m.weight;
+        windWeightSum += m.weight;
+      }
+      if (g !== null && g !== undefined && g > maxGust) {
+        maxGust = g;
+      }
+
+      if (p !== null && p !== undefined && t !== null && t !== undefined) {
+        const windVal = w ?? 10;
+        const rhVal = rh ?? 78;
+        const tw = computeWetBulbF(t, rhVal);
+        const slr = computeDynamicSLR(tw, windVal);
+        const snowFrac = computeSnowFraction(tw);
+        const slrSnow = p * snowFrac * slr;
+        const nativeSnow = rs !== null && rs !== undefined ? rs : slrSnow;
+        const modelSnow =
+          p > 0.001
+            ? Math.max(0, slrSnow * 0.75 + nativeSnow * 0.25)
+            : 0;
+
+        modelHourlySnow[m.id].push(modelSnow);
+        weightedSnow += modelSnow * m.weight;
+        weightedRawSnow += nativeSnow * m.weight;
+        weightSum += m.weight;
+        weightedPrecip += p * m.weight;
+        precipWeightSum += m.weight;
+      } else {
+        modelHourlySnow[m.id].push(NaN);
+      }
+    }
+
+    const tempF = tempWeightSum > 0 ? weightedTemp / tempWeightSum : 25;
+    const humidityPct = rhWeightSum > 0 ? weightedRh / rhWeightSum : 75;
+    const wetBulbF = computeWetBulbF(tempF, humidityPct);
+    const windMph = windWeightSum > 0 ? weightedWind / windWeightSum : 10;
+    const precipIn = precipWeightSum > 0 ? weightedPrecip / precipWeightSum : 0;
+    const snowIn = weightSum > 0 ? weightedSnow / weightSum : 0;
+    const rawModelSnowIn = weightSum > 0 ? weightedRawSnow / weightSum : 0;
+    const slr = computeDynamicSLR(wetBulbF, windMph);
+    const snowFrac = computeSnowFraction(wetBulbF);
+    const rainIn = precipIn * (1 - snowFrac);
+
+    // Wet-bulb adjusted snow level (3.3°F/1000ft moist lapse rate from wet-bulb 32.5°F)
+    const flBest = getSeries(hourly, 'freezing_level_height', 'best_match')[i];
+    const flGfs = getSeries(hourly, 'freezing_level_height', 'gfs_seamless')[i];
+    const lapseEstimatedFL = queriedElevationFt + ((tempF - 32) / 3.5) * 1000;
+    const freezingLevelFt = Math.max(
+      0,
+      Math.round(flBest ?? flGfs ?? lapseEstimatedFL)
+    );
+    const wetBulbSnowLevelFt = Math.max(
+      0,
+      Math.round(queriedElevationFt + ((wetBulbF - 32.5) / 3.3) * 1000)
+    );
+    // Blend freezing-level-derived snow level with wet-bulb snow level for mountain stability
+    const snowLevelFt = Math.max(
+      0,
+      Math.round((Math.max(0, freezingLevelFt - 900) * 0.45 + wetBulbSnowLevelFt * 0.55) / 100) * 100
+    );
+
+    const windDirDeg =
+      getSeries(hourly, 'wind_direction_10m', 'best_match')[i] ??
+      getSeries(hourly, 'wind_direction_10m', 'gfs_seamless')[i] ??
+      270;
+    const cloudCoverPct =
+      getSeries(hourly, 'cloud_cover', 'best_match')[i] ??
+      getSeries(hourly, 'cloud_cover', 'gfs_seamless')[i] ??
+      50;
+    const weatherCode =
+      getSeries(hourly, 'weather_code', 'best_match')[i] ??
+      getSeries(hourly, 'weather_code', 'gfs_seamless')[i] ??
+      0;
+
+    // Accumulate forward from current local hour
+    if (i >= nowIndex) {
+      cumulativeSnow += snowIn;
+    }
+
+    hourlyPoints.push({
+      time: times[i],
+      tempF: round1(tempF),
+      wetBulbF,
+      precipIn: Math.round(precipIn * 1000) / 1000,
+      snowIn: Math.round(snowIn * 100) / 100,
+      rawModelSnowIn: Math.round(rawModelSnowIn * 100) / 100,
+      rainIn: Math.round(rainIn * 1000) / 1000,
+      slr: round1(slr),
+      windMph: round1(windMph),
+      windGustMph: round1(Math.max(windMph, maxGust)),
+      windDirDeg: Math.round(windDirDeg),
+      freezingLevelFt,
+      snowLevelFt,
+      cloudCoverPct: Math.round(cloudCoverPct),
+      humidityPct: Math.round(humidityPct),
+      weatherCode: Math.round(weatherCode),
+      cumulativeSnowIn: i >= nowIndex ? round1(cumulativeSnow) : 0,
+    });
+  }
+
+  // Group hourly points into days (YYYY-MM-DD)
+  const dayIndicesMap = new Map<string, number[]>();
+  for (let i = 0; i < times.length; i++) {
+    const dateKey = times[i].slice(0, 10);
+    const list = dayIndicesMap.get(dateKey);
+    if (list) list.push(i);
+    else dayIndicesMap.set(dateKey, [i]);
+  }
+
+  const dailyPoints: DailyForecastPoint[] = [];
+
+  for (const [date, indices] of dayIndicesMap.entries()) {
+    if (indices.length < 6) continue;
+
+    let snowIn = 0;
+    let amSnowIn = 0;
+    let pmSnowIn = 0;
+    let nightSnowIn = 0;
+    let rainIn = 0;
+    let precipIn = 0;
+    let tempHighF = -999;
+    let tempLowF = 999;
+    let windMaxMph = 0;
+    let windGustMaxMph = 0;
+    let snowLevelSum = 0;
+    let slrWeightedSum = 0;
+    let slrWeightTotal = 0;
+    let tempSnowWeighted = 0;
+    let worstCode = 0;
+
+    for (const idx of indices) {
+      const h = hourlyPoints[idx];
+      const hourNum = Number(h.time.slice(11, 13));
+      snowIn += h.snowIn;
+      if (hourNum >= 6 && hourNum < 12) amSnowIn += h.snowIn;
+      else if (hourNum >= 12 && hourNum < 18) pmSnowIn += h.snowIn;
+      else nightSnowIn += h.snowIn;
+
+      rainIn += h.rainIn;
+      precipIn += h.precipIn;
+      if (h.tempF > tempHighF) tempHighF = h.tempF;
+      if (h.tempF < tempLowF) tempLowF = h.tempF;
+      if (h.windMph > windMaxMph) windMaxMph = h.windMph;
+      if (h.windGustMph > windGustMaxMph) windGustMaxMph = h.windGustMph;
+      snowLevelSum += h.snowLevelFt;
+      if (h.snowIn > 0.01) {
+        slrWeightedSum += h.slr * h.snowIn;
+        tempSnowWeighted += h.wetBulbF * h.snowIn;
+        slrWeightTotal += h.snowIn;
+      }
+      if (h.weatherCode > worstCode) worstCode = h.weatherCode;
+    }
+
+    const modelSnow: Record<WeatherModelId, number> = {
+      best_match: 0,
+      ecmwf_ifs025: 0,
+      gfs_seamless: 0,
+      gem_seamless: 0,
+      icon_seamless: 0,
+    };
+    const validModelTotals: number[] = [];
+
+    for (const m of WEATHER_MODELS) {
+      let sum = 0;
+      let count = 0;
+      for (const idx of indices) {
+        const v = modelHourlySnow[m.id][idx];
+        if (Number.isFinite(v)) {
+          sum += v;
+          count++;
+        }
+      }
+      if (count >= 6) {
+        const rounded = round1(sum);
+        modelSnow[m.id] = rounded;
+        validModelTotals.push(rounded);
+      } else {
+        modelSnow[m.id] = round1(snowIn);
+      }
+    }
+
+    const avgSlr =
+      slrWeightTotal > 0
+        ? slrWeightedSum / slrWeightTotal
+        : computeDynamicSLR((tempHighF + tempLowF) / 2, windMaxMph);
+    const avgStormTemp =
+      slrWeightTotal > 0
+        ? tempSnowWeighted / slrWeightTotal
+        : (tempHighF + tempLowF) / 2;
+
+    const snowMinIn =
+      validModelTotals.length > 0 ? Math.min(...validModelTotals) : round1(snowIn * 0.7);
+    const snowMaxIn =
+      validModelTotals.length > 0 ? Math.max(...validModelTotals) : round1(snowIn * 1.3);
+
+    dailyPoints.push({
+      date,
+      dayName: getDayName(date),
+      snowIn: round1(snowIn),
+      snowMinIn: round1(snowMinIn),
+      snowMaxIn: round1(snowMaxIn),
+      amSnowIn: round1(amSnowIn),
+      pmSnowIn: round1(pmSnowIn),
+      nightSnowIn: round1(nightSnowIn),
+      rainIn: Math.round(rainIn * 100) / 100,
+      precipIn: Math.round(precipIn * 100) / 100,
+      tempHighF: Math.round(tempHighF),
+      tempLowF: Math.round(tempLowF),
+      windMaxMph: Math.round(windMaxMph),
+      windGustMaxMph: Math.round(windGustMaxMph),
+      snowLevelAvgFt: Math.round(snowLevelSum / indices.length),
+      avgSlr: round1(avgSlr),
+      powderQuality: computePowderQuality({
+        snowIn,
+        rainIn,
+        avgSlr,
+        maxWindMph: windMaxMph,
+        avgTempF: avgStormTemp,
+      }),
+      confidence: computeConfidence(validModelTotals),
+      weatherCode: worstCode,
+      modelSnow,
+    });
+  }
+
+  const sumRange = (arr: number[], days: number) =>
+    round1(arr.slice(0, days).reduce((a, b) => a + b, 0));
+
+  const apexDaily = dailyPoints.map((d) => d.snowIn);
+  const modelSummaries: ModelSummary[] = [
+    {
+      id: 'apex',
+      name: 'APEX Blend (Consensus)',
+      shortName: 'APEX',
+      description: 'Weighted 5-model consensus + Wet-Bulb Kuchera SLR engine',
+      color: '#22d3ee',
+      total24hIn: sumRange(apexDaily, 1),
+      total72hIn: sumRange(apexDaily, 3),
+      total5dIn: sumRange(apexDaily, 5),
+      total10dIn: sumRange(apexDaily, 10),
+      dailySnow: apexDaily,
+    },
+    ...WEATHER_MODELS.map((m) => {
+      const dailySnow = dailyPoints.map((d) => d.modelSnow[m.id]);
+      return {
+        id: m.id,
+        name: m.name,
+        shortName: m.shortName,
+        description: m.description,
+        color: m.color,
+        total24hIn: sumRange(dailySnow, 1),
+        total72hIn: sumRange(dailySnow, 3),
+        total5dIn: sumRange(dailySnow, 5),
+        total10dIn: sumRange(dailySnow, 10),
+        dailySnow,
+      };
+    }),
+  ];
+
+  return { hourlyPoints, dailyPoints, modelSummaries };
+}
