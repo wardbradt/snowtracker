@@ -1,6 +1,6 @@
 {
-  "name": "WadeSnow APEX — Mountain Snow Forecasts",
-  "short_name": "WadeSnow",
+  "name": "WardSnow APEX — Mountain Snow Forecasts",
+  "short_name": "WardSnow",
   "description": "Open-data multi-model snow forecasts, hourly SNOTEL telemetry, lift wind holds, road access, and local meteorologist reports for Snowbird, Palisades Tahoe, and North America.",
   "start_url": "/",
   "display": "standalone",

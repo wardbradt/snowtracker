@@ -100,7 +100,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="text-left leading-tight">
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold tracking-tight text-white text-base">
-                WadeSnow
+                WardSnow
               </span>
               <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
                 APEX

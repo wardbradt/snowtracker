@@ -330,7 +330,7 @@ export const App: React.FC = () => {
       <footer className="border-t border-slate-800/80 bg-[#050912] py-5 px-4 text-center text-xs text-slate-500">
         <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <div>
-            <strong className="text-slate-300">WadeSnow APEX</strong> — Wet-Bulb Multi-Model Snow Forecasts · Snowbird & Palisades Ops Hub
+            <strong className="text-slate-300">WardSnow APEX</strong> — Wet-Bulb Multi-Model Snow Forecasts · Snowbird & Palisades Ops Hub
           </div>
           <div>
             Free Public Data: Open-Meteo · NOAA/NWS · USDA SNOTEL · Avalanche.org (UAC/SAC) · Caltrans D3 · RainViewer

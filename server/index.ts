@@ -212,5 +212,5 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`❄️  WadeSnow API running on http://0.0.0.0:${PORT}`);
+  console.log(`❄️  WardSnow API running on http://0.0.0.0:${PORT}`);
 });

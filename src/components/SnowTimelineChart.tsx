@@ -233,7 +233,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
         <div className="relative px-2.5 sm:px-3.5 py-2.5 flex flex-col justify-between overflow-hidden">
           <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
             <span className="text-4xl sm:text-5xl font-black tracking-[0.18em] text-white/[0.035]">
-              WADESNOW
+              WARDSNOW
             </span>
           </div>
 
@@ -311,7 +311,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
         <div className="relative px-2.5 sm:px-3.5 py-2.5 flex flex-col justify-between overflow-hidden">
           <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
             <span className="text-4xl sm:text-5xl font-black tracking-[0.18em] text-white/[0.035]">
-              WADESNOW
+              WARDSNOW
             </span>
           </div>
 
