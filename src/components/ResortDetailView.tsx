@@ -45,15 +45,32 @@ import type {
 import { getCustomForecast, getResortDetail } from '../api.ts';
 import {
   confidenceBadgeClass,
+  convertElevation,
+  convertSnow,
+  convertTemp,
+  convertWind,
+  formatDistance,
+  formatElevation,
+  formatElevationShort,
   formatHourLabel,
-  formatInches,
+  formatRain,
   formatShortDate,
+  formatSnow,
+  formatSnowInt,
+  formatTemp,
+  formatWind,
+  formatWindShort,
   snowHeatColor,
   snowTextClass,
+  snowUnitSuffix,
   weatherCodeLabel,
   windDirectionLabel,
+  windUnitSuffix,
 } from '../utils/weather.ts';
+import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
+import { HourlyForecastTable } from './HourlyForecastTable.tsx';
+import { EnsembleProbabilityCard } from './EnsembleProbabilityCard.tsx';
 
 type DetailSubTab = 'forecast' | 'ops' | 'forecasters' | 'models' | 'snotel';
 
@@ -62,6 +79,8 @@ interface ResortDetailViewProps {
   customLocation?: CustomLocationResult;
   isFavorite: boolean;
   onToggleFavorite?: () => void;
+  isCustomSaved?: boolean;
+  onToggleCustomSaved?: () => void;
   onBack: () => void;
 }
 
@@ -82,10 +101,14 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   customLocation,
   isFavorite,
   onToggleFavorite,
+  isCustomSaved = false,
+  onToggleCustomSaved,
   onBack,
 }) => {
+  const { units } = useUnits();
   const [band, setBand] = useState<ElevationBand>('mid');
   const [subTab, setSubTab] = useState<DetailSubTab>('forecast');
+  const [snotelRange, setSnotelRange] = useState<'30d' | 'season'>('30d');
   const [data, setData] = useState<ResortDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -175,6 +198,9 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
     daily,
     hourly,
     models,
+    ensembleDaily = [],
+    ensembleSummary = null,
+    elevationComparison = [],
     snotel,
     multiStations,
     alerts,
@@ -182,9 +208,22 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   } = data;
   const wx = weatherCodeLabel(current.weatherCode);
 
+  // Unit-aware First Chair summary so Metric users don't see hardcoded °F / mph / " / ft
+  const firstChairSummaryText =
+    units === 'imperial'
+      ? firstChair.summary
+      : `${formatSnow(firstChair.overnightForecastSnowIn, units)} overnight refill (4 PM → 8 AM) · ${firstChair.visibilityLabel} · ${formatTemp(firstChair.firstChairTempF, units)} and gusts to ${formatWind(firstChair.firstChairGustMph, units)} at 9 AM (snow line ${formatElevation(firstChair.firstChairSnowLevelFt, units)}).`;
+
   const hourly72 = hourly.slice(0, 72).map((h) => ({
     ...h,
     shortTime: `${formatShortDate(h.time.slice(0, 10))} ${formatHourLabel(h.time)}`,
+    snowDisp: convertSnow(h.snowIn, units),
+    cumSnowDisp: convertSnow(h.cumulativeSnowIn, units),
+    snowLevelDisp: convertElevation(h.snowLevelFt, units),
+    tempDisp: convertTemp(h.tempF, units),
+    wetBulbDisp: convertTemp(h.wetBulbF, units),
+    windDisp: convertWind(h.windMph, units),
+    gustDisp: convertWind(h.windGustMph, units),
   }));
 
   const cumulativeModelChartData = daily.map((d, dayIdx) => {
@@ -193,7 +232,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
     };
     for (const m of models) {
       const cum = m.dailySnow.slice(0, dayIdx + 1).reduce((a, b) => a + b, 0);
-      row[m.id] = Math.round(cum * 10) / 10;
+      row[m.id] = convertSnow(cum, units);
     }
     return row;
   });
@@ -204,9 +243,28 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
     .filter((h) => h.snowDepthIn !== null)
     .map((h) => ({
       time: `${h.time.slice(5, 10)} ${h.time.slice(11, 16)}`,
-      depth: h.snowDepthIn,
+      depth: convertSnow(h.snowDepthIn!, units),
       tempF: h.tempF,
     }));
+
+  const activeSnotelSeries =
+    snotelRange === 'season' && (snotel?.seasonHistory?.length ?? 0) > 0
+      ? snotel!.seasonHistory
+      : snotel?.history ?? [];
+
+  const snotelHistoryChartData = activeSnotelSeries.map((h) => ({
+    ...h,
+    shortDate: formatShortDate(h.date),
+    snowDepthDisp: h.snowDepthIn !== null ? convertSnow(h.snowDepthIn, units) : null,
+    sweDisp: h.sweIn !== null ? convertSnow(h.sweIn, units) : null,
+    medianSweDisp: h.medianSweIn !== null ? convertSnow(h.medianSweIn, units) : null,
+  }));
+
+  const sUnit = snowUnitSuffix(units);
+  const wUnit = windUnitSuffix(units);
+  const baseElevDisp = convertElevation(resort.baseElevationFt, units);
+  const summitElevDisp = convertElevation(resort.summitElevationFt, units);
+  const windHoldRefLine = convertWind(40, units);
 
   return (
     <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
@@ -246,6 +304,19 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 {isFavorite ? 'Favorited' : 'Favorite'}
               </button>
             )}
+            {onToggleCustomSaved && resort.isCustom && (
+              <button
+                onClick={onToggleCustomSaved}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                  isCustomSaved
+                    ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Star className={`w-3.5 h-3.5 ${isCustomSaved ? 'fill-cyan-400 text-cyan-400' : ''}`} />
+                {isCustomSaved ? 'Saved Pin' : 'Save Pin'}
+              </button>
+            )}
             <button
               onClick={handleCopyLink}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 border border-slate-700 text-slate-300 hover:border-sky-500 hover:text-sky-300 transition cursor-pointer"
@@ -266,11 +337,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </div>
           <p className="text-xs text-slate-400 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
-              Base {resort.baseElevationFt.toLocaleString()} ft → Summit{' '}
-              {resort.summitElevationFt.toLocaleString()} ft ({resort.verticalFt.toLocaleString()} ft vert)
+              Base {formatElevation(resort.baseElevationFt, units)} → Summit{' '}
+              {formatElevation(resort.summitElevationFt, units)} ({formatElevation(resort.verticalFt, units)} vert)
             </span>
             <span className="text-cyan-300 font-medium">
-              Forecasting at {data.queriedElevationFt.toLocaleString()} ft ({band}) · Local {data.localTimeIso.slice(11, 16)}
+              Forecasting at {formatElevation(data.queriedElevationFt, units)} ({band}) · Local {data.localTimeIso.slice(11, 16)}
             </span>
           </p>
         </div>
@@ -297,7 +368,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               >
                 <div className="text-xs font-semibold leading-tight">{b.label}</div>
                 <div className="text-[11px] font-mono-num text-slate-400 mt-0.5">
-                  {b.ft.toLocaleString()} ft
+                  {formatElevation(b.ft, units)}
                 </div>
               </button>
             );
@@ -366,25 +437,25 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               {firstChair.verdict}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{firstChair.summary}</p>
+          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{firstChairSummaryText}</p>
         </div>
         <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-5 shrink-0 font-mono-num text-xs border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-800">
           <div>
             <div className="text-[9.5px] sm:text-[10px] text-slate-500 uppercase">4p→8a Refill</div>
             <div className="text-sm sm:text-base font-extrabold text-cyan-300">
-              {formatInches(firstChair.overnightForecastSnowIn)}
+              {formatSnow(firstChair.overnightForecastSnowIn, units, true)}
             </div>
           </div>
           <div>
             <div className="text-[9.5px] sm:text-[10px] text-slate-500 uppercase">9am Temp/Wind</div>
             <div className="text-xs sm:text-sm font-bold text-slate-200">
-              {firstChair.firstChairTempF}° · {firstChair.firstChairWindMph}g{firstChair.firstChairGustMph}m
+              {convertTemp(firstChair.firstChairTempF, units)}° · {convertWind(firstChair.firstChairWindMph, units)}g{formatWindShort(firstChair.firstChairGustMph, units)}
             </div>
           </div>
           <div>
             <div className="text-[9.5px] sm:text-[10px] text-slate-500 uppercase">Snow Level</div>
             <div className="text-xs sm:text-sm font-bold text-sky-300">
-              {current.snowLevelFt.toLocaleString()} ft
+              {formatElevation(current.snowLevelFt, units)}
             </div>
           </div>
         </div>
@@ -397,10 +468,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             Next 24h
           </div>
           <div className={`text-2xl font-extrabold font-mono-num mt-1 ${snowTextClass(totals.next24hIn * 2)}`}>
-            {formatInches(totals.next24hIn)}
+            {formatSnow(totals.next24hIn, units, true)}
           </div>
           <div className="text-xs text-slate-500 mt-1 font-mono-num">
-            48h: {formatInches(totals.next48hIn)}
+            48h: {formatSnow(totals.next48hIn, units, true)}
           </div>
         </div>
 
@@ -418,22 +489,25 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             </span>
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold font-mono-num text-cyan-300 mt-1">
-            {formatInches(totals.next5dIn)}
+            {formatSnow(totals.next5dIn, units, true)}
           </div>
           <div className="text-[11px] sm:text-xs text-slate-400 mt-0.5 font-mono-num">
-            {formatInches(totals.next5dMinIn)}–{formatInches(totals.next5dMaxIn)}
+            {formatSnow(totals.next5dMinIn, units, true)}–{formatSnow(totals.next5dMaxIn, units, true)}
           </div>
         </div>
 
         <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
           <div className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-            10d / Season
+            10d / 15d Forecast
           </div>
           <div className={`text-2xl font-extrabold font-mono-num mt-1 ${snowTextClass(totals.next10dIn * 0.7)}`}>
-            {formatInches(totals.next10dIn)}
+            {formatSnow(totals.next10dIn, units, true)}
+            <span className="text-sm font-bold text-amber-300 ml-1">
+              /{formatSnowInt(totals.next15dIn ?? totals.next10dIn, units)}
+            </span>
           </div>
           <div className="text-xs text-indigo-300 mt-1 font-mono-num">
-            Season: {snotel?.seasonSnowIn !== null && snotel?.seasonSnowIn !== undefined ? `${snotel.seasonSnowIn}"` : '—'}
+            Season: {snotel?.seasonSnowIn !== null && snotel?.seasonSnowIn !== undefined ? formatSnowInt(snotel.seasonSnowIn, units) : '—'}
           </div>
         </div>
 
@@ -444,15 +518,15 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </div>
           <div className="flex items-baseline gap-1.5 mt-1">
             <span className="text-2xl font-extrabold font-mono-num text-white">
-              {Math.round(current.tempF)}°F
+              {formatTemp(current.tempF, units)}
             </span>
             <span className="text-[10.5px] font-mono-num text-cyan-300">
-              WB {Math.round(current.wetBulbF)}°
+              WB {convertTemp(current.wetBulbF, units)}°
             </span>
           </div>
           <div className="text-[10.5px] sm:text-[11px] text-slate-400 mt-1 space-y-0.5 font-mono-num">
             <div className="truncate">
-              {Math.round(current.windMph)}g{Math.round(current.windGustMph)}m {windDirectionLabel(current.windDirDeg)}
+              {convertWind(current.windMph, units)}g{formatWindShort(current.windGustMph, units)} {windDirectionLabel(current.windDirDeg)}
             </div>
             <div className="text-sky-300 truncate">
               RH {current.humidityPct}% · {aspectGuidance.snowLineStatus}
@@ -493,13 +567,13 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
       <div className="flex items-center gap-1 sm:gap-1.5 border-b border-slate-800 pb-1 overflow-x-auto no-scrollbar scroll-touch -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
         {(
           [
-            { id: 'forecast', label: '10-Day & Hourly', icon: <Snowflake className="w-4 h-4" /> },
+            { id: 'forecast', label: '15-Day & Hourly', icon: <Snowflake className="w-4 h-4" /> },
             { id: 'ops', label: 'Wind Holds & Roads', icon: <Wind className="w-4 h-4" /> },
             { id: 'forecasters', label: 'Forecasters', icon: <Newspaper className="w-4 h-4" /> },
             { id: 'models', label: 'Models', icon: <Layers className="w-4 h-4" /> },
             {
               id: 'snotel',
-              label: snotel ? `SNOTEL (${formatInches(snotel.currentSnowDepthIn)})` : 'SNOTEL',
+              label: snotel ? `SNOTEL (${formatSnow(snotel.currentSnowDepthIn, units, true)})` : 'SNOTEL',
               icon: <Mountain className="w-4 h-4" />,
             },
           ] as const
@@ -519,15 +593,77 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
         ))}
       </div>
 
-      {/* TAB 1: 10-DAY & HOURLY FORECAST */}
+      {/* TAB 1: 15-DAY & HOURLY FORECAST */}
       {subTab === 'forecast' && (
         <div className="space-y-4 sm:space-y-6">
+          {/* Side-by-Side Base / Mid / Summit Elevation Comparison Strip */}
+          {elevationComparison.length === 3 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+              {elevationComparison.map((eb) => {
+                const isActive = band === eb.band;
+                const belowSnowLine = eb.elevationFt < current.snowLevelFt;
+                return (
+                  <button
+                    key={eb.band}
+                    type="button"
+                    onClick={() => setBand(eb.band)}
+                    className={`text-left p-3 sm:p-3.5 rounded-2xl border transition cursor-pointer ${
+                      isActive
+                        ? 'bg-sky-500/12 border-sky-400/50 shadow-sm'
+                        : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-white">{eb.label}</span>
+                        <span className="text-[11px] font-mono-num text-slate-400">
+                          {formatElevation(eb.elevationFt, units)}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[10px] font-mono-num px-1.5 py-0.5 rounded border ${
+                          belowSnowLine
+                            ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                            : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                        }`}
+                      >
+                        {formatTemp(eb.tempNowF, units)} · {belowSnowLine ? 'Near/Below SnwLvl' : 'All Snow'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 mt-2.5 pt-2 border-t border-slate-800/80 font-mono-num text-center">
+                      <div>
+                        <div className="text-[9.5px] uppercase text-slate-500 font-sans">5-Day</div>
+                        <div className="text-sm font-extrabold text-cyan-300">
+                          {formatSnow(eb.snow5dIn, units, true)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] uppercase text-slate-500 font-sans">10-Day</div>
+                        <div className="text-sm font-bold text-sky-200">
+                          {formatSnow(eb.snow10dIn, units, true)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[9.5px] uppercase text-slate-500 font-sans">15-Day</div>
+                        <div className="text-sm font-bold text-amber-300">
+                          {formatSnow(eb.snow15dIn, units, true)}
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
               <div>
-                <h2 className="text-sm sm:text-base font-bold text-white">10-Day Snowfall & Conditions</h2>
+                <h2 className="text-sm sm:text-base font-bold text-white">
+                  15-Day Snowfall &amp; Conditions
+                </h2>
                 <p className="text-[11px] sm:text-xs text-slate-400">
-                  AM / PM / Night · Wet-Bulb SLR at {data.queriedElevationFt.toLocaleString()} ft
+                  Days 1–10 Multi-Model AM/PM/Night · Days 11–15 82-Member Ensemble Outlook at {formatElevation(data.queriedElevationFt, units)}
                 </p>
               </div>
               {loading ? (
@@ -541,6 +677,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
 
             <div className="flex sm:grid sm:grid-cols-5 lg:grid-cols-10 gap-2.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory -mx-3.5 px-3.5 pb-1 sm:mx-0 sm:px-0 sm:pb-0 no-scrollbar scroll-touch">
               {daily.map((d) => {
+                const ensDay = ensembleDaily.find((e) => e.date === d.date);
                 const barH =
                   d.snowIn > 0.05
                     ? Math.max(12, Math.min(100, (d.snowIn / maxDailySnow) * 100))
@@ -561,10 +698,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
 
                     <div className="my-2 flex flex-col items-center">
                       <div className={`text-base font-extrabold font-mono-num ${snowTextClass(d.snowIn * 2)}`}>
-                        {formatInches(d.snowIn)}
+                        {formatSnow(d.snowIn, units, true)}
                       </div>
                       <div className="text-[10px] font-mono-num text-slate-500 mb-1.5">
-                        {formatInches(d.snowMinIn)}–{formatInches(d.snowMaxIn)}
+                        {formatSnow(d.snowMinIn, units, true)}–{formatSnow(d.snowMaxIn, units, true)}
                       </div>
                       <div className="w-full h-14 bg-slate-900 rounded-md flex items-end p-1">
                         <div
@@ -578,27 +715,33 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     </div>
 
                     <div className="space-y-1 text-[10px] font-mono-num border-t border-slate-800/80 pt-2">
+                      {ensDay && (
+                        <div className="flex justify-between text-cyan-300">
+                          <span>Chance</span>
+                          <span>{ensDay.chanceSnowPct}%</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-slate-400">
                         <span>AM/PM</span>
                         <span className="text-slate-200">
-                          {d.amSnowIn.toFixed(0)}/{d.pmSnowIn.toFixed(0)}
+                          {Math.round(convertSnow(d.amSnowIn, units))}/{Math.round(convertSnow(d.pmSnowIn, units))}
                         </span>
                       </div>
                       <div className="flex justify-between text-slate-400">
                         <span>Night</span>
-                        <span className="text-sky-300">{formatInches(d.nightSnowIn)}</span>
+                        <span className="text-sky-300">{formatSnow(d.nightSnowIn, units, true)}</span>
                       </div>
                       {d.rainIn >= 0.05 && (
                         <div className="flex items-center justify-between text-amber-400">
                           <span className="flex items-center gap-0.5">
                             <Droplets className="w-2.5 h-2.5" /> Rain
                           </span>
-                          <span>{d.rainIn.toFixed(2)}&quot;</span>
+                          <span>{formatRain(d.rainIn, units)}</span>
                         </div>
                       )}
                       <div className="flex justify-between text-slate-300 pt-1 border-t border-slate-800/60">
-                        <span className="text-rose-300">{d.tempHighF}°</span>
-                        <span className="text-sky-300">{d.tempLowF}°</span>
+                        <span className="text-rose-300">{convertTemp(d.tempHighF, units)}°</span>
+                        <span className="text-sky-300">{convertTemp(d.tempLowF, units)}°</span>
                       </div>
                       <div className="flex justify-between text-slate-500">
                         <span>SLR</span>
@@ -606,18 +749,85 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       </div>
                       <div className="flex justify-between text-slate-500">
                         <span>Wind</span>
-                        <span>{d.windMaxMph}m</span>
+                        <span>{formatWindShort(d.windMaxMph, units)}</span>
                       </div>
                       <div className="flex justify-between text-slate-500">
                         <span>SnwLvl</span>
-                        <span>{(d.snowLevelAvgFt / 1000).toFixed(1)}k</span>
+                        <span>{formatElevationShort(d.snowLevelAvgFt, units)}</span>
                       </div>
                     </div>
                   </div>
                 );
               })}
             </div>
+
+            {/* Days 11-15 Extended Ensemble Outlook */}
+            {data.timeline?.next15 && data.timeline.next15.length > 10 && (
+              <div className="mt-4 pt-4 border-t border-slate-800/80">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                    Days 11–15 Extended Ensemble Outlook
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    ECMWF ENS + GEFS P10–P90 probabilistic guidance
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  {data.timeline.next15.slice(10, 15).map((td) => {
+                    const ens = ensembleDaily.find((e) => e.date === td.date);
+                    const val = band === 'summit' ? td.summitSnowIn : td.snowIn;
+                    const [y, m, dayNum] = td.date.split('-').map(Number);
+                    const wd = new Date(Date.UTC(y, m - 1, dayNum)).toLocaleDateString('en-US', {
+                      weekday: 'short',
+                      timeZone: 'UTC',
+                    });
+                    return (
+                      <div
+                        key={td.date}
+                        className="rounded-xl bg-slate-950/60 border border-amber-500/20 p-2.5 flex flex-col justify-between"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-slate-200">{wd}</span>
+                          <span className="font-mono-num text-slate-500">{formatShortDate(td.date)}</span>
+                        </div>
+                        <div className="my-1.5 flex items-baseline justify-between font-mono-num">
+                          <span className="text-lg font-extrabold text-amber-300">
+                            {formatSnow(val, units, true)}
+                          </span>
+                          {ens && (
+                            <span className="text-[11px] font-semibold text-cyan-300">
+                              {ens.chanceSnowPct}% snow
+                            </span>
+                          )}
+                        </div>
+                        {ens && (
+                          <div className="text-[10px] font-mono-num text-slate-400 flex items-center justify-between border-t border-slate-800/80 pt-1.5">
+                            <span>P10–P90</span>
+                            <span>
+                              {formatSnow(ens.p10In, units, true)}–{formatSnow(ens.p90In, units, true)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
+
+          {/* Interactive Hour-by-Hour Mountain Forecast Table */}
+          <HourlyForecastTable
+            hourly={hourly}
+            baseElevationFt={resort.baseElevationFt}
+            summitElevationFt={resort.summitElevationFt}
+          />
+
+          {/* 82-Member Snowfall Probabilities & P10/P50/P90 Storm Odds */}
+          <EnsembleProbabilityCard
+            ensembleDaily={ensembleDaily}
+            ensembleSummary={ensembleSummary}
+          />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
             <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4">
@@ -626,21 +836,21 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 72-Hour Storm Timeline (From Local Now)
               </h3>
               <p className="text-xs text-slate-400 mb-3">
-                Hourly snowfall rate (in/hr) vs cumulative storm total (in)
+                Hourly snowfall rate ({units === 'metric' ? 'cm/hr' : 'in/hr'}) vs cumulative storm total ({units === 'metric' ? 'cm' : 'in'})
               </p>
               <div className="h-56 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={hourly72} margin={{ top: 8, right: 2, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="shortTime" tick={{ fill: '#64748b', fontSize: 10 }} interval={11} />
-                    <YAxis yAxisId="left" width={32} tick={{ fill: '#38bdf8', fontSize: 10 }} unit='"' />
-                    <YAxis yAxisId="right" width={32} orientation="right" tick={{ fill: '#22d3ee', fontSize: 10 }} unit='"' />
+                    <YAxis yAxisId="left" width={36} tick={{ fill: '#38bdf8', fontSize: 10 }} unit={sUnit} />
+                    <YAxis yAxisId="right" width={36} orientation="right" tick={{ fill: '#22d3ee', fontSize: 10 }} unit={sUnit} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }}
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar yAxisId="left" dataKey="snowIn" name="Hourly Snow (in)" fill="#0ea5e9" radius={[3, 3, 0, 0]} />
-                    <Area yAxisId="right" type="monotone" dataKey="cumulativeSnowIn" name="Cumulative (in)" stroke="#22d3ee" fill="#22d3ee" fillOpacity={0.14} strokeWidth={2} />
+                    <Bar yAxisId="left" dataKey="snowDisp" name={`Hourly Snow (${units === 'metric' ? 'cm' : 'in'})`} fill="#0ea5e9" radius={[3, 3, 0, 0]} />
+                    <Area yAxisId="right" type="monotone" dataKey="cumSnowDisp" name={`Cumulative (${units === 'metric' ? 'cm' : 'in'})`} stroke="#22d3ee" fill="#22d3ee" fillOpacity={0.14} strokeWidth={2} />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
@@ -652,7 +862,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 Wet-Bulb Snow Level vs Elevations (72h)
               </h3>
               <p className="text-xs text-slate-400 mb-3">
-                Base ({resort.baseElevationFt.toLocaleString()} ft) · Summit ({resort.summitElevationFt.toLocaleString()} ft)
+                Base ({formatElevation(resort.baseElevationFt, units)}) · Summit ({formatElevation(resort.summitElevationFt, units)})
               </p>
               <div className="h-56 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -661,12 +871,14 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <XAxis dataKey="shortTime" tick={{ fill: '#64748b', fontSize: 10 }} interval={11} />
                     <YAxis
                       yAxisId="elev"
-                      width={36}
+                      width={40}
                       tick={{ fill: '#94a3b8', fontSize: 10 }}
-                      tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
+                      tickFormatter={(v: number) =>
+                        units === 'metric' ? `${v}m` : `${(v / 1000).toFixed(0)}k`
+                      }
                       domain={[
-                        (min: number) => Math.max(0, Math.min(min, resort.baseElevationFt) - 1000),
-                        (max: number) => Math.max(max, resort.summitElevationFt) + 1000,
+                        (min: number) => Math.max(0, Math.min(min, baseElevDisp) - (units === 'metric' ? 300 : 1000)),
+                        (max: number) => Math.max(max, summitElevDisp) + (units === 'metric' ? 300 : 1000),
                       ]}
                     />
                     <YAxis yAxisId="temp" width={32} orientation="right" tick={{ fill: '#fb7185', fontSize: 10 }} unit="°" />
@@ -674,11 +886,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }}
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <ReferenceLine yAxisId="elev" y={resort.baseElevationFt} stroke="#34d399" strokeDasharray="4 4" label={{ value: 'Base', fill: '#34d399', fontSize: 10, position: 'insideBottomLeft' }} />
-                    <ReferenceLine yAxisId="elev" y={resort.summitElevationFt} stroke="#a78bfa" strokeDasharray="4 4" label={{ value: 'Summit', fill: '#a78bfa', fontSize: 10, position: 'insideTopLeft' }} />
-                    <Area yAxisId="elev" type="monotone" dataKey="snowLevelFt" name="Snow Level (ft)" stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.12} strokeWidth={2} />
-                    <Line yAxisId="temp" type="monotone" dataKey="wetBulbF" name="Wet-Bulb (°F)" stroke="#22d3ee" dot={false} strokeWidth={1.8} />
-                    <Line yAxisId="temp" type="monotone" dataKey="tempF" name="Air Temp (°F)" stroke="#fb7185" dot={false} strokeWidth={1.3} strokeDasharray="3 3" />
+                    <ReferenceLine yAxisId="elev" y={baseElevDisp} stroke="#34d399" strokeDasharray="4 4" label={{ value: 'Base', fill: '#34d399', fontSize: 10, position: 'insideBottomLeft' }} />
+                    <ReferenceLine yAxisId="elev" y={summitElevDisp} stroke="#a78bfa" strokeDasharray="4 4" label={{ value: 'Summit', fill: '#a78bfa', fontSize: 10, position: 'insideTopLeft' }} />
+                    <Area yAxisId="elev" type="monotone" dataKey="snowLevelDisp" name={`Snow Level (${units === 'metric' ? 'm' : 'ft'})`} stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.12} strokeWidth={2} />
+                    <Line yAxisId="temp" type="monotone" dataKey="wetBulbDisp" name={`Wet-Bulb (${units === 'metric' ? '°C' : '°F'})`} stroke="#22d3ee" dot={false} strokeWidth={1.8} />
+                    <Line yAxisId="temp" type="monotone" dataKey="tempDisp" name={`Air Temp (${units === 'metric' ? '°C' : '°F'})`} stroke="#fb7185" dot={false} strokeWidth={1.3} strokeDasharray="3 3" />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
@@ -717,7 +929,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num text-slate-400 pt-1 border-t border-slate-800/70">
-                      <span>24h Peak Gust: <strong className="text-slate-200">{z.peakGust24hMph} mph</strong> (hold ~{z.holdThresholdMph} mph)</span>
+                      <span>24h Peak Gust: <strong className="text-slate-200">{formatWind(z.peakGust24hMph, units)}</strong> (hold ~{formatWind(z.holdThresholdMph, units)})</span>
                       <span className="text-sky-300 font-sans">{z.clearingWindow}</span>
                     </div>
                   </div>
@@ -813,12 +1025,12 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 <LineChart data={hourly72} margin={{ top: 5, right: 12, left: -12, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="shortTime" tick={{ fill: '#64748b', fontSize: 10 }} interval={11} />
-                  <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit=" mph" />
+                  <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={wUnit} />
                   <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <ReferenceLine y={40} stroke="#f59e0b" strokeDasharray="3 3" label={{ value: 'Wind Hold Zone', fill: '#f59e0b', fontSize: 10, position: 'insideTopRight' }} />
-                  <Line type="monotone" dataKey="windMph" name="Sustained (mph)" stroke="#818cf8" dot={false} strokeWidth={2} />
-                  <Line type="monotone" dataKey="windGustMph" name="Gusts (mph)" stroke="#f59e0b" dot={false} strokeWidth={1.5} strokeDasharray="4 2" />
+                  <ReferenceLine y={windHoldRefLine} stroke="#f59e0b" strokeDasharray="3 3" label={{ value: 'Wind Hold Zone', fill: '#f59e0b', fontSize: 10, position: 'insideTopRight' }} />
+                  <Line type="monotone" dataKey="windDisp" name={`Sustained (${units === 'metric' ? 'km/h' : 'mph'})`} stroke="#818cf8" dot={false} strokeWidth={2} />
+                  <Line type="monotone" dataKey="gustDisp" name={`Gusts (${units === 'metric' ? 'km/h' : 'mph'})`} stroke="#f59e0b" dot={false} strokeWidth={1.5} strokeDasharray="4 2" />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -1008,7 +1220,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <span className="font-bold text-white text-sm">{m.name}</span>
                   </div>
                   <span className="font-mono-num text-lg font-extrabold text-cyan-300">
-                    {formatInches(m.total5dIn)}
+                    {formatSnow(m.total5dIn, units, true)}
                     <span className="text-[11px] font-normal text-slate-400 ml-1">5d</span>
                   </span>
                 </div>
@@ -1016,15 +1228,15 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-800/80 text-center font-mono-num">
                   <div>
                     <div className="text-[10px] text-slate-500">24h</div>
-                    <div className="text-sm font-semibold text-slate-200">{formatInches(m.total24hIn)}</div>
+                    <div className="text-sm font-semibold text-slate-200">{formatSnow(m.total24hIn, units, true)}</div>
                   </div>
                   <div>
                     <div className="text-[10px] text-slate-500">72h</div>
-                    <div className="text-sm font-semibold text-slate-200">{formatInches(m.total72hIn)}</div>
+                    <div className="text-sm font-semibold text-slate-200">{formatSnow(m.total72hIn, units, true)}</div>
                   </div>
                   <div>
                     <div className="text-[10px] text-slate-500">10-Day</div>
-                    <div className="text-sm font-semibold text-sky-300">{formatInches(m.total10dIn)}</div>
+                    <div className="text-sm font-semibold text-sky-300">{formatSnow(m.total10dIn, units, true)}</div>
                   </div>
                 </div>
               </div>
@@ -1036,14 +1248,14 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               10-Day Cumulative Snowfall — Model Spaghetti Comparison
             </h3>
             <p className="text-xs text-slate-400 mb-4">
-              Compare spread across ECMWF (Euro), NOAA GFS, HRRR/Best Match, GEM, ICON, and our APEX Consensus Blend.
+              Compare spread across regional high-resolution models, global models, and our APEX Consensus Blend.
             </p>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={cumulativeModelChartData} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="day" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                  <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit='"' />
+                  <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={sUnit} />
                   <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   {models.map((m) => (
@@ -1089,11 +1301,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       </td>
                       {m.dailySnow.map((val, i) => (
                         <td key={i} className={`py-3 px-2 text-center ${snowTextClass(val * 2)}`}>
-                          {val >= 0.1 ? formatInches(val) : '—'}
+                          {val >= 0.1 ? formatSnow(val, units, true) : '—'}
                         </td>
                       ))}
                       <td className="py-3 px-3 sm:px-4 text-right font-bold text-cyan-300">
-                        {formatInches(m.total10dIn)}
+                        {formatSnow(m.total10dIn, units, true)}
                       </td>
                     </tr>
                   ))}
@@ -1123,18 +1335,18 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     Live Snow Depth
                   </div>
                   <div className="text-3xl font-extrabold font-mono-num text-white mt-1">
-                    {formatInches(snotel.currentSnowDepthIn)}
+                    {formatSnow(snotel.currentSnowDepthIn, units, true)}
                   </div>
                   <div className="text-xs text-slate-400 mt-1 font-mono-num">
                     4p→now:{' '}
                     <span className={(snotel.overnightGainIn ?? 0) > 0 ? 'text-cyan-300' : 'text-slate-400'}>
                       {snotel.overnightGainIn !== null
-                        ? `${snotel.overnightGainIn > 0 ? '+' : ''}${snotel.overnightGainIn}"`
+                        ? `${snotel.overnightGainIn > 0 ? '+' : ''}${formatSnow(snotel.overnightGainIn, units, true)}`
                         : '—'}
                     </span>{' '}
                     · 24h:{' '}
                     {snotel.change24hIn !== null
-                      ? `${snotel.change24hIn > 0 ? '+' : ''}${snotel.change24hIn}"`
+                      ? `${snotel.change24hIn > 0 ? '+' : ''}${formatSnow(snotel.change24hIn, units, true)}`
                       : '—'}
                   </div>
                 </div>
@@ -1144,10 +1356,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     Snow Water Equiv (SWE)
                   </div>
                   <div className="text-3xl font-extrabold font-mono-num text-sky-300 mt-1">
-                    {formatInches(snotel.currentSweIn)}
+                    {formatSnow(snotel.currentSweIn, units, true)}
                   </div>
                   <div className="text-xs text-slate-400 mt-1 font-mono-num">
-                    Median today: {formatInches(snotel.medianSweIn)}
+                    Median today: {formatSnow(snotel.medianSweIn, units, true)}
                   </div>
                 </div>
 
@@ -1181,7 +1393,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     Typical Season Peak
                   </div>
                   <div className="text-2xl font-extrabold font-mono-num text-indigo-300 mt-1">
-                    {formatInches(snotel.medianPeakSweIn)} SWE
+                    {formatSnow(snotel.medianPeakSweIn, units, true)} SWE
                   </div>
                   <div className="text-xs text-slate-400 mt-1">
                     Peak ~{snotel.medianPeakDate ?? 'Apr'} · Melt ~{snotel.medianMeltoutDate ?? 'Jun'}
@@ -1196,7 +1408,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     {snotel.station.name}
                   </div>
                   <div className="text-xs text-slate-400 mt-1 font-mono-num">
-                    {snotel.station.elevationFt.toLocaleString()} ft · {snotel.station.distanceMi} mi
+                    {formatElevation(snotel.station.elevationFt, units)} · {formatDistance(snotel.station.distanceMi, units)}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-0.5 font-mono-num">
                     {snotel.lastUpdated ?? snotel.station.triplet}
@@ -1216,15 +1428,15 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                         <div>
                           <div className="text-sm font-bold text-white">{st.station.name}</div>
                           <div className="text-xs text-slate-400 font-mono-num">
-                            {st.station.elevationFt.toLocaleString()} ft · {st.station.distanceMi} mi
+                            {formatElevation(st.station.elevationFt, units)} · {formatDistance(st.station.distanceMi, units)}
                           </div>
                         </div>
                         <div className="text-right font-mono-num">
                           <div className="text-lg font-extrabold text-sky-300">
-                            {formatInches(st.snowDepthIn)}
+                            {formatSnow(st.snowDepthIn, units, true)}
                           </div>
                           <div className="text-[11px] text-emerald-400">
-                            {st.percentOfNormal !== null ? `${st.percentOfNormal}% norm` : `SWE ${formatInches(st.sweIn)}`}
+                            {st.percentOfNormal !== null ? `${st.percentOfNormal}% norm` : `SWE ${formatSnow(st.sweIn, units, true)}`}
                           </div>
                         </div>
                       </div>
@@ -1247,43 +1459,69 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       <AreaChart data={hourlyStakeData} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                         <XAxis dataKey="time" tick={{ fill: '#94a3b8', fontSize: 10 }} interval={7} />
-                        <YAxis tick={{ fill: '#38bdf8', fontSize: 11 }} unit='"' domain={['dataMin - 2', 'dataMax + 2']} />
+                        <YAxis tick={{ fill: '#38bdf8', fontSize: 11 }} unit={sUnit} domain={['dataMin - 2', 'dataMax + 2']} />
                         <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
-                        <Area type="monotone" dataKey="depth" name="Hourly Snow Depth (in)" stroke="#22d3ee" fill="#22d3ee" fillOpacity={0.2} strokeWidth={2.5} />
+                        <Area type="monotone" dataKey="depth" name={`Hourly Snow Depth (${units === 'metric' ? 'cm' : 'in'})`} stroke="#22d3ee" fill="#22d3ee" fillOpacity={0.2} strokeWidth={2.5} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
               )}
 
-              {/* 30-Day Snow Depth & SWE Chart */}
+              {/* 30-Day / Full-Season Snow Depth & SWE Chart */}
               <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
                   <div>
                     <h3 className="text-sm font-bold text-white">
-                      30-Day Snowpack History — {snotel.station.name} SNOTEL
+                      {snotelRange === 'season' ? 'Full-Season (Oct 1+)' : '30-Day'} Snowpack History — {snotel.station.name} SNOTEL
                     </h3>
                     <p className="text-xs text-slate-400">
-                      Daily Snow Depth (in) vs Snow Water Equivalent (in) & 30-year Historical Median SWE
+                      Daily Snow Depth ({units === 'metric' ? 'cm' : 'in'}) vs Snow Water Equivalent ({units === 'metric' ? 'cm' : 'in'}) &amp; 30-year Historical Median SWE
                     </p>
                   </div>
+                  {(snotel.seasonHistory?.length ?? 0) > (snotel.history?.length ?? 0) && (
+                    <div className="inline-flex items-center bg-slate-950/90 border border-slate-800 rounded-xl p-1 self-start">
+                      <button
+                        type="button"
+                        onClick={() => setSnotelRange('30d')}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                          snotelRange === '30d'
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        30 Days
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSnotelRange('season')}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                          snotelRange === 'season'
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Full Season (Oct 1+)
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="h-64 sm:h-72">
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart
-                      data={snotel.history.map((h) => ({ ...h, shortDate: formatShortDate(h.date) }))}
+                      data={snotelHistoryChartData}
                       margin={{ top: 8, right: 2, left: 0, bottom: 0 }}
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                       <XAxis dataKey="shortDate" tick={{ fill: '#94a3b8', fontSize: 10 }} />
-                      <YAxis yAxisId="depth" width={34} tick={{ fill: '#38bdf8', fontSize: 10 }} unit='"' />
-                      <YAxis yAxisId="swe" width={34} orientation="right" tick={{ fill: '#34d399', fontSize: 10 }} unit='"' />
+                      <YAxis yAxisId="depth" width={36} tick={{ fill: '#38bdf8', fontSize: 10 }} unit={sUnit} />
+                      <YAxis yAxisId="swe" width={36} orientation="right" tick={{ fill: '#34d399', fontSize: 10 }} unit={sUnit} />
                       <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Area yAxisId="depth" type="monotone" dataKey="snowDepthIn" name="Snow Depth (in)" stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.18} strokeWidth={2.5} />
-                      <Line yAxisId="swe" type="monotone" dataKey="sweIn" name="SWE (in)" stroke="#34d399" strokeWidth={2} dot={false} />
-                      <Line yAxisId="swe" type="monotone" dataKey="medianSweIn" name="30-Yr Median SWE" stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={1.8} dot={false} />
+                      <Area yAxisId="depth" type="monotone" dataKey="snowDepthDisp" name={`Snow Depth (${units === 'metric' ? 'cm' : 'in'})`} stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.18} strokeWidth={2.5} />
+                      <Line yAxisId="swe" type="monotone" dataKey="sweDisp" name={`SWE (${units === 'metric' ? 'cm' : 'in'})`} stroke="#34d399" strokeWidth={2} dot={false} />
+                      <Line yAxisId="swe" type="monotone" dataKey="medianSweDisp" name="30-Yr Median SWE" stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={1.8} dot={false} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 </div>

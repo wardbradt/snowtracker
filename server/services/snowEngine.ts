@@ -3,17 +3,22 @@ import type {
   HourlyForecastPoint,
   ModelSummary,
   PowderQuality,
+  Resort,
   WeatherModelId,
 } from '../../shared/types.ts';
 
-export const WEATHER_MODELS: {
+export type ModelProfile = 'north-america' | 'europe' | 'japan';
+
+export interface WeatherModelConfig {
   id: WeatherModelId;
   name: string;
   shortName: string;
   description: string;
   color: string;
   weight: number;
-}[] = [
+}
+
+export const WEATHER_MODELS: WeatherModelConfig[] = [
   {
     id: 'ncep_nbm_conus',
     name: 'NOAA NBM (2.5km)',
@@ -50,11 +55,129 @@ export const WEATHER_MODELS: {
     id: 'icon_seamless',
     name: 'ICON (DWD)',
     shortName: 'ICON',
-    description: 'German Weather Service global/regional model',
+    description: 'German Weather Service global/regional model (ICON-D2 2.2 km in Alps)',
     color: '#fb7185',
     weight: 0.08,
   },
 ];
+
+const EUROPE_WEATHER_MODELS: WeatherModelConfig[] = [
+  {
+    id: 'meteoswiss_icon_seamless',
+    name: 'MeteoSwiss ICON-CH (1–2km)',
+    shortName: 'ICON-CH',
+    description: 'MeteoSwiss high-resolution 1–2 km Alpine mountain model',
+    color: '#38bdf8',
+    weight: 0.30,
+  },
+  {
+    id: 'meteofrance_seamless',
+    name: 'Météo-France AROME (1.3km)',
+    shortName: 'AROME',
+    description: 'Météo-France 1.3 km Alpine / ARPEGE seamless blend',
+    color: '#fbbf24',
+    weight: 0.22,
+  },
+  {
+    id: 'ecmwf_ifs025',
+    name: 'ECMWF (Euro)',
+    shortName: 'Euro',
+    description: 'European Centre medium-range global model (0.25°)',
+    color: '#a78bfa',
+    weight: 0.22,
+  },
+  {
+    id: 'icon_seamless',
+    name: 'DWD ICON-D2 (2.2km)',
+    shortName: 'ICON-D2',
+    description: 'German Weather Service 2.2 km Central Europe & Alps model',
+    color: '#fb7185',
+    weight: 0.16,
+  },
+  {
+    id: 'gfs_seamless',
+    name: 'NOAA GFS',
+    shortName: 'GFS',
+    description: 'NOAA Global Forecast System seamless blend',
+    color: '#34d399',
+    weight: 0.10,
+  },
+];
+
+const JAPAN_WEATHER_MODELS: WeatherModelConfig[] = [
+  {
+    id: 'jma_seamless',
+    name: 'JMA MSM (5km)',
+    shortName: 'JMA 5km',
+    description: 'Japan Meteorological Agency 5 km mesoscale mountain model + GSM',
+    color: '#38bdf8',
+    weight: 0.38,
+  },
+  {
+    id: 'ecmwf_ifs025',
+    name: 'ECMWF (Euro)',
+    shortName: 'Euro',
+    description: 'European Centre medium-range global model (0.25°)',
+    color: '#a78bfa',
+    weight: 0.24,
+  },
+  {
+    id: 'gfs_seamless',
+    name: 'NOAA GFS',
+    shortName: 'GFS',
+    description: 'NOAA Global Forecast System seamless blend',
+    color: '#34d399',
+    weight: 0.16,
+  },
+  {
+    id: 'gem_seamless',
+    name: 'GEM (Canadian)',
+    shortName: 'GEM',
+    description: 'Environment Canada Global Environmental Multiscale',
+    color: '#fbbf24',
+    weight: 0.11,
+  },
+  {
+    id: 'icon_seamless',
+    name: 'ICON (DWD)',
+    shortName: 'ICON',
+    description: 'German Weather Service global model',
+    color: '#fb7185',
+    weight: 0.11,
+  },
+];
+
+export function getModelProfileForLocation(
+  resort: Pick<Resort, 'region' | 'lat' | 'lon'>
+): ModelProfile {
+  if (
+    resort.region === 'europe' ||
+    (resort.lon >= -12 && resort.lon <= 35 && resort.lat >= 35 && resort.lat <= 72)
+  ) {
+    return 'europe';
+  }
+  if (
+    resort.region === 'japan' ||
+    (resort.lon >= 125 && resort.lon <= 150 && resort.lat >= 30 && resort.lat <= 47)
+  ) {
+    return 'japan';
+  }
+  return 'north-america';
+}
+
+export function getModelsForProfile(profile: ModelProfile): WeatherModelConfig[] {
+  if (profile === 'europe') return EUROPE_WEATHER_MODELS;
+  if (profile === 'japan') return JAPAN_WEATHER_MODELS;
+  return WEATHER_MODELS;
+}
+
+export function isHighResRegionalModel(id: WeatherModelId): boolean {
+  return (
+    id === 'meteoswiss_icon_seamless' ||
+    id === 'meteofrance_seamless' ||
+    id === 'jma_seamless'
+  );
+}
 
 /**
  * Stull (2011) wet-bulb temperature approximation from air temperature (°F)
@@ -72,6 +195,17 @@ export function computeWetBulbF(tempF: number, humidityPct: number): number {
     0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh) -
     4.686035;
   return round1((twC * 9) / 5 + 32);
+}
+
+/**
+ * Standard NWS wind chill formula (°F) for cold mountain conditions.
+ */
+export function computeFeelsLikeF(tempF: number, windMph: number): number {
+  if (tempF <= 50 && windMph >= 3) {
+    const vPow = Math.pow(windMph, 0.16);
+    return round1(35.74 + 0.6215 * tempF - 35.75 * vPow + 0.4275 * tempF * vPow);
+  }
+  return round1(tempF);
 }
 
 /**
@@ -281,13 +415,15 @@ export function buildApexForecast(params: {
   hourly: OpenMeteoHourlyPayload;
   queriedElevationFt: number;
   nowIndex?: number;
+  profile?: ModelProfile;
 }): {
   hourlyPoints: HourlyForecastPoint[];
   dailyPoints: DailyForecastPoint[];
   modelSummaries: ModelSummary[];
 } {
-  const { hourly, queriedElevationFt, nowIndex = 0 } = params;
+  const { hourly, queriedElevationFt, nowIndex = 0, profile = 'north-america' } = params;
   const times = hourly.time ?? [];
+  const profileModels = getModelsForProfile(profile);
 
   const modelHourlySnow: Record<WeatherModelId, number[]> = {
     ncep_nbm_conus: [],
@@ -295,6 +431,9 @@ export function buildApexForecast(params: {
     gfs_seamless: [],
     gem_seamless: [],
     icon_seamless: [],
+    meteoswiss_icon_seamless: [],
+    meteofrance_seamless: [],
+    jma_seamless: [],
   };
 
   const hourlyPoints: HourlyForecastPoint[] = [];
@@ -311,13 +450,18 @@ export function buildApexForecast(params: {
     let precipWeightSum = 0;
     let weightedWind = 0;
     let windWeightSum = 0;
+    let weightedPop = 0;
+    let popWeightSum = 0;
+    let precipModelCount = 0;
+    let wetModelCount = 0;
     let maxGust = 0;
     let weightedRawSnow = 0;
 
-    for (const m of WEATHER_MODELS) {
+    for (const m of profileModels) {
       const tempArr = getSeries(hourly, 'temperature_2m', m.id);
       const rhArr = getSeries(hourly, 'relative_humidity_2m', m.id);
       const precipArr = getSeries(hourly, 'precipitation', m.id);
+      const popArr = getSeries(hourly, 'precipitation_probability', m.id);
       const rawSnowArr = getSeries(hourly, 'snowfall', m.id);
       const windArr = getSeries(hourly, 'wind_speed_10m', m.id);
       const gustArr = getSeries(hourly, 'wind_gusts_10m', m.id);
@@ -325,6 +469,7 @@ export function buildApexForecast(params: {
       const t = tempArr[i];
       const rh = rhArr[i];
       const p = precipArr[i];
+      const pop = popArr[i];
       const rs = rawSnowArr[i];
       const w = windArr[i];
       const g = gustArr[i];
@@ -341,6 +486,14 @@ export function buildApexForecast(params: {
         weightedWind += w * m.weight;
         windWeightSum += m.weight;
       }
+      if (pop !== null && pop !== undefined) {
+        weightedPop += pop * m.weight;
+        popWeightSum += m.weight;
+      }
+      if (p !== null && p !== undefined) {
+        precipModelCount++;
+        if (p >= 0.004) wetModelCount++;
+      }
       if (g !== null && g !== undefined && g > maxGust) {
         maxGust = g;
       }
@@ -353,11 +506,15 @@ export function buildApexForecast(params: {
         const snowFrac = computeSnowFraction(tw);
         const slrSnow = p * snowFrac * slr;
         const nativeSnow = rs !== null && rs !== undefined ? rs : slrSnow;
-        // Trust NOAA NBM's 2.5km terrain-calibrated native snowfall heavily (85%);
-        // for coarse global models blend wet-bulb Kuchera SLR (55%) + native snow (45%).
+        // Trust NOAA NBM 2.5km native snowfall heavily (85%), high-res Alpine/Japan regional
+        // models at 65% native + 35% wet-bulb SLR, and coarse global models at 45% native + 55% SLR.
         const modelSnow =
           m.id === 'ncep_nbm_conus'
             ? Math.max(0, nativeSnow * 0.85 + slrSnow * 0.15)
+            : isHighResRegionalModel(m.id)
+            ? p > 0.001
+              ? Math.max(0, nativeSnow * 0.65 + slrSnow * 0.35)
+              : 0
             : p > 0.001
             ? Math.max(0, slrSnow * 0.55 + nativeSnow * 0.45)
             : 0;
@@ -383,20 +540,33 @@ export function buildApexForecast(params: {
     const humidityPct = rhWeightSum > 0 ? weightedRh / rhWeightSum : 75;
     const wetBulbF = computeWetBulbF(tempF, humidityPct);
     const windMph = windWeightSum > 0 ? weightedWind / windWeightSum : 10;
+    const feelsLikeF = computeFeelsLikeF(tempF, windMph);
     const precipIn = precipWeightSum > 0 ? weightedPrecip / precipWeightSum : 0;
+    const precipProbPct =
+      popWeightSum > 0
+        ? Math.round(weightedPop / popWeightSum)
+        : precipModelCount > 0
+        ? Math.round((wetModelCount / precipModelCount) * 100)
+        : null;
     const snowIn = weightSum > 0 ? weightedSnow / weightSum : 0;
     const rawModelSnowIn = weightSum > 0 ? weightedRawSnow / weightSum : 0;
     const slr = computeDynamicSLR(wetBulbF, windMph);
     const snowFrac = computeSnowFraction(wetBulbF);
     const rainIn = precipIn * (1 - snowFrac);
 
+    const pickFirstValid = (field: string): number | null => {
+      for (const m of profileModels) {
+        const v = getSeries(hourly, field, m.id)[i];
+        if (v !== null && v !== undefined) return v;
+      }
+      return null;
+    };
+
     // Wet-bulb adjusted snow level (3.3°F/1000ft moist lapse rate from wet-bulb 32.5°F)
-    const flNbm = getSeries(hourly, 'freezing_level_height', 'ncep_nbm_conus')[i];
-    const flGfs = getSeries(hourly, 'freezing_level_height', 'gfs_seamless')[i];
     const lapseEstimatedFL = queriedElevationFt + ((tempF - 32) / 3.5) * 1000;
     const freezingLevelFt = Math.max(
       0,
-      Math.round(flNbm ?? flGfs ?? lapseEstimatedFL)
+      Math.round(pickFirstValid('freezing_level_height') ?? lapseEstimatedFL)
     );
     const wetBulbSnowLevelFt = Math.max(
       0,
@@ -407,18 +577,9 @@ export function buildApexForecast(params: {
       Math.round((Math.max(0, freezingLevelFt - 900) * 0.45 + wetBulbSnowLevelFt * 0.55) / 100) * 100
     );
 
-    const windDirDeg =
-      getSeries(hourly, 'wind_direction_10m', 'ncep_nbm_conus')[i] ??
-      getSeries(hourly, 'wind_direction_10m', 'gfs_seamless')[i] ??
-      270;
-    const cloudCoverPct =
-      getSeries(hourly, 'cloud_cover', 'ncep_nbm_conus')[i] ??
-      getSeries(hourly, 'cloud_cover', 'gfs_seamless')[i] ??
-      50;
-    const weatherCode =
-      getSeries(hourly, 'weather_code', 'ncep_nbm_conus')[i] ??
-      getSeries(hourly, 'weather_code', 'gfs_seamless')[i] ??
-      0;
+    const windDirDeg = pickFirstValid('wind_direction_10m') ?? 270;
+    const cloudCoverPct = pickFirstValid('cloud_cover') ?? 50;
+    const weatherCode = pickFirstValid('weather_code') ?? 0;
 
     // Accumulate forward from current local hour
     if (i >= nowIndex) {
@@ -428,8 +589,10 @@ export function buildApexForecast(params: {
     hourlyPoints.push({
       time: times[i],
       tempF: round1(tempF),
+      feelsLikeF,
       wetBulbF,
       precipIn: Math.round(precipIn * 1000) / 1000,
+      precipProbPct,
       snowIn: Math.round(snowIn * 100) / 100,
       rawModelSnowIn: Math.round(rawModelSnowIn * 100) / 100,
       rainIn: Math.round(rainIn * 1000) / 1000,
@@ -505,10 +668,13 @@ export function buildApexForecast(params: {
       gfs_seamless: 0,
       gem_seamless: 0,
       icon_seamless: 0,
+      meteoswiss_icon_seamless: 0,
+      meteofrance_seamless: 0,
+      jma_seamless: 0,
     };
     const validModelTotals: number[] = [];
 
-    for (const m of WEATHER_MODELS) {
+    for (const m of profileModels) {
       let sum = 0;
       let count = 0;
       for (const idx of indices) {
@@ -574,13 +740,39 @@ export function buildApexForecast(params: {
   const sumRange = (arr: number[], days: number) =>
     round1(arr.slice(0, days).reduce((a, b) => a + b, 0));
 
+  const activeModels = profileModels.filter((m) =>
+    modelHourlySnow[m.id].some((v) => Number.isFinite(v))
+  );
+  const hasNbm = activeModels.some((m) => m.id === 'ncep_nbm_conus');
+
+  const apexMeta =
+    profile === 'europe'
+      ? {
+          name: 'APEX Blend (Alpine High-Res)',
+          description: 'MeteoSwiss ICON-CH (1–2km) + Météo-France AROME + DWD ICON-D2 + Euro + GFS',
+        }
+      : profile === 'japan'
+      ? {
+          name: 'APEX Blend (JMA + Global)',
+          description: 'JMA MSM (5km) + Euro, GFS, GEM & ICON multi-model wet-bulb blend',
+        }
+      : hasNbm
+      ? {
+          name: 'APEX Blend (NBM + Global)',
+          description: 'NOAA NBM 2.5km mountain-calibrated blend + Euro, GFS, GEM, ICON',
+        }
+      : {
+          name: 'APEX Blend (Euro + Global)',
+          description: 'ECMWF (Euro) + GFS, GEM & ICON multi-model wet-bulb blend',
+        };
+
   const apexDaily = dailyPoints.map((d) => d.snowIn);
   const modelSummaries: ModelSummary[] = [
     {
       id: 'apex',
-      name: 'APEX Blend (NBM + Global)',
+      name: apexMeta.name,
       shortName: 'APEX',
-      description: 'NOAA NBM 2.5km mountain-calibrated blend + Euro, GFS, GEM, ICON',
+      description: apexMeta.description,
       color: '#22d3ee',
       total24hIn: sumRange(apexDaily, 1),
       total72hIn: sumRange(apexDaily, 3),
@@ -588,7 +780,7 @@ export function buildApexForecast(params: {
       total10dIn: sumRange(apexDaily, 10),
       dailySnow: apexDaily,
     },
-    ...WEATHER_MODELS.map((m) => {
+    ...(activeModels.length > 0 ? activeModels : profileModels).map((m) => {
       const dailySnow = dailyPoints.map((d) => d.modelSnow[m.id]);
       return {
         id: m.id,

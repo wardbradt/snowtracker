@@ -6,7 +6,26 @@ export type RegionId =
   | 'pnw'
   | 'southwest'
   | 'northeast'
-  | 'canada-alaska';
+  | 'canada-alaska'
+  | 'europe'
+  | 'japan';
+
+export type CountryCode =
+  | 'US'
+  | 'CA'
+  | 'FR'
+  | 'CH'
+  | 'AT'
+  | 'IT'
+  | 'AD'
+  | 'DE'
+  | 'NO'
+  | 'SE'
+  | 'ES'
+  | 'JP'
+  | (string & {});
+
+export type UnitSystem = 'imperial' | 'metric';
 
 export type PassType = 'Ikon' | 'Epic' | 'Indy' | 'Independent';
 
@@ -17,7 +36,10 @@ export type WeatherModelId =
   | 'ecmwf_ifs025'
   | 'gfs_seamless'
   | 'gem_seamless'
-  | 'icon_seamless';
+  | 'icon_seamless'
+  | 'meteoswiss_icon_seamless'
+  | 'meteofrance_seamless'
+  | 'jma_seamless';
 
 export interface SnotelStationRef {
   triplet: string;
@@ -30,7 +52,7 @@ export interface Resort {
   id: string;
   name: string;
   state: string;
-  country: 'US' | 'CA';
+  country: CountryCode;
   region: RegionId;
   regionLabel: string;
   pass: PassType;
@@ -45,6 +67,12 @@ export interface Resort {
   secondarySnotels?: SnotelStationRef[];
   avyCenterId?: string;
   avyZoneId?: number;
+  eawsRegionId?: string;
+  avyFallback?: {
+    centerName: string;
+    zoneName: string;
+    link: string;
+  };
   webcamUrl?: string;
   isCustom?: boolean;
 }
@@ -67,8 +95,10 @@ export interface PowderQuality {
 export interface HourlyForecastPoint {
   time: string;
   tempF: number;
+  feelsLikeF: number;
   wetBulbF: number;
   precipIn: number;
+  precipProbPct: number | null;
   snowIn: number; // APEX wet-bulb Kuchera SLR-adjusted snow
   rawModelSnowIn: number;
   rainIn: number;
@@ -82,6 +112,48 @@ export interface HourlyForecastPoint {
   humidityPct: number;
   weatherCode: number;
   cumulativeSnowIn: number;
+}
+
+export interface EnsembleDayProbability {
+  date: string;
+  dayName: string;
+  memberCount: number;
+  meanIn: number;
+  p10In: number;
+  p50In: number;
+  p90In: number;
+  chanceSnowPct: number; // >= 0.2"
+  chance2InPct: number; // >= 2"
+  chance6InPct: number; // >= 6"
+  chance12InPct: number; // >= 12"
+}
+
+export interface EnsembleStormOdds {
+  meanIn: number;
+  p10In: number;
+  p50In: number;
+  p90In: number;
+  chance2InPct: number;
+  chance6InPct: number;
+  chance12InPct: number;
+  chance24InPct: number;
+}
+
+export interface EnsembleSummary {
+  memberCount: number;
+  next5d: EnsembleStormOdds;
+  next10d: EnsembleStormOdds;
+}
+
+export interface ElevationBandSummary {
+  band: ElevationBand;
+  label: string;
+  elevationFt: number;
+  tempNowF: number;
+  wetBulbNowF: number;
+  snow5dIn: number;
+  snow10dIn: number;
+  snow15dIn: number;
 }
 
 export interface DailyForecastPoint {
@@ -164,6 +236,7 @@ export interface SnotelData {
   medianMeltoutDate: string | null;
   lastUpdated: string | null;
   history: SnotelDayPoint[];
+  seasonHistory: SnotelDayPoint[];
   hourlyHistory: SnotelHourPoint[];
 }
 
@@ -293,6 +366,7 @@ export interface ResortLeaderboardItem {
   snow10dSummitIn: number;
   snow15dSummitIn: number;
   seasonSnowIn: number | null;
+  past15dSnowIn: number;
   snow5dMinIn: number;
   snow5dMaxIn: number;
   overnightRefillIn: number;
@@ -334,6 +408,7 @@ export interface ResortDetailResponse {
     next72hIn: number;
     next5dIn: number;
     next10dIn: number;
+    next15dIn: number;
     next5dMinIn: number;
     next5dMaxIn: number;
   };
@@ -347,21 +422,13 @@ export interface ResortDetailResponse {
   daily: DailyForecastPoint[];
   hourly: HourlyForecastPoint[];
   models: ModelSummary[];
+  ensembleDaily: EnsembleDayProbability[];
+  ensembleSummary: EnsembleSummary | null;
+  elevationComparison: ElevationBandSummary[];
   snotel: SnotelData | null;
   multiStations: StationSnapshot[];
   alerts: NwsAlert[];
   localForecasters: LocalForecasterHub;
-}
-
-export interface SpotlightResponse {
-  generatedAt: string;
-  snowbird: ResortDetailResponse;
-  palisades: ResortDetailResponse;
-  winner: {
-    resortId: 'snowbird' | 'palisades-tahoe' | 'tie';
-    headline: string;
-    reasons: string[];
-  };
 }
 
 export interface DailySnowReport {
@@ -386,10 +453,12 @@ export interface AvalancheZone {
   center: string;
   centerId: string;
   state: string;
+  continent?: 'US' | 'Europe';
   danger: string;
   dangerLevel: number;
   color: string;
   travelAdvice: string;
+  weatherSummary?: string | null;
   link: string;
   centerLink: string;
   startDate: string | null;

@@ -125,69 +125,108 @@ interface AvySingleProduct {
 export async function fetchAvalancheForecasterBrief(
   resort: Resort
 ): Promise<AvalancheForecasterBrief | null> {
-  if (!resort.avyCenterId || !resort.avyZoneId) return null;
-
-  const key = `avy:brief:${resort.avyCenterId}:${resort.avyZoneId}`;
-  return cache.getOrSet(key, 20 * 60 * 1000, async () => {
-    try {
-      const [zones, forecastRes, weatherRes] = await Promise.all([
-        fetchAvalancheZones(),
-        fetch(
-          `https://api.avalanche.org/v2/public/product?type=forecast&center_id=${resort.avyCenterId}&zone_id=${resort.avyZoneId}`,
-          { headers: HEADERS, signal: AbortSignal.timeout(8000) }
-        ).catch(() => null),
-        fetch(
-          `https://api.avalanche.org/v2/public/product?type=weather&center_id=${resort.avyCenterId}&zone_id=${resort.avyZoneId}`,
-          { headers: HEADERS, signal: AbortSignal.timeout(8000) }
-        ).catch(() => null),
-      ]);
-
-      const zone = zones.find(
-        (z) =>
-          z.centerId === resort.avyCenterId &&
-          String(z.id) === String(resort.avyZoneId)
-      );
-
-      const forecastJson =
-        forecastRes && forecastRes.ok
-          ? ((await forecastRes.json()) as AvySingleProduct)
-          : null;
-      const weatherJson =
-        weatherRes && weatherRes.ok
-          ? ((await weatherRes.json()) as AvySingleProduct)
-          : null;
-
-      if (!zone && !forecastJson && !weatherJson) return null;
-
-      const bottomLine =
-        stripHtml(forecastJson?.bottom_line) ||
-        zone?.travelAdvice ||
-        null;
-      const weatherDiscussion =
-        stripHtml(weatherJson?.weather_discussion) ||
-        stripHtml(forecastJson?.weather_discussion) ||
-        null;
-
+  // 1. Live European EAWS (SLF Switzerland / Avalanche.report EUREGIO)
+  if (resort.eawsRegionId) {
+    const zones = await fetchAvalancheZones();
+    const zone = zones.find((z) => z.id === resort.eawsRegionId);
+    if (zone) {
       return {
-        centerName: zone?.center ?? resort.avyCenterId ?? 'Avalanche Center',
-        zoneName: zone?.name ?? resort.regionLabel,
-        author: forecastJson?.author || weatherJson?.author || null,
-        danger: zone?.danger ?? 'see bulletin',
-        dangerLevel: zone?.dangerLevel ?? -1,
-        color: zone?.color ?? '#64748b',
-        bottomLine,
-        weatherDiscussion,
-        publishedAt:
-          weatherJson?.published_time ??
-          forecastJson?.published_time ??
-          zone?.startDate ??
-          null,
-        link: zone?.link ?? 'https://avalanche.org/',
+        centerName: zone.center,
+        zoneName: zone.name,
+        author: null,
+        danger: zone.danger,
+        dangerLevel: zone.dangerLevel,
+        color: zone.color,
+        bottomLine: zone.travelAdvice || null,
+        weatherDiscussion: zone.weatherSummary || null,
+        publishedAt: zone.startDate,
+        link: zone.link,
       };
-    } catch {
-      return null;
     }
-  });
+  }
+
+  // 2. US Avalanche.org (NAC)
+  if (resort.avyCenterId && resort.avyZoneId) {
+    const key = `avy:brief:${resort.avyCenterId}:${resort.avyZoneId}`;
+    return cache.getOrSet(key, 20 * 60 * 1000, async () => {
+      try {
+        const [zones, forecastRes, weatherRes] = await Promise.all([
+          fetchAvalancheZones(),
+          fetch(
+            `https://api.avalanche.org/v2/public/product?type=forecast&center_id=${resort.avyCenterId}&zone_id=${resort.avyZoneId}`,
+            { headers: HEADERS, signal: AbortSignal.timeout(8000) }
+          ).catch(() => null),
+          fetch(
+            `https://api.avalanche.org/v2/public/product?type=weather&center_id=${resort.avyCenterId}&zone_id=${resort.avyZoneId}`,
+            { headers: HEADERS, signal: AbortSignal.timeout(8000) }
+          ).catch(() => null),
+        ]);
+
+        const zone = zones.find(
+          (z) =>
+            z.centerId === resort.avyCenterId &&
+            String(z.id) === String(resort.avyZoneId)
+        );
+
+        const forecastJson =
+          forecastRes && forecastRes.ok
+            ? ((await forecastRes.json()) as AvySingleProduct)
+            : null;
+        const weatherJson =
+          weatherRes && weatherRes.ok
+            ? ((await weatherRes.json()) as AvySingleProduct)
+            : null;
+
+        if (!zone && !forecastJson && !weatherJson) return null;
+
+        const bottomLine =
+          stripHtml(forecastJson?.bottom_line) ||
+          zone?.travelAdvice ||
+          null;
+        const weatherDiscussion =
+          stripHtml(weatherJson?.weather_discussion) ||
+          stripHtml(forecastJson?.weather_discussion) ||
+          null;
+
+        return {
+          centerName: zone?.center ?? resort.avyCenterId ?? 'Avalanche Center',
+          zoneName: zone?.name ?? resort.regionLabel,
+          author: forecastJson?.author || weatherJson?.author || null,
+          danger: zone?.danger ?? 'see bulletin',
+          dangerLevel: zone?.dangerLevel ?? -1,
+          color: zone?.color ?? '#64748b',
+          bottomLine,
+          weatherDiscussion,
+          publishedAt:
+            weatherJson?.published_time ??
+            forecastJson?.published_time ??
+            zone?.startDate ??
+            null,
+          link: zone?.link ?? 'https://avalanche.org/',
+        };
+      } catch {
+        return null;
+      }
+    });
+  }
+
+  // 3. Official National / Regional Avalanche Center Link Fallback (France BERA, Andorra, Japan)
+  if (resort.avyFallback) {
+    return {
+      centerName: resort.avyFallback.centerName,
+      zoneName: resort.avyFallback.zoneName,
+      author: null,
+      danger: 'Official Bulletin',
+      dangerLevel: -1,
+      color: '#475569',
+      bottomLine: `Consult the official ${resort.avyFallback.centerName} daily snowpack & avalanche bulletin for ${resort.avyFallback.zoneName} before skiing off-piste.`,
+      weatherDiscussion: null,
+      publishedAt: null,
+      link: resort.avyFallback.link,
+    };
+  }
+
+  return null;
 }
 
 function buildApexSynthesis(params: {

@@ -257,6 +257,7 @@ function parseStationData(
     medianMeltoutDate: formatMonthDay(meltMeta),
     lastUpdated: hourly.latestHourlyTime ?? latestWithDepth?.date ?? latestWithSwe?.date ?? null,
     history,
+    seasonHistory: history,
     hourlyHistory: hourly.hourlyHistory,
   };
 }
@@ -295,9 +296,12 @@ export async function fetchSnotelForStation(
           : [];
 
       const parsed = parseStationData(station, dailyJson[0], hourlyJson[0]);
-      if (parsed && parsed.history.length > days) {
-        // Keep full seasonSnowIn computed above, trim chart history to requested trailing days
-        parsed.history = parsed.history.slice(-days);
+      if (parsed) {
+        parsed.seasonHistory = parsed.history;
+        if (parsed.history.length > days) {
+          // Keep full seasonSnowIn & seasonHistory from Oct 1, trim default 30d history for quick view
+          parsed.history = parsed.history.slice(-days);
+        }
       }
       return parsed;
     } catch {

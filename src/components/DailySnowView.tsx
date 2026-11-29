@@ -32,7 +32,7 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-12 text-center">
         <Newspaper className="w-8 h-8 text-sky-400 animate-pulse mx-auto mb-3" />
         <p className="text-slate-200 font-medium text-sm sm:text-base">
-          Fetching live Meteorologist Discussions from 12 NOAA NWS offices & regional ski blogs...
+          Fetching live Meteorologist Discussions from {reports.length || 14} NOAA NWS offices & regional ski blogs...
         </p>
       </div>
     );
@@ -52,7 +52,7 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
             Daily Snow — Local Meteorologist Discussions
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Live twice-daily Area Forecast Discussions from 12 NOAA NWS mountain offices plus regional ski meteorologist dispatches.
+            Live twice-daily Area Forecast Discussions from {reports.length || 14} NOAA NWS mountain offices plus regional ski meteorologist dispatches.
           </p>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AvalancheZone,
   CustomLocationResult,
@@ -6,7 +6,6 @@ import type {
   MeteorologistPost,
   RadarFrame,
   ResortLeaderboardItem,
-  SpotlightResponse,
 } from '../shared/types.ts';
 import { RESORT_BY_ID } from '../shared/resorts.ts';
 import {
@@ -15,10 +14,8 @@ import {
   getForecasterBlogs,
   getLeaderboard,
   getRadarFrames,
-  getSpotlight,
 } from './api.ts';
 import { Navbar, type ActiveTab } from './components/Navbar.tsx';
-import { SpotlightView } from './components/SpotlightView.tsx';
 import { LeaderboardView } from './components/LeaderboardView.tsx';
 import { ResortDetailView } from './components/ResortDetailView.tsx';
 import { DailySnowView } from './components/DailySnowView.tsx';
@@ -28,6 +25,8 @@ import {
   PowderAlertModal,
   type PowderAlertConfig,
 } from './components/PowderAlertModal.tsx';
+import { CompareResortsModal } from './components/CompareResortsModal.tsx';
+import { UnitsProvider } from './context/UnitsContext.tsx';
 
 const DEFAULT_FAVORITES = ['snowbird', 'palisades-tahoe', 'alta', 'vail'];
 const DEFAULT_ALERTS: PowderAlertConfig = { min48hInches: 6, min5dInches: 12 };
@@ -65,60 +64,99 @@ function writeTimedCache<T>(key: string, data: T, generatedAt: string): void {
 interface ParsedRoute {
   tab: ActiveTab;
   resortId: string | null;
+  customLocation: CustomLocationResult | null;
 }
 
-function parseRoute(pathname: string): ParsedRoute {
+function parseRoute(pathname: string, search = ''): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/custom') {
+    const sp = new URLSearchParams(search);
+    const lat = Number(sp.get('lat'));
+    const lon = Number(sp.get('lon'));
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      const name = sp.get('name') || `Pin ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+      const elev = Number(sp.get('elev')) || 8500;
+      const countryCode = (sp.get('country') || 'US').toUpperCase();
+      const admin1 = sp.get('state') || undefined;
+      return {
+        tab: 'forecasts',
+        resortId: null,
+        customLocation: {
+          id: `pin-${lat.toFixed(3)}-${lon.toFixed(3)}`,
+          name,
+          admin1,
+          country: countryCode,
+          countryCode,
+          lat,
+          lon,
+          elevationFt: elev,
+        },
+      };
+    }
+  }
   if (clean.startsWith('/resort/')) {
     const rid = decodeURIComponent(clean.slice('/resort/'.length));
     if (RESORT_BY_ID.has(rid)) {
-      return { tab: 'forecasts', resortId: rid };
+      return { tab: 'forecasts', resortId: rid, customLocation: null };
     }
   }
-  if (clean === '/spotlight') return { tab: 'spotlight', resortId: null };
-  if (clean === '/daily-snow') return { tab: 'daily-snow', resortId: null };
-  if (clean === '/map') return { tab: 'map', resortId: null };
-  if (clean === '/avalanche') return { tab: 'avalanche', resortId: null };
-  return { tab: 'forecasts', resortId: null };
+  if (clean === '/daily-snow') return { tab: 'daily-snow', resortId: null, customLocation: null };
+  if (clean === '/map') return { tab: 'map', resortId: null, customLocation: null };
+  if (clean === '/avalanche') return { tab: 'avalanche', resortId: null, customLocation: null };
+  return { tab: 'forecasts', resortId: null, customLocation: null };
 }
 
-function routePathFor(tab: ActiveTab, resortId: string | null): string {
+function routePathFor(
+  tab: ActiveTab,
+  resortId: string | null,
+  custom?: CustomLocationResult | null
+): string {
+  if (custom) {
+    const q = new URLSearchParams({
+      lat: String(Math.round(custom.lat * 10000) / 10000),
+      lon: String(Math.round(custom.lon * 10000) / 10000),
+      name: custom.name,
+      elev: String(Math.round(custom.elevationFt)),
+      country: custom.countryCode || 'US',
+      ...(custom.admin1 ? { state: custom.admin1 } : {}),
+    });
+    return `/custom?${q.toString()}`;
+  }
   if (resortId) return `/resort/${encodeURIComponent(resortId)}`;
   if (tab === 'forecasts') return '/';
   return `/${tab}`;
 }
 
 export const App: React.FC = () => {
-  const initialRoute = useMemo(() => parseRoute(window.location.pathname), []);
+  const initialRoute = useMemo(
+    () => parseRoute(window.location.pathname, window.location.search),
+    []
+  );
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialRoute.tab);
   const [selectedResortId, setSelectedResortId] = useState<string | null>(
     initialRoute.resortId
   );
   const [customLocation, setCustomLocation] =
-    useState<CustomLocationResult | null>(null);
+    useState<CustomLocationResult | null>(initialRoute.customLocation);
 
   const [favorites, setFavorites] = useState<string[]>(() =>
     readStorage('snowtracker:favorites', DEFAULT_FAVORITES)
   );
+  const [savedCustomLocations, setSavedCustomLocations] = useState<
+    CustomLocationResult[]
+  >(() => readStorage('snowtracker:custom-pins', []));
   const [alertConfig, setAlertConfig] = useState<PowderAlertConfig>(() =>
     readStorage('snowtracker:alerts', DEFAULT_ALERTS)
   );
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
 
   // Data stores — hydrated immediately from browser cache for 0ms instant paint!
   const cachedBoard = useMemo(
-    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v7'),
+    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v9'),
     []
   );
-  const cachedSpotlight = useMemo(
-    () => readTimedCache<SpotlightResponse>('wadesnow:cache:spotlight:v5'),
-    []
-  );
-
-  const [spotlight, setSpotlight] = useState<SpotlightResponse | null>(
-    cachedSpotlight?.data ?? null
-  );
-  const [loadingSpotlight, setLoadingSpotlight] = useState(false);
 
   const [leaderboard, setLeaderboard] = useState<ResortLeaderboardItem[]>(
     cachedBoard?.data ?? []
@@ -135,16 +173,18 @@ export const App: React.FC = () => {
 
   const [avyZones, setAvyZones] = useState<AvalancheZone[]>([]);
   const [loadingAvy, setLoadingAvy] = useState(false);
+  const avyRequestedRef = useRef(false);
 
   const [radarFrames, setRadarFrames] = useState<RadarFrame[]>([]);
+  const radarRequestedRef = useRef(false);
 
   // Browser Back / Forward URL sync
   useEffect(() => {
     const onPopState = () => {
-      const next = parseRoute(window.location.pathname);
+      const next = parseRoute(window.location.pathname, window.location.search);
       setActiveTab(next.tab);
       setSelectedResortId(next.resortId);
-      setCustomLocation(null);
+      setCustomLocation(next.customLocation);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -155,7 +195,7 @@ export const App: React.FC = () => {
     setSelectedResortId(resortId);
     setCustomLocation(null);
     const targetPath = routePathFor(tab, resortId);
-    if (window.location.pathname !== targetPath) {
+    if (window.location.pathname + window.location.search !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -164,6 +204,13 @@ export const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('snowtracker:favorites', JSON.stringify(favorites));
   }, [favorites]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      'snowtracker:custom-pins',
+      JSON.stringify(savedCustomLocations)
+    );
+  }, [savedCustomLocations]);
 
   useEffect(() => {
     localStorage.setItem('snowtracker:alerts', JSON.stringify(alertConfig));
@@ -176,7 +223,7 @@ export const App: React.FC = () => {
       const res = await getLeaderboard();
       setLeaderboard(res.items);
       setLeaderboardUpdated(res.generatedAt);
-      writeTimedCache('wadesnow:cache:leaderboard:v7', res.items, res.generatedAt);
+      writeTimedCache('wadesnow:cache:leaderboard:v9', res.items, res.generatedAt);
     } catch (err) {
       setBoardError(err instanceof Error ? err.message : 'Failed to fetch leaderboard');
     } finally {
@@ -188,21 +235,6 @@ export const App: React.FC = () => {
   useEffect(() => {
     loadLeaderboard();
   }, [loadLeaderboard]);
-
-  // Load Snowbird vs Palisades Spotlight when active
-  useEffect(() => {
-    if (activeTab === 'spotlight' && !loadingSpotlight) {
-      setLoadingSpotlight(true);
-      getSpotlight()
-        .then((res) => {
-          setSpotlight(res);
-          writeTimedCache('wadesnow:cache:spotlight:v5', res, res.generatedAt);
-        })
-        .catch(() => {})
-        .finally(() => setLoadingSpotlight(false));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
 
   // Lazily load Daily Snow + Local Meteorologist Blogs
   useEffect(() => {
@@ -222,19 +254,25 @@ export const App: React.FC = () => {
 
   // Lazily load Avalanche + Radar when map or avalanche tab opened
   useEffect(() => {
-    if ((activeTab === 'avalanche' || activeTab === 'map') && avyZones.length === 0 && !loadingAvy) {
+    if ((activeTab === 'avalanche' || activeTab === 'map') && !avyRequestedRef.current) {
+      avyRequestedRef.current = true;
       setLoadingAvy(true);
       getAvalancheZones()
         .then((r) => setAvyZones(r.zones))
-        .catch(() => {})
+        .catch(() => {
+          avyRequestedRef.current = false;
+        })
         .finally(() => setLoadingAvy(false));
     }
-    if (activeTab === 'map' && radarFrames.length === 0) {
+    if (activeTab === 'map' && !radarRequestedRef.current) {
+      radarRequestedRef.current = true;
       getRadarFrames()
         .then((r) => setRadarFrames(r.frames))
-        .catch(() => {});
+        .catch(() => {
+          radarRequestedRef.current = false;
+        });
     }
-  }, [activeTab, avyZones.length, loadingAvy, radarFrames.length]);
+  }, [activeTab]);
 
   const toggleFavorite = useCallback((resortId: string) => {
     setFavorites((prev) =>
@@ -258,23 +296,90 @@ export const App: React.FC = () => {
     return ids;
   }, [leaderboard, favorites, alertConfig]);
 
-  const handleSelectTab = (tab: ActiveTab) => navigate(tab, null);
-  const handleSelectResort = (resortId: string) => navigate('forecasts', resortId);
+  const handleSelectTab = useCallback((tab: ActiveTab) => navigate(tab, null), [navigate]);
+  const handleSelectResort = useCallback(
+    (resortId: string) => navigate('forecasts', resortId),
+    [navigate]
+  );
 
-  const handleSelectCustom = (loc: CustomLocationResult) => {
+  const handleSelectCustom = useCallback((loc: CustomLocationResult) => {
     setCustomLocation(loc);
     setSelectedResortId(null);
     setActiveTab('forecasts');
+    const targetPath = routePathFor('forecasts', null, loc);
+    if (window.location.pathname + window.location.search !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
+
+  const toggleSaveCustomLocation = useCallback((loc: CustomLocationResult) => {
+    setSavedCustomLocations((prev) => {
+      const exists = prev.some(
+        (p) =>
+          Math.abs(p.lat - loc.lat) < 0.002 && Math.abs(p.lon - loc.lon) < 0.002
+      );
+      if (exists) {
+        return prev.filter(
+          (p) =>
+            !(
+              Math.abs(p.lat - loc.lat) < 0.002 &&
+              Math.abs(p.lon - loc.lon) < 0.002
+            )
+        );
+      }
+      return [loc, ...prev].slice(0, 12);
+    });
+  }, []);
+
+  const removeCustomLocation = useCallback((id: string) => {
+    setSavedCustomLocations((prev) => prev.filter((p) => p.id !== id));
+  }, []);
+
+  const isCurrentCustomSaved = useMemo(() => {
+    if (!customLocation) return false;
+    return savedCustomLocations.some(
+      (p) =>
+        Math.abs(p.lat - customLocation.lat) < 0.002 &&
+        Math.abs(p.lon - customLocation.lon) < 0.002
+    );
+  }, [customLocation, savedCustomLocations]);
+
+  const toggleCompare = useCallback((resortId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(resortId)) return prev.filter((id) => id !== resortId);
+      if (prev.length >= 4) return [...prev.slice(1), resortId];
+      return [...prev, resortId];
+    });
+  }, []);
+
+  const compareItems = useMemo(
+    () =>
+      compareIds
+        .map((id) => leaderboard.find((i) => i.resort.id === id))
+        .filter((i): i is ResortLeaderboardItem => Boolean(i)),
+    [compareIds, leaderboard]
+  );
+
+  const handleCompareFavorites = useCallback(() => {
+    const validFavs = favorites
+      .filter((id) => leaderboard.some((i) => i.resort.id === id))
+      .slice(0, 4);
+    if (validFavs.length >= 2) {
+      setCompareIds(validFavs);
+      setCompareModalOpen(true);
+    }
+  }, [favorites, leaderboard]);
 
   return (
+    <UnitsProvider>
     <div className="min-h-screen flex flex-col bg-[#060b16] text-slate-100">
       <Navbar
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onSelectResort={handleSelectResort}
         onSelectCustomLocation={handleSelectCustom}
+        savedCustomLocations={savedCustomLocations}
         alertCount={alertResortIds.size}
         onOpenAlerts={() => setAlertsModalOpen(true)}
       />
@@ -288,13 +393,13 @@ export const App: React.FC = () => {
             onToggleFavorite={
               selectedResortId ? () => toggleFavorite(selectedResortId) : undefined
             }
+            isCustomSaved={isCurrentCustomSaved}
+            onToggleCustomSaved={
+              customLocation
+                ? () => toggleSaveCustomLocation(customLocation)
+                : undefined
+            }
             onBack={() => navigate('forecasts', null)}
-          />
-        ) : activeTab === 'spotlight' ? (
-          <SpotlightView
-            data={spotlight}
-            loading={loadingSpotlight}
-            onSelectResort={handleSelectResort}
           />
         ) : activeTab === 'forecasts' ? (
           <LeaderboardView
@@ -307,6 +412,14 @@ export const App: React.FC = () => {
             onSelectResort={handleSelectResort}
             onRefresh={loadLeaderboard}
             alertResortIds={alertResortIds}
+            savedCustomLocations={savedCustomLocations}
+            onSelectCustomLocation={handleSelectCustom}
+            onRemoveCustomLocation={removeCustomLocation}
+            compareIds={compareIds}
+            onToggleCompare={toggleCompare}
+            onOpenCompare={() => setCompareModalOpen(true)}
+            onCompareFavorites={handleCompareFavorites}
+            onClearCompare={() => setCompareIds([])}
           />
         ) : activeTab === 'daily-snow' ? (
           <DailySnowView
@@ -321,6 +434,7 @@ export const App: React.FC = () => {
             avalancheZones={avyZones}
             radarFrames={radarFrames}
             onSelectResort={handleSelectResort}
+            onSelectCustomLocation={handleSelectCustom}
           />
         ) : (
           <AvalancheView zones={avyZones} loading={loadingAvy} />
@@ -330,10 +444,10 @@ export const App: React.FC = () => {
       <footer className="border-t border-slate-800/80 bg-[#050912] pt-5 pb-24 md:pb-5 px-4 text-center text-xs text-slate-500">
         <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <div>
-            <strong className="text-slate-300">WardSnow APEX</strong> — Wet-Bulb Multi-Model Snow Forecasts · Snowbird & Palisades Ops Hub
+            <strong className="text-slate-300">WardSnow APEX</strong> — Global Multi-Model Snow Forecasts · 82-Member Ensembles · Backcountry Pins
           </div>
           <div className="text-[11px] sm:text-xs">
-            Free Public Data: Open-Meteo · NOAA/NWS · USDA SNOTEL · Avalanche.org · Caltrans D3 · RainViewer
+            Open Data: Open-Meteo (NBM · ICON-CH · AROME · JMA · Euro) · NOAA/NWS · USDA SNOTEL · Avalanche.org &amp; EAWS · RainViewer
           </div>
         </div>
       </footer>
@@ -347,7 +461,22 @@ export const App: React.FC = () => {
         leaderboard={leaderboard}
         onSelectResort={handleSelectResort}
       />
+
+      <CompareResortsModal
+        open={compareModalOpen}
+        items={compareItems}
+        onClose={() => setCompareModalOpen(false)}
+        onRemove={(id) => {
+          setCompareIds((prev) => {
+            const next = prev.filter((x) => x !== id);
+            if (next.length < 2) setCompareModalOpen(false);
+            return next;
+          });
+        }}
+        onSelectResort={handleSelectResort}
+      />
     </div>
+    </UnitsProvider>
   );
 };
 

@@ -1,3 +1,11 @@
+import type { UnitSystem } from '../../shared/types.ts';
+
+export const IN_TO_CM = 2.54;
+export const IN_TO_MM = 25.4;
+export const FT_TO_M = 0.3048;
+export const MPH_TO_KMH = 1.60934;
+export const MI_TO_KM = 1.60934;
+
 export function windDirectionLabel(deg: number): string {
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -20,12 +28,107 @@ export function weatherCodeLabel(code: number): {
   return { label: 'Mixed', emoji: '🌤️' };
 }
 
-export function formatInches(val: number | null | undefined, showDashOnZero = false): string {
+export function convertSnow(inches: number, units: UnitSystem = 'imperial'): number {
+  return units === 'metric' ? Math.round(inches * IN_TO_CM * 10) / 10 : Math.round(inches * 10) / 10;
+}
+
+export function convertSnowInt(inches: number, units: UnitSystem = 'imperial'): number {
+  return units === 'metric' ? Math.round(inches * IN_TO_CM) : Math.round(inches);
+}
+
+export function formatInches(
+  val: number | null | undefined,
+  showDashOnZero = false,
+  units: UnitSystem = 'imperial'
+): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+  if (units === 'metric') {
+    const cm = val * IN_TO_CM;
+    if (showDashOnZero && cm < 0.25) return '0 cm';
+    if (cm >= 1) return `${Math.round(cm)} cm`;
+    if (cm >= 0.25) return `${cm.toFixed(1)} cm`;
+    return '0 cm';
+  }
   if (showDashOnZero && val < 0.1) return '0"';
   if (val >= 10) return `${Math.round(val)}"`;
   if (val >= 0.1) return `${val.toFixed(1)}"`;
   return '0"';
+}
+
+export function formatSnow(
+  val: number | null | undefined,
+  units: UnitSystem = 'imperial',
+  compact = false
+): string {
+  if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+  if (units === 'metric') {
+    const cm = val * IN_TO_CM;
+    const suffix = compact ? 'cm' : ' cm';
+    if (cm >= 1) return `${Math.round(cm)}${suffix}`;
+    if (cm >= 0.25) return `${cm.toFixed(1)}${suffix}`;
+    return `0${suffix}`;
+  }
+  if (val >= 10) return `${Math.round(val)}"`;
+  if (val >= 0.1) return `${val.toFixed(1)}"`;
+  return '0"';
+}
+
+export function formatSnowInt(val: number | null | undefined, units: UnitSystem = 'imperial'): string {
+  if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+  if (units === 'metric') return `${Math.round(val * IN_TO_CM)}cm`;
+  return `${Math.round(val)}"`;
+}
+
+export function formatRain(inches: number, units: UnitSystem = 'imperial'): string {
+  if (units === 'metric') return `${Math.round(inches * IN_TO_MM)}mm`;
+  return `${inches.toFixed(2)}"`;
+}
+
+export function convertElevation(ft: number, units: UnitSystem = 'imperial'): number {
+  return units === 'metric' ? Math.round(ft * FT_TO_M) : Math.round(ft);
+}
+
+export function formatElevation(ft: number, units: UnitSystem = 'imperial'): string {
+  if (units === 'metric') return `${Math.round(ft * FT_TO_M).toLocaleString()} m`;
+  return `${Math.round(ft).toLocaleString()} ft`;
+}
+
+export function formatElevationShort(ft: number, units: UnitSystem = 'imperial'): string {
+  if (units === 'metric') return `${Math.round(ft * FT_TO_M).toLocaleString()}m`;
+  return `${(ft / 1000).toFixed(1)}k`;
+}
+
+export function convertTemp(tempF: number, units: UnitSystem = 'imperial'): number {
+  return units === 'metric' ? Math.round(((tempF - 32) * 5) / 9) : Math.round(tempF);
+}
+
+export function formatTemp(tempF: number, units: UnitSystem = 'imperial'): string {
+  return units === 'metric' ? `${convertTemp(tempF, 'metric')}°C` : `${Math.round(tempF)}°F`;
+}
+
+export function convertWind(mph: number, units: UnitSystem = 'imperial'): number {
+  return units === 'metric' ? Math.round(mph * MPH_TO_KMH) : Math.round(mph);
+}
+
+export function formatWind(mph: number, units: UnitSystem = 'imperial'): string {
+  return units === 'metric' ? `${convertWind(mph, 'metric')} km/h` : `${Math.round(mph)} mph`;
+}
+
+export function formatWindShort(mph: number, units: UnitSystem = 'imperial'): string {
+  return units === 'metric' ? `${convertWind(mph, 'metric')}k` : `${Math.round(mph)}m`;
+}
+
+export function formatDistance(miles: number, units: UnitSystem = 'imperial'): string {
+  if (units === 'metric') return `${(miles * MI_TO_KM).toFixed(1)} km`;
+  return `${miles} mi`;
+}
+
+export function snowUnitSuffix(units: UnitSystem): string {
+  return units === 'metric' ? 'cm' : '"';
+}
+
+export function windUnitSuffix(units: UnitSystem): string {
+  return units === 'metric' ? ' km/h' : ' mph';
 }
 
 export function formatShortDate(isoDate: string): string {

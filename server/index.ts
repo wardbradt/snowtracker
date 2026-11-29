@@ -6,9 +6,9 @@ import { RESORT_BY_ID, RESORTS } from '../shared/resorts.ts';
 import type { ElevationBand, Resort } from '../shared/types.ts';
 import {
   fetchLeaderboard,
+  fetchPointElevation,
   fetchRadarFrames,
   fetchResortDetail,
-  fetchSpotlight,
   geocodeLocation,
   refreshAllSnapshots,
 } from './services/openMeteo.ts';
@@ -42,17 +42,6 @@ app.get('/api/leaderboard', async (_req, res) => {
   } catch (err) {
     console.error('Leaderboard error:', err);
     res.status(500).json({ error: 'Failed to load snow forecast leaderboard' });
-  }
-});
-
-app.get('/api/spotlight', async (_req, res) => {
-  try {
-    const data = await fetchSpotlight();
-    res.setHeader('Cache-Control', API_CACHE_HEADER);
-    res.json(data);
-  } catch (err) {
-    console.error('Spotlight error:', err);
-    res.status(500).json({ error: 'Failed to load Snowbird vs Palisades spotlight' });
   }
 });
 
@@ -92,7 +81,7 @@ app.get('/api/custom-forecast', async (req, res) => {
   const lon = Number(req.query.lon);
   const name = String(req.query.name ?? 'Custom Mountain Location');
   const state = String(req.query.state ?? '');
-  const country = String(req.query.country ?? 'US') === 'CA' ? 'CA' : 'US';
+  const country = String(req.query.country ?? 'US').toUpperCase();
   const elevationFt = Math.max(0, Math.min(20000, Number(req.query.elevationFt) || 8500));
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
@@ -140,6 +129,23 @@ app.get('/api/geocode', async (req, res) => {
   } catch (err) {
     console.error('Geocode error:', err);
     res.status(500).json({ error: 'Geocoding failed' });
+  }
+});
+
+app.get('/api/elevation', async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lon = Number(req.query.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    res.status(400).json({ error: 'Valid lat and lon are required' });
+    return;
+  }
+  try {
+    const elevationFt = await fetchPointElevation(lat, lon);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.json({ elevationFt });
+  } catch (err) {
+    console.error('Elevation error:', err);
+    res.status(500).json({ error: 'Elevation lookup failed' });
   }
 });
 

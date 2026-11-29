@@ -21,17 +21,23 @@ const DANGER_LABELS: Record<number, { label: string; color: string }> = {
 };
 
 export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) => {
+  const [continentFilter, setContinentFilter] = useState<'ALL' | 'US' | 'Europe'>('ALL');
   const [stateFilter, setStateFilter] = useState<string>('ALL');
   const [minDanger, setMinDanger] = useState<number>(-1);
 
+  const continentZones = useMemo(() => {
+    if (continentFilter === 'ALL') return zones;
+    return zones.filter((z) => (z.continent ?? 'US') === continentFilter);
+  }, [zones, continentFilter]);
+
   const states = useMemo(
-    () => Array.from(new Set(zones.map((z) => z.state).filter(Boolean))).sort(),
-    [zones]
+    () => Array.from(new Set(continentZones.map((z) => z.state).filter(Boolean))).sort(),
+    [continentZones]
   );
 
   const counts = useMemo(() => {
     const c = { highPlus: 0, considerable: 0, moderate: 0, low: 0, warnings: 0 };
-    for (const z of zones) {
+    for (const z of continentZones) {
       if (z.hasWarning) c.warnings++;
       if (z.dangerLevel >= 4) c.highPlus++;
       else if (z.dangerLevel === 3) c.considerable++;
@@ -39,24 +45,27 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
       else if (z.dangerLevel === 1) c.low++;
     }
     return c;
-  }, [zones]);
+  }, [continentZones]);
 
   const filtered = useMemo(() => {
-    return zones
+    return continentZones
       .filter((z) => {
         if (stateFilter !== 'ALL' && z.state !== stateFilter) return false;
         if (minDanger > 0 && z.dangerLevel < minDanger) return false;
         return true;
       })
       .sort((a, b) => b.dangerLevel - a.dangerLevel || a.name.localeCompare(b.name));
-  }, [zones, stateFilter, minDanger]);
+  }, [continentZones, stateFilter, minDanger]);
+
+  const usCount = useMemo(() => zones.filter((z) => (z.continent ?? 'US') === 'US').length, [zones]);
+  const euCount = useMemo(() => zones.filter((z) => z.continent === 'Europe').length, [zones]);
 
   if (loading && zones.length === 0) {
     return (
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-12 text-center">
         <ShieldAlert className="w-8 h-8 text-amber-400 animate-pulse mx-auto mb-3" />
         <p className="text-slate-200 font-medium">
-          Loading live US Backcountry Forecasts from Avalanche.org (National Avalanche Center)...
+          Loading live US & European Avalanche Forecasts (Avalanche.org · SLF · EAWS)...
         </p>
       </div>
     );
@@ -68,23 +77,33 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-amber-400 mb-1">
-            <ShieldAlert className="w-3.5 h-3.5" /> Backcountry Safety · Avalanche.org / NAC
+            <ShieldAlert className="w-3.5 h-3.5" /> Backcountry Safety · Avalanche.org (NAC) · SLF &amp; EAWS
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-            US Avalanche Forecast Zones
+            US &amp; European Avalanche Forecast Zones
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Official North American Public Avalanche Danger Scale ratings from USFS & regional centers. Always read the full bulletin before entering backcountry terrain.
+            Official North American &amp; European (EAWS) 5-level Avalanche Danger Scale ratings from USFS, SLF Switzerland &amp; Avalanche.report. Always read the full bulletin before entering backcountry terrain.
           </p>
         </div>
-        <a
-          href="https://avalanche.org/"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-sky-300 hover:border-sky-400 self-start shrink-0"
-        >
-          Visit Avalanche.org <ExternalLink className="w-3.5 h-3.5" />
-        </a>
+        <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
+          <a
+            href="https://avalanche.org/"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-sky-300 hover:border-sky-400"
+          >
+            Avalanche.org <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+          <a
+            href="https://www.avalanches.org/"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-sky-300 hover:border-sky-400"
+          >
+            EAWS Europe <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        </div>
       </div>
 
       {/* Danger Summary Cards */}
@@ -121,9 +140,49 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
         </div>
       </div>
 
-      {/* Filter Bar — Single horizontal scroll strip for states on mobile */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5 sm:p-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-touch w-full sm:w-auto">
+      {/* Filter Bar — Continent Tabs + States/Countries */}
+      <div className="flex flex-col gap-2.5 bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5 sm:p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-1">
+            {(
+              [
+                { id: 'ALL', label: `All (${zones.length})` },
+                { id: 'US', label: `US (${usCount})` },
+                { id: 'Europe', label: `Europe (${euCount})` },
+              ] as const
+            ).map((c) => (
+              <button
+                key={c.id}
+                onClick={() => {
+                  setContinentFilter(c.id);
+                  setStateFilter('ALL');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  continentFilter === c.id
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={minDanger}
+            onChange={(e) => setMinDanger(Number(e.target.value))}
+            aria-label="Filter by minimum danger rating"
+            className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl text-sm sm:text-xs font-medium bg-slate-800 text-slate-200 border border-slate-700 shrink-0"
+          >
+            <option value={-1}>All Danger Ratings</option>
+            <option value={1}>Rated Zones Only (1+)</option>
+            <option value={2}>Moderate & Above (2+)</option>
+            <option value={3}>Considerable & Above (3+)</option>
+            <option value={4}>High & Extreme (4+)</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-touch w-full">
           <button
             onClick={() => setStateFilter('ALL')}
             className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
@@ -132,7 +191,7 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            All ({zones.length})
+            All Regions ({continentZones.length})
           </button>
           {states.map((st) => (
             <button
@@ -148,19 +207,6 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
             </button>
           ))}
         </div>
-
-        <select
-          value={minDanger}
-          onChange={(e) => setMinDanger(Number(e.target.value))}
-          aria-label="Filter by minimum danger rating"
-          className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl text-sm sm:text-xs font-medium bg-slate-800 text-slate-200 border border-slate-700 shrink-0"
-        >
-          <option value={-1}>All Danger Ratings</option>
-          <option value={1}>Rated Zones Only (1+)</option>
-          <option value={2}>Moderate & Above (2+)</option>
-          <option value={3}>Considerable & Above (3+)</option>
-          <option value={4}>High & Extreme (4+)</option>
-        </select>
       </div>
 
       {/* Zones Grid */}

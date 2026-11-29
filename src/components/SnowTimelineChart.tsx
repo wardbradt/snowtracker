@@ -1,6 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
-import type { SnowTimeline30d, SnowTimelineDay } from '../../shared/types.ts';
+import type { SnowTimeline30d, SnowTimelineDay, UnitSystem } from '../../shared/types.ts';
+import { useUnits } from '../context/UnitsContext.tsx';
+import {
+  convertSnowInt,
+  formatElevation,
+  formatElevationShort,
+  formatSnow,
+  formatSnowInt,
+  snowUnitSuffix,
+} from '../utils/weather.ts';
 
 interface SnowTimelineChartProps {
   timeline: SnowTimeline30d;
@@ -75,9 +84,13 @@ const BracketHeader: React.FC<{
   midTotalIn: number;
   summitTotalIn: number;
   isPast: boolean;
-}> = ({ label, midTotalIn, summitTotalIn, isPast }) => {
+  units: UnitSystem;
+}> = ({ label, midTotalIn, summitTotalIn, isPast, units }) => {
   const color = bracketTotalColor(midTotalIn, isPast);
-  const showSummit = summitTotalIn > midTotalIn;
+  const midDisp = convertSnowInt(midTotalIn, units);
+  const sumDisp = convertSnowInt(summitTotalIn, units);
+  const showSummit = sumDisp > midDisp;
+  const suffix = snowUnitSuffix(units);
   return (
     <div className="flex flex-col items-center px-1 select-none">
       <div className="text-[10px] sm:text-[11px] font-semibold text-slate-200 tracking-tight whitespace-nowrap">
@@ -89,14 +102,14 @@ const BracketHeader: React.FC<{
         </div>
         <span className="inline-flex items-baseline gap-0.5 font-mono-num leading-none whitespace-nowrap">
           <span className="text-sm sm:text-base font-extrabold" style={{ color }}>
-            {midTotalIn}&quot;
+            {midDisp}{suffix}
           </span>
           {showSummit && (
             <span
               className="text-[10px] sm:text-[11px] font-semibold text-slate-400"
-              title={`Mid-Mtn: ${midTotalIn}" · Summit: ${summitTotalIn}"`}
+              title={`Mid-Mtn: ${midDisp}${suffix} · Summit: ${sumDisp}${suffix}`}
             >
-              /{summitTotalIn}&quot;
+              /{sumDisp}{suffix}
             </span>
           )}
         </span>
@@ -117,6 +130,7 @@ const DayBarStrip: React.FC<{
   summitElevationFt: number;
   selectedDate: string | null;
   onSelectDay?: (day: SnowTimelineDay) => void;
+  units: UnitSystem;
 }> = ({
   days,
   maxVal,
@@ -126,22 +140,25 @@ const DayBarStrip: React.FC<{
   summitElevationFt,
   selectedDate,
   onSelectDay,
+  units,
 }) => {
   return (
     <div className="grid grid-cols-[repeat(15,minmax(0,1fr))] gap-[3px] sm:gap-1 items-end relative z-10">
       {days.map((d, idx) => {
         const midVal = Math.round(d.snowIn);
         const sumVal = Math.max(midVal, Math.round(d.summitSnowIn ?? d.snowIn));
-        const hasSummitExtra = sumVal > midVal;
+        const midDisp = convertSnowInt(d.snowIn, units);
+        const sumDisp = Math.max(midDisp, convertSnowInt(d.summitSnowIn ?? d.snowIn, units));
+        const hasSummitExtra = sumVal > midVal || (units === 'metric' && sumDisp > midDisp);
         const { letter, dayNum, isWeekend } = parseDateParts(d.date);
         const isSelected = selectedDate === d.date;
 
         const totalPx =
-          sumVal >= 1
+          sumVal >= 1 || sumDisp >= 1
             ? Math.max(6, Math.round((Math.min(sumVal, maxVal) / maxVal) * barAreaHeightPx))
             : 1;
         const midPx =
-          midVal >= 1
+          midVal >= 1 || midDisp >= 1
             ? Math.max(4, Math.round((Math.min(midVal, maxVal) / maxVal) * barAreaHeightPx))
             : 0;
         const capPx = hasSummitExtra ? Math.max(3, totalPx - midPx) : 0;
@@ -160,26 +177,26 @@ const DayBarStrip: React.FC<{
             className={`flex flex-col items-center rounded-md transition ${
               onSelectDay ? 'cursor-pointer' : ''
             } ${isSelected ? 'bg-sky-500/15 ring-1 ring-sky-400/50' : ''}`}
-            title={`${d.date} · Mid (${midElevationFt.toLocaleString()} ft): ${d.snowIn.toFixed(1)}" · Summit (${summitElevationFt.toLocaleString()} ft): ${(d.summitSnowIn ?? d.snowIn).toFixed(1)}"`}
+            title={`${d.date} · Mid (${formatElevation(midElevationFt, units)}): ${formatSnow(d.snowIn, units)} · Summit (${formatElevation(summitElevationFt, units)}): ${formatSnow(d.summitSnowIn ?? d.snowIn, units)}`}
           >
             {/* Labels + Stacked Mid/Summit Bar */}
             <div
               className="w-full flex flex-col items-center justify-end"
               style={{ height: `${barAreaHeightPx + 26}px` }}
             >
-              {hasSummitExtra && sumVal >= midVal + 1 && (
+              {hasSummitExtra && sumDisp >= midDisp + 1 && (
                 <span className="text-[9px] font-mono-num font-medium text-slate-400/90 leading-none mb-[1px]">
-                  {sumVal}
+                  {sumDisp}
                 </span>
               )}
               <span
                 className="text-[10px] sm:text-[11px] font-mono-num font-semibold leading-none mb-1"
                 style={{ color: barLabelColor(d.snowIn, isPast) }}
               >
-                {midVal}
+                {midDisp}
               </span>
 
-              {sumVal >= 1 ? (
+              {sumVal >= 1 || sumDisp >= 1 ? (
                 <div className="w-full flex flex-col justify-end overflow-hidden rounded-t-[3px]">
                   {capPx > 0 && (
                     <div
@@ -226,6 +243,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
   timeline,
   compact = false,
 }) => {
+  const { units } = useUnits();
   const scrollRef = useRef<HTMLDivElement>(null);
   const centerRef = useRef<HTMLDivElement>(null);
   const dragStateRef = useRef({ startX: 0, dragged: false });
@@ -362,11 +380,11 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
             {formatReadableDate(selectedDay.date)}
           </span>
           <span className="font-mono-num text-slate-300">
-            Mid <strong className="text-sky-300">{selectedDay.snowIn.toFixed(1)}&quot;</strong>
+            Mid <strong className="text-sky-300">{formatSnow(selectedDay.snowIn, units, true)}</strong>
             {' · '}
             Summit{' '}
             <strong className="text-cyan-300">
-              {(selectedDay.summitSnowIn ?? selectedDay.snowIn).toFixed(1)}&quot;
+              {formatSnow(selectedDay.summitSnowIn ?? selectedDay.snowIn, units, true)}
             </strong>
           </span>
         </div>
@@ -407,18 +425,21 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                   midTotalIn={sumRounded(past11_15, 'snowIn')}
                   summitTotalIn={sumRounded(past11_15, 'summitSnowIn')}
                   isPast={true}
+                  units={units}
                 />
                 <BracketHeader
                   label="Prev 6-10 Days"
                   midTotalIn={sumRounded(past6_10, 'snowIn')}
                   summitTotalIn={sumRounded(past6_10, 'summitSnowIn')}
                   isPast={true}
+                  units={units}
                 />
                 <BracketHeader
                   label="Prev 1-5 Days"
                   midTotalIn={sumRounded(past1_5, 'snowIn')}
                   summitTotalIn={sumRounded(past1_5, 'summitSnowIn')}
                   isPast={true}
+                  units={units}
                 />
               </div>
 
@@ -431,6 +452,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 summitElevationFt={summitElevationFt}
                 selectedDate={selectedDay?.date ?? null}
                 onSelectDay={!compact ? setSelectedDay : undefined}
+                units={units}
               />
             </div>
 
@@ -445,10 +467,10 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
 
               <div className="w-full my-1 py-1.5 sm:py-2 rounded-lg bg-[#161920] border border-slate-800/80 flex items-center justify-center">
                 <span
-                  className="text-2xl sm:text-[34px] font-extrabold font-mono-num leading-none"
+                  className="text-2xl sm:text-[32px] font-extrabold font-mono-num leading-none"
                   style={{ color: last24Color }}
                 >
-                  {last24Rounded}&quot;
+                  {formatSnowInt(last24hIn, units)}
                 </span>
               </div>
 
@@ -466,17 +488,17 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 <div className="pt-1 mt-1 border-t border-slate-800/90 flex items-center justify-center gap-1.5 sm:gap-2 text-[8.5px] sm:text-[9px] font-mono-num text-slate-400">
                   <span
                     className="inline-flex items-center gap-0.5 sm:gap-1"
-                    title={`Solid bar: Mid-Mtn (${midElevationFt.toLocaleString()} ft)`}
+                    title={`Solid bar: Mid-Mtn (${formatElevation(midElevationFt, units)})`}
                   >
                     <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-[#4a8dd8]" />
-                    {(midElevationFt / 1000).toFixed(1)}k
+                    {formatElevationShort(midElevationFt, units)}
                   </span>
                   <span
                     className="inline-flex items-center gap-0.5 sm:gap-1"
-                    title={`Translucent cap: Summit (${summitElevationFt.toLocaleString()} ft)`}
+                    title={`Translucent cap: Summit (${formatElevation(summitElevationFt, units)})`}
                   >
                     <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-sky-300/40 border-t border-sky-200" />
-                    {(summitElevationFt / 1000).toFixed(1)}k
+                    {formatElevationShort(summitElevationFt, units)}
                   </span>
                 </div>
               </div>
@@ -496,18 +518,21 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                   midTotalIn={sumRounded(next1_5, 'snowIn')}
                   summitTotalIn={sumRounded(next1_5, 'summitSnowIn')}
                   isPast={false}
+                  units={units}
                 />
                 <BracketHeader
                   label="Next 6-10 Days"
                   midTotalIn={sumRounded(next6_10, 'snowIn')}
                   summitTotalIn={sumRounded(next6_10, 'summitSnowIn')}
                   isPast={false}
+                  units={units}
                 />
                 <BracketHeader
                   label="Next 11-15 Days"
                   midTotalIn={sumRounded(next11_15, 'snowIn')}
                   summitTotalIn={sumRounded(next11_15, 'summitSnowIn')}
                   isPast={false}
+                  units={units}
                 />
               </div>
 
@@ -520,6 +545,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 summitElevationFt={summitElevationFt}
                 selectedDate={selectedDay?.date ?? null}
                 onSelectDay={!compact ? setSelectedDay : undefined}
+                units={units}
               />
             </div>
           </div>

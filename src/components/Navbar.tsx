@@ -13,14 +13,17 @@ import {
 import type { CustomLocationResult, Resort } from '../../shared/types.ts';
 import { RESORTS } from '../../shared/resorts.ts';
 import { searchCustomLocations } from '../api.ts';
+import { useUnits } from '../context/UnitsContext.tsx';
+import { formatElevation } from '../utils/weather.ts';
 
-export type ActiveTab = 'spotlight' | 'forecasts' | 'daily-snow' | 'map' | 'avalanche';
+export type ActiveTab = 'forecasts' | 'daily-snow' | 'map' | 'avalanche';
 
 interface NavbarProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   onSelectResort: (resortId: string) => void;
   onSelectCustomLocation: (loc: CustomLocationResult) => void;
+  savedCustomLocations: CustomLocationResult[];
   alertCount: number;
   onOpenAlerts: () => void;
 }
@@ -30,9 +33,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectTab,
   onSelectResort,
   onSelectCustomLocation,
+  savedCustomLocations,
   alertCount,
   onOpenAlerts,
 }) => {
+  const { units, toggleUnits } = useUnits();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -95,7 +100,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const navItems: { id: ActiveTab; label: string; mobileLabel: string; icon: React.ReactNode }[] = [
     { id: 'forecasts', label: 'All Resorts', mobileLabel: 'Resorts', icon: <Snowflake className="w-4 h-4" /> },
-    { id: 'spotlight', label: 'Snowbird vs Palisades', mobileLabel: 'Spotlight', icon: <Mountain className="w-4 h-4" /> },
     { id: 'daily-snow', label: 'Daily Snow', mobileLabel: 'Daily', icon: <Newspaper className="w-4 h-4" /> },
     { id: 'map', label: 'Radar & Map', mobileLabel: 'Map', icon: <MapIcon className="w-4 h-4" /> },
     { id: 'avalanche', label: 'Avalanche', mobileLabel: 'Avy', icon: <ShieldAlert className="w-4 h-4" /> },
@@ -110,6 +114,35 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const renderSearchResults = () => (
     <div className="rounded-xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden max-h-[70dvh] overflow-y-auto">
+      {query.trim().length === 0 && savedCustomLocations.length > 0 && (
+        <div className="p-2">
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+            <Compass className="w-3 h-3 shrink-0" />
+            Saved Backcountry Pins ({savedCustomLocations.length})
+          </div>
+          {savedCustomLocations.map((loc) => (
+            <button
+              key={loc.id}
+              onClick={() => {
+                onSelectCustomLocation(loc);
+                closeSearch();
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-slate-800 active:bg-slate-800 text-left transition cursor-pointer"
+            >
+              <div className="min-w-0 pr-2">
+                <div className="text-sm font-medium text-slate-100 truncate">{loc.name}</div>
+                <div className="text-xs text-slate-500 truncate">
+                  {loc.lat.toFixed(2)}°, {loc.lon.toFixed(2)}°
+                </div>
+              </div>
+              <span className="text-xs font-mono-num text-cyan-300 shrink-0">
+                {formatElevation(loc.elevationFt, units)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {matchingResorts.length > 0 && (
         <div className="p-2">
           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -129,7 +162,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {r.name}, <span className="text-slate-400">{r.state}</span>
                 </div>
                 <div className="text-xs text-slate-500 truncate">
-                  {r.regionLabel} · {r.summitElevationFt.toLocaleString()} ft summit
+                  {r.regionLabel} · {formatElevation(r.summitElevationFt, units)} summit
                 </div>
               </div>
               <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
@@ -169,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
               </div>
               <span className="text-xs font-mono-num text-cyan-300 shrink-0">
-                {loc.elevationFt.toLocaleString()} ft
+                {formatElevation(loc.elevationFt, units)}
               </span>
             </button>
           ))
@@ -223,7 +256,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 Cancel
               </button>
 
-              {query.trim().length > 0 && (
+              {(query.trim().length > 0 || savedCustomLocations.length > 0) && (
                 <div className="absolute left-0 right-0 top-full mt-2 z-50">
                   {renderSearchResults()}
                 </div>
@@ -312,12 +345,28 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   )}
 
-                  {open && query.trim().length > 0 && (
+                  {open && (query.trim().length > 0 || savedCustomLocations.length > 0) && (
                     <div className="absolute right-0 mt-2 w-96 z-50">
                       {renderSearchResults()}
                     </div>
                   )}
                 </div>
+
+                {/* Imperial / Metric Unit Toggle */}
+                <button
+                  onClick={toggleUnits}
+                  className="flex items-center justify-center h-10 md:h-auto px-2.5 md:py-2 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-sky-500/60 active:bg-slate-800 text-xs font-mono-num font-bold transition cursor-pointer shrink-0"
+                  title={units === 'imperial' ? 'Switch to Metric (cm, m, °C, km/h)' : 'Switch to Imperial (in, ft, °F, mph)'}
+                  aria-label="Toggle measurement units"
+                >
+                  <span className={units === 'imperial' ? 'text-sky-300' : 'text-slate-500'}>
+                    in
+                  </span>
+                  <span className="text-slate-600 mx-1">/</span>
+                  <span className={units === 'metric' ? 'text-cyan-300' : 'text-slate-500'}>
+                    cm
+                  </span>
+                </button>
 
                 <button
                   onClick={onOpenAlerts}
@@ -339,12 +388,12 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </header>
 
-      {/* Mobile Fixed Bottom Tab Bar (Thumb-Reachable, All 5 Tabs Always Visible) */}
+      {/* Mobile Fixed Bottom Tab Bar (Thumb-Reachable, All 4 Tabs Always Visible) */}
       <nav
         aria-label="Primary mobile navigation"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#070d1b]/95 backdrop-blur-xl border-t border-slate-800/90 pb-safe shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
       >
-        <div className="grid grid-cols-5 h-15 px-1">
+        <div className="grid grid-cols-4 h-15 px-1">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (

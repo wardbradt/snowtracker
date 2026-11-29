@@ -3,9 +3,12 @@ import {
   AlertTriangle,
   ArrowUpDown,
   BarChart3,
+  Check,
   ChevronRight,
+  Compass,
   Flame,
   Gauge,
+  GitCompareArrows,
   LayoutList,
   Mountain,
   RefreshCw,
@@ -13,16 +16,28 @@ import {
   Star,
   Thermometer,
   Wind,
+  X,
 } from 'lucide-react';
-import type { PassType, RegionId, ResortLeaderboardItem } from '../../shared/types.ts';
+import type {
+  CustomLocationResult,
+  PassType,
+  RegionId,
+  ResortLeaderboardItem,
+} from '../../shared/types.ts';
 import { REGIONS, RESORTS } from '../../shared/resorts.ts';
 import {
   confidenceBadgeClass,
-  formatInches,
+  formatElevation,
+  formatElevationShort,
   formatShortDate,
+  formatSnow,
+  formatSnowInt,
+  formatTemp,
+  formatWindShort,
   snowHeatColor,
   snowTextClass,
 } from '../utils/weather.ts';
+import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
 
 type SortKey = 'snow5d' | 'snow24h' | 'snow10d' | 'snow15d' | 'seasonSnow' | 'snotelDepth' | 'pctNormal' | 'quality';
@@ -38,6 +53,14 @@ interface LeaderboardViewProps {
   onSelectResort: (resortId: string) => void;
   onRefresh: () => void;
   alertResortIds: Set<string>;
+  savedCustomLocations: CustomLocationResult[];
+  onSelectCustomLocation: (loc: CustomLocationResult) => void;
+  onRemoveCustomLocation: (id: string) => void;
+  compareIds: string[];
+  onToggleCompare: (resortId: string) => void;
+  onOpenCompare: () => void;
+  onCompareFavorites: () => void;
+  onClearCompare: () => void;
 }
 
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
@@ -50,7 +73,16 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   onSelectResort,
   onRefresh,
   alertResortIds,
+  savedCustomLocations,
+  onSelectCustomLocation,
+  onRemoveCustomLocation,
+  compareIds,
+  onToggleCompare,
+  onOpenCompare,
+  onCompareFavorites,
+  onClearCompare,
 }) => {
+  const { units } = useUnits();
   const [region, setRegion] = useState<'all' | RegionId>('all');
   const [passFilter, setPassFilter] = useState<'all' | PassType>('all');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -118,7 +150,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             Running 5-model Wet-Bulb APEX Blend & 30-day snow timelines across {RESORTS.length} resorts...
           </p>
           <p className="text-xs text-slate-400 mt-1">
-            Querying Open-Meteo (HRRR, Euro, GFS, GEM, ICON) + USDA SNOTEL + NOAA NWS Alerts
+            Querying Open-Meteo (NBM 2.5km, ICON-CH, AROME, JMA, Euro, GFS, GEM) + USDA SNOTEL + NOAA NWS Alerts
           </p>
         </div>
       </div>
@@ -190,13 +222,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 {top5d.resort.name}, {top5d.resort.state}
               </div>
               <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-cyan-300 shrink-0">
-                {formatInches(top5d.snow5dIn)}
+                {formatSnow(top5d.snow5dIn, units, true)}
               </div>
             </div>
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between gap-2">
               <span className="truncate">{top5d.powderQuality.label}</span>
               <span className="font-mono-num shrink-0">
-                {formatInches(top5d.snow5dMinIn)}–{formatInches(top5d.snow5dMaxIn)}
+                {formatSnow(top5d.snow5dMinIn, units, true)}–{formatSnow(top5d.snow5dMaxIn, units, true)}
               </span>
             </div>
           </button>
@@ -218,12 +250,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 {top24h.resort.name}, {top24h.resort.state}
               </div>
               <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-sky-300 shrink-0">
-                {formatInches(top24h.snow24hIn)}
+                {formatSnow(top24h.snow24hIn, units, true)}
               </div>
             </div>
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between gap-2">
-              <span>{top24h.tempNowF}°F mid-mtn</span>
-              <span className="font-mono-num shrink-0">Lvl {top24h.snowLevelNowFt.toLocaleString()} ft</span>
+              <span>{formatTemp(top24h.tempNowF, units)} mid-mtn</span>
+              <span className="font-mono-num shrink-0">Lvl {formatElevation(top24h.snowLevelNowFt, units)}</span>
             </div>
           </button>
         )}
@@ -244,11 +276,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 {(seasonLeader ?? deepestBase).resort.name}, {(seasonLeader ?? deepestBase).resort.state}
               </div>
               <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-indigo-300 shrink-0">
-                {formatInches((seasonLeader ?? deepestBase).seasonSnowIn)}
+                {formatSnow((seasonLeader ?? deepestBase).seasonSnowIn, units, true)}
               </div>
             </div>
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between gap-2">
-              <span className="truncate">Base {formatInches((seasonLeader ?? deepestBase).snotelDepthIn)} (Oct 1+)</span>
+              <span className="truncate">Base {formatSnow((seasonLeader ?? deepestBase).snotelDepthIn, units, true)} (Oct 1+)</span>
               {(seasonLeader ?? deepestBase).snotelPctNormal !== null && (
                 <span className="font-mono-num text-emerald-300 shrink-0">
                   {(seasonLeader ?? deepestBase).snotelPctNormal}% norm
@@ -287,6 +319,47 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         </div>
       </div>
 
+      {/* Saved Backcountry / Custom Pins Strip */}
+      {savedCustomLocations.length > 0 && (
+        <div className="rounded-2xl bg-slate-900/75 border border-cyan-500/25 p-3 sm:p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+              <Compass className="w-3.5 h-3.5" /> Saved Backcountry Pins ({savedCustomLocations.length})
+            </span>
+            <span className="text-[11px] text-slate-500 hidden sm:inline">
+              Drop more pins via Radar &amp; Map → Pin Anywhere
+            </span>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-touch">
+            {savedCustomLocations.map((loc) => (
+              <div
+                key={loc.id}
+                className="inline-flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-cyan-500/50 transition shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectCustomLocation(loc)}
+                  className="text-left cursor-pointer"
+                >
+                  <div className="text-xs font-bold text-white leading-tight">{loc.name}</div>
+                  <div className="text-[10px] font-mono-num text-cyan-300">
+                    {formatElevation(loc.elevationFt, units)}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemoveCustomLocation(loc.id)}
+                  aria-label={`Remove ${loc.name}`}
+                  className="p-1 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Filters & Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 bg-slate-900/70 p-2.5 sm:p-3.5 rounded-2xl border border-slate-800/90">
         {/* Regions */}
@@ -319,6 +392,17 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <Star className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-amber-300' : ''}`} />
             Favs ({favorites.length})
           </button>
+
+          {favorites.length >= 2 && (
+            <button
+              onClick={onCompareFavorites}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-medium border bg-sky-500/10 text-sky-300 border-sky-500/35 hover:bg-sky-500/20 transition cursor-pointer"
+              title="Compare up to 4 of your favorite resorts side-by-side"
+            >
+              <GitCompareArrows className="w-3.5 h-3.5" />
+              Compare Favs
+            </button>
+          )}
 
           <select
             value={passFilter}
@@ -448,7 +532,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
                           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-[11px] sm:text-xs text-slate-400">
                             <span className="font-mono-num">
-                              {item.resort.midElevationFt.toLocaleString()} ft
+                              {formatElevation(item.resort.midElevationFt, units)}
                             </span>
                             <span className="flex items-center gap-1">
                               <span
@@ -481,16 +565,34 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     <div className="flex items-center gap-2 sm:gap-2.5 font-mono-num text-xs w-full lg:w-auto">
                       {/* Cumulative Totals Strip: Full-width 5-col grid on mobile, inline flex on desktop */}
                       <div className="w-full lg:w-auto grid grid-cols-5 lg:flex items-center bg-slate-950/80 border border-slate-800 rounded-xl divide-x divide-slate-800/90 overflow-hidden">
-                        <div className="px-1 sm:px-2.5 py-1.5 text-center" title="Cumulative Season-to-Date snowfall since Oct 1 (SNOTEL SWE)">
-                          <div className="text-[9px] text-slate-500 uppercase font-sans font-semibold">Season</div>
-                          <div className="text-xs sm:text-sm font-extrabold text-indigo-300 leading-tight mt-0.5">
-                            {item.seasonSnowIn !== null ? `${Math.round(item.seasonSnowIn)}"` : '—'}
+                        <div
+                          className="px-1 sm:px-2.5 py-1.5 text-center"
+                          title={
+                            item.seasonSnowIn !== null
+                              ? 'Cumulative Season-to-Date snowfall since Oct 1 (SNOTEL SWE)'
+                              : 'Modeled snowfall over the Past 15 Days (no SNOTEL station in this region)'
+                          }
+                        >
+                          <div className="text-[9px] text-slate-500 uppercase font-sans font-semibold">
+                            {item.seasonSnowIn !== null ? 'Season' : '15d Past'}
+                          </div>
+                          <div
+                            className={`text-xs sm:text-sm font-extrabold leading-tight mt-0.5 ${
+                              item.seasonSnowIn !== null ? 'text-indigo-300' : 'text-slate-300'
+                            }`}
+                          >
+                            {formatSnowInt(
+                              item.seasonSnowIn !== null
+                                ? item.seasonSnowIn
+                                : item.past15dSnowIn ?? 0,
+                              units
+                            )}
                           </div>
                         </div>
                         <div className="px-1 sm:px-2.5 py-1.5 text-center" title="Current SNOTEL Base Depth & % of 30-Year Median">
                           <div className="text-[9px] text-slate-500 uppercase font-sans font-semibold">Base</div>
                           <div className="text-xs sm:text-sm font-bold text-slate-200 leading-tight mt-0.5">
-                            {formatInches(item.snotelDepthIn)}
+                            {formatSnow(item.snotelDepthIn, units, true)}
                             {item.snotelPctNormal !== null && (
                               <span
                                 className={`block sm:inline sm:ml-1 text-[9px] sm:text-[10px] font-semibold ${
@@ -509,10 +611,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         <div className="px-1 sm:px-2.5 py-1.5 text-center" title="Cumulative Next 5-Day Snowfall (Mid / Summit)">
                           <div className="text-[9px] text-sky-400 uppercase font-sans font-semibold">5-Day</div>
                           <div className="text-xs sm:text-sm font-extrabold text-cyan-300 leading-tight mt-0.5">
-                            {Math.round(item.snow5dIn)}&quot;
+                            {formatSnowInt(item.snow5dIn, units)}
                             {item.snow5dSummitIn > item.snow5dIn + 0.5 && (
                               <span className="block sm:inline text-[9px] sm:text-[10px] font-semibold text-slate-400">
-                                /{Math.round(item.snow5dSummitIn)}&quot;
+                                /{formatSnowInt(item.snow5dSummitIn, units)}
                               </span>
                             )}
                           </div>
@@ -520,10 +622,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         <div className="px-1 sm:px-2.5 py-1.5 text-center" title="Cumulative Next 10-Day Snowfall (Mid / Summit)">
                           <div className="text-[9px] text-slate-400 uppercase font-sans font-semibold">10-Day</div>
                           <div className="text-xs sm:text-sm font-extrabold text-sky-200 leading-tight mt-0.5">
-                            {Math.round(item.snow10dIn)}&quot;
+                            {formatSnowInt(item.snow10dIn, units)}
                             {item.snow10dSummitIn > item.snow10dIn + 0.5 && (
                               <span className="block sm:inline text-[9px] sm:text-[10px] font-semibold text-slate-400">
-                                /{Math.round(item.snow10dSummitIn)}&quot;
+                                /{formatSnowInt(item.snow10dSummitIn, units)}
                               </span>
                             )}
                           </div>
@@ -531,10 +633,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         <div className="px-1 sm:px-2.5 py-1.5 text-center" title="Cumulative Next 15-Day Snowfall (Mid / Summit)">
                           <div className="text-[9px] text-amber-400 uppercase font-sans font-semibold">15-Day</div>
                           <div className="text-xs sm:text-sm font-extrabold text-amber-300 leading-tight mt-0.5">
-                            {Math.round(item.snow15dIn)}&quot;
+                            {formatSnowInt(item.snow15dIn, units)}
                             {item.snow15dSummitIn > item.snow15dIn + 0.5 && (
                               <span className="block sm:inline text-[9px] sm:text-[10px] font-semibold text-slate-400">
-                                /{Math.round(item.snow15dSummitIn)}&quot;
+                                /{formatSnowInt(item.snow15dSummitIn, units)}
                               </span>
                             )}
                           </div>
@@ -546,14 +648,39 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         <div className="text-slate-200 flex items-center gap-1.5">
                           <span className="inline-flex items-center gap-0.5">
                             <Thermometer className="w-3 h-3 text-sky-400" />
-                            {item.tempNowF}°F
+                            {formatTemp(item.tempNowF, units)}
                           </span>
                           <span className="text-slate-500">·</span>
                           <span className="text-sky-300">
-                            {(item.snowLevelNowFt / 1000).toFixed(1)}k
+                            {formatElevationShort(item.snowLevelNowFt, units)}
                           </span>
                         </div>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleCompare(item.resort.id);
+                        }}
+                        className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-sans text-xs font-semibold border transition cursor-pointer shrink-0 ${
+                          compareIds.includes(item.resort.id)
+                            ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                        }`}
+                        title={
+                          compareIds.includes(item.resort.id)
+                            ? 'Remove from side-by-side comparison'
+                            : 'Add to side-by-side comparison (up to 4)'
+                        }
+                      >
+                        {compareIds.includes(item.resort.id) ? (
+                          <Check className="w-3.5 h-3.5 text-sky-300" />
+                        ) : (
+                          <GitCompareArrows className="w-3.5 h-3.5" />
+                        )}
+                        <span className="hidden xl:inline">Compare</span>
+                      </button>
 
                       <div className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700 text-sky-300 font-sans text-xs font-semibold hover:border-sky-400 shrink-0">
                         Details <ChevronRight className="w-3.5 h-3.5" />
@@ -620,18 +747,18 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           {item.resort.name}, <span className="text-slate-400 font-normal">{item.resort.state}</span>
                         </div>
                         <div className="text-xs text-slate-500">
-                          {item.resort.midElevationFt.toLocaleString()} ft · {item.resort.pass}
+                          {formatElevation(item.resort.midElevationFt, units)} · {item.resort.pass}
                         </div>
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono-num text-sm font-bold text-sky-300">
-                        {formatInches(item.snow24hIn)}
+                        {formatSnow(item.snow24hIn, units, true)}
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono-num">
                         <div className={`text-base font-extrabold ${snowTextClass(item.snow5dIn)}`}>
-                          {formatInches(item.snow5dIn)}
+                          {formatSnow(item.snow5dIn, units, true)}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          {formatInches(item.snow5dMinIn)}–{formatInches(item.snow5dMaxIn)}
+                          {formatSnow(item.snow5dMinIn, units, true)}–{formatSnow(item.snow5dMaxIn, units, true)}
                         </div>
                       </td>
                       <td className="py-3.5 px-3">
@@ -645,7 +772,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                               <div
                                 key={d.date}
                                 className="flex-1 flex flex-col items-center justify-end h-full"
-                                title={`${formatShortDate(d.date)}: ${formatInches(d.snowIn)}`}
+                                title={`${formatShortDate(d.date)}: ${formatSnow(d.snowIn, units)}`}
                               >
                                 <div
                                   className="w-full rounded-t-sm"
@@ -660,24 +787,24 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         </div>
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono-num text-sm font-bold text-slate-200">
-                        {formatInches(item.snow10dIn)}
+                        {formatSnow(item.snow10dIn, units, true)}
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono-num text-sm font-bold text-amber-300">
-                        {formatInches(item.snow15dIn)}
+                        {formatSnow(item.snow15dIn, units, true)}
                       </td>
                       <td className="py-3.5 px-3 hidden lg:table-cell text-xs text-slate-300">
                         {item.powderQuality.label} ({item.powderQuality.avgSlr}:1)
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono-num text-xs text-indigo-300">
-                        {formatInches(item.snotelDepthIn)}
+                        {formatSnow(item.snotelDepthIn, units, true)}
                         {item.snotelPctNormal !== null && (
                           <div className="text-emerald-400">{item.snotelPctNormal}%</div>
                         )}
                       </td>
                       <td className="py-3.5 px-3 text-right hidden xl:table-cell font-mono-num text-xs text-slate-300">
-                        <div>{item.tempNowF}°F</div>
+                        <div>{formatTemp(item.tempNowF, units)}</div>
                         <div className="text-slate-500 flex items-center justify-end gap-0.5">
-                          <Wind className="w-3 h-3" /> {item.windNowMph}m
+                          <Wind className="w-3 h-3" /> {formatWindShort(item.windNowMph, units)}
                         </div>
                       </td>
                       <td className="py-3.5 pl-2 pr-4 text-slate-500">
@@ -688,6 +815,44 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Side-by-Side Compare Dock */}
+      {compareIds.length > 0 && (
+        <div className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-xl rounded-2xl bg-slate-950/95 backdrop-blur-xl border border-sky-500/45 shadow-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <GitCompareArrows className="w-4 h-4 text-sky-400 shrink-0" />
+            <div className="text-xs text-slate-200 truncate">
+              <strong className="text-white">{compareIds.length}/4</strong> selected:{' '}
+              <span className="text-slate-400">
+                {compareIds
+                  .map((id) => items.find((i) => i.resort.id === id)?.resort.name ?? id)
+                  .join(', ')}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onClearCompare}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCompare}
+              disabled={compareIds.length < 2}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
+                compareIds.length >= 2
+                  ? 'bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer'
+                  : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+              }`}
+            >
+              Compare ({compareIds.length})
+            </button>
           </div>
         </div>
       )}

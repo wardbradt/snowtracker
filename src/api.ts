@@ -7,7 +7,6 @@ import type {
   RadarFrame,
   ResortDetailResponse,
   ResortLeaderboardItem,
-  SpotlightResponse,
 } from '../shared/types.ts';
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -24,10 +23,6 @@ export async function getLeaderboard(): Promise<{
   generatedAt: string;
 }> {
   return fetchJson('/api/leaderboard');
-}
-
-export async function getSpotlight(): Promise<SpotlightResponse> {
-  return fetchJson('/api/spotlight');
 }
 
 export async function getForecasterBlogs(): Promise<{ posts: MeteorologistPost[] }> {
@@ -70,6 +65,13 @@ export async function searchCustomLocations(
     `/api/geocode?q=${encodeURIComponent(query)}`
   );
   return data.results;
+}
+
+export async function getPointElevation(lat: number, lon: number): Promise<number> {
+  const data = await fetchJson<{ elevationFt: number }>(
+    `/api/elevation?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lon))}`
+  );
+  return data.elevationFt;
 }
 
 export async function getDailySnowReports(): Promise<{

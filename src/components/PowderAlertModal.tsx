@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { Bell, Snowflake, Star, X } from 'lucide-react';
 import type { ResortLeaderboardItem } from '../../shared/types.ts';
-import { formatInches } from '../utils/weather.ts';
+import { useUnits } from '../context/UnitsContext.tsx';
+import { formatSnow, formatSnowInt } from '../utils/weather.ts';
 
 export interface PowderAlertConfig {
   min48hInches: number;
@@ -36,6 +37,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const { units } = useUnits();
   if (!open) return null;
 
   const favItems = leaderboard.filter((i) => favorites.includes(i.resort.id));
@@ -87,7 +89,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                   48-Hour Storm Alert
                 </span>
                 <span className="font-mono-num text-sm font-bold text-cyan-300">
-                  ≥ {config.min48hInches}&quot;
+                  ≥ {formatSnowInt(config.min48hInches, units)}
                 </span>
               </div>
               <input
@@ -109,7 +111,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                   5-Day Cycle Alert
                 </span>
                 <span className="font-mono-num text-sm font-bold text-sky-300">
-                  ≥ {config.min5dInches}&quot;
+                  ≥ {formatSnowInt(config.min5dInches, units)}
                 </span>
               </div>
               <input
@@ -167,10 +169,10 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                     </div>
                     <div className="text-right font-mono-num shrink-0">
                       <div className="text-sm font-bold text-cyan-300">
-                        {formatInches(item.snow48hIn)} / 48h
+                        {formatSnow(item.snow48hIn, units, true)} / 48h
                       </div>
                       <div className="text-xs text-slate-300">
-                        {formatInches(item.snow5dIn)} / 5d
+                        {formatSnow(item.snow5dIn, units, true)} / 5d
                       </div>
                     </div>
                   </button>

@@ -63,7 +63,7 @@ export async function fetchNwsAlertsForPoint(
 export async function fetchWinterAlertsByState(): Promise<Map<string, NwsAlert[]>> {
   return cache.getOrSet('nws:winter-alerts-states', 15 * 60 * 1000, async () => {
     const map = new Map<string, NwsAlert[]>();
-    const states = ['UT', 'CO', 'CA', 'NV', 'WY', 'MT', 'ID', 'WA', 'OR', 'NM', 'VT', 'ME', 'AK'];
+    const states = ['UT', 'CO', 'CA', 'NV', 'WY', 'MT', 'ID', 'WA', 'OR', 'NM', 'VT', 'NH', 'ME', 'NY', 'AK'];
     try {
       const url = `https://api.weather.gov/alerts/active?area=${states.join(',')}&status=actual&message_type=alert`;
       const res = await fetch(url, {
@@ -159,7 +159,7 @@ function parseAfdText(rawText: string): {
   const snowScorer = (s: string): number => {
     let score = 0;
     if (/snow|powder|accumulation|inches|feet|blizzard|squall/i.test(s)) score += 4;
-    if (/mountain|elevation|pass|ridge|summit|wasatch|sierra|cascade|teton|rockies|green mountain/i.test(s)) score += 3;
+    if (/mountain|elevation|pass|ridge|summit|wasatch|sierra|cascade|teton|rockies|green mountain|white mountain|adirondack|catskill/i.test(s)) score += 3;
     if (/snow level|freezing level|feet|ft|slr|ratio|wind|gust/i.test(s)) score += 2;
     if (/tonight|tomorrow|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|storm|front|trough/i.test(s)) score += 1;
     if (/uncertainty|models|ecmwf|gfs|ensemble|cluster/i.test(s)) score += 1;
@@ -242,10 +242,10 @@ export async function fetchDailySnowReports(force = false): Promise<DailySnowRep
   };
 
   if (force) {
-    return persistentCache.forceRefresh('daily-snow-v1.json', loader);
+    return persistentCache.forceRefresh('daily-snow-v2.json', loader);
   }
   return persistentCache.getOrRefresh(
-    'daily-snow-v1.json',
+    'daily-snow-v2.json',
     30 * 60 * 1000,
     24 * 60 * 60 * 1000,
     loader
