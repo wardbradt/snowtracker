@@ -107,11 +107,11 @@ export const App: React.FC = () => {
 
   // Data stores — hydrated immediately from browser cache for 0ms instant paint!
   const cachedBoard = useMemo(
-    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v4'),
+    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v5'),
     []
   );
   const cachedSpotlight = useMemo(
-    () => readTimedCache<SpotlightResponse>('wadesnow:cache:spotlight:v4'),
+    () => readTimedCache<SpotlightResponse>('wadesnow:cache:spotlight:v5'),
     []
   );
 
@@ -176,7 +176,7 @@ export const App: React.FC = () => {
       const res = await getLeaderboard();
       setLeaderboard(res.items);
       setLeaderboardUpdated(res.generatedAt);
-      writeTimedCache('wadesnow:cache:leaderboard:v4', res.items, res.generatedAt);
+      writeTimedCache('wadesnow:cache:leaderboard:v5', res.items, res.generatedAt);
     } catch (err) {
       setBoardError(err instanceof Error ? err.message : 'Failed to fetch leaderboard');
     } finally {
@@ -196,7 +196,7 @@ export const App: React.FC = () => {
       getSpotlight()
         .then((res) => {
           setSpotlight(res);
-          writeTimedCache('wadesnow:cache:spotlight:v4', res, res.generatedAt);
+          writeTimedCache('wadesnow:cache:spotlight:v5', res, res.generatedAt);
         })
         .catch(() => {})
         .finally(() => setLoadingSpotlight(false));

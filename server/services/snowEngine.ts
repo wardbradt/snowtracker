@@ -15,12 +15,12 @@ export const WEATHER_MODELS: {
   weight: number;
 }[] = [
   {
-    id: 'best_match',
-    name: 'HRRR / Best Match',
-    shortName: 'Best Match',
-    description: 'High-res regional blend (HRRR/NAM short-range + seamless global)',
+    id: 'ncep_nbm_conus',
+    name: 'NOAA NBM (2.5km)',
+    shortName: 'NBM 2.5km',
+    description: 'NOAA National Blend of Models — 2.5 km mountain-calibrated bias-corrected blend',
     color: '#38bdf8',
-    weight: 0.30,
+    weight: 0.45,
   },
   {
     id: 'ecmwf_ifs025',
@@ -28,7 +28,7 @@ export const WEATHER_MODELS: {
     shortName: 'Euro',
     description: 'European Centre medium-range global model (0.25°)',
     color: '#a78bfa',
-    weight: 0.30,
+    weight: 0.22,
   },
   {
     id: 'gfs_seamless',
@@ -36,7 +36,7 @@ export const WEATHER_MODELS: {
     shortName: 'GFS',
     description: 'NOAA Global Forecast System seamless blend',
     color: '#34d399',
-    weight: 0.20,
+    weight: 0.15,
   },
   {
     id: 'gem_seamless',
@@ -44,7 +44,7 @@ export const WEATHER_MODELS: {
     shortName: 'GEM',
     description: 'Environment Canada Global Environmental Multiscale',
     color: '#fbbf24',
-    weight: 0.12,
+    weight: 0.10,
   },
   {
     id: 'icon_seamless',
@@ -290,7 +290,7 @@ export function buildApexForecast(params: {
   const times = hourly.time ?? [];
 
   const modelHourlySnow: Record<WeatherModelId, number[]> = {
-    best_match: [],
+    ncep_nbm_conus: [],
     ecmwf_ifs025: [],
     gfs_seamless: [],
     gem_seamless: [],
@@ -353,9 +353,13 @@ export function buildApexForecast(params: {
         const snowFrac = computeSnowFraction(tw);
         const slrSnow = p * snowFrac * slr;
         const nativeSnow = rs !== null && rs !== undefined ? rs : slrSnow;
+        // Trust NOAA NBM's 2.5km terrain-calibrated native snowfall heavily (85%);
+        // for coarse global models blend wet-bulb Kuchera SLR (55%) + native snow (45%).
         const modelSnow =
-          p > 0.001
-            ? Math.max(0, slrSnow * 0.75 + nativeSnow * 0.25)
+          m.id === 'ncep_nbm_conus'
+            ? Math.max(0, nativeSnow * 0.85 + slrSnow * 0.15)
+            : p > 0.001
+            ? Math.max(0, slrSnow * 0.55 + nativeSnow * 0.45)
             : 0;
 
         modelHourlySnow[m.id].push(modelSnow);
@@ -364,6 +368,12 @@ export function buildApexForecast(params: {
         weightSum += m.weight;
         weightedPrecip += p * m.weight;
         precipWeightSum += m.weight;
+      } else if (m.id === 'ncep_nbm_conus' && rs !== null && rs !== undefined) {
+        const modelSnow = Math.max(0, rs);
+        modelHourlySnow[m.id].push(modelSnow);
+        weightedSnow += modelSnow * m.weight;
+        weightedRawSnow += modelSnow * m.weight;
+        weightSum += m.weight;
       } else {
         modelHourlySnow[m.id].push(NaN);
       }
@@ -381,33 +391,32 @@ export function buildApexForecast(params: {
     const rainIn = precipIn * (1 - snowFrac);
 
     // Wet-bulb adjusted snow level (3.3°F/1000ft moist lapse rate from wet-bulb 32.5°F)
-    const flBest = getSeries(hourly, 'freezing_level_height', 'best_match')[i];
+    const flNbm = getSeries(hourly, 'freezing_level_height', 'ncep_nbm_conus')[i];
     const flGfs = getSeries(hourly, 'freezing_level_height', 'gfs_seamless')[i];
     const lapseEstimatedFL = queriedElevationFt + ((tempF - 32) / 3.5) * 1000;
     const freezingLevelFt = Math.max(
       0,
-      Math.round(flBest ?? flGfs ?? lapseEstimatedFL)
+      Math.round(flNbm ?? flGfs ?? lapseEstimatedFL)
     );
     const wetBulbSnowLevelFt = Math.max(
       0,
       Math.round(queriedElevationFt + ((wetBulbF - 32.5) / 3.3) * 1000)
     );
-    // Blend freezing-level-derived snow level with wet-bulb snow level for mountain stability
     const snowLevelFt = Math.max(
       0,
       Math.round((Math.max(0, freezingLevelFt - 900) * 0.45 + wetBulbSnowLevelFt * 0.55) / 100) * 100
     );
 
     const windDirDeg =
-      getSeries(hourly, 'wind_direction_10m', 'best_match')[i] ??
+      getSeries(hourly, 'wind_direction_10m', 'ncep_nbm_conus')[i] ??
       getSeries(hourly, 'wind_direction_10m', 'gfs_seamless')[i] ??
       270;
     const cloudCoverPct =
-      getSeries(hourly, 'cloud_cover', 'best_match')[i] ??
+      getSeries(hourly, 'cloud_cover', 'ncep_nbm_conus')[i] ??
       getSeries(hourly, 'cloud_cover', 'gfs_seamless')[i] ??
       50;
     const weatherCode =
-      getSeries(hourly, 'weather_code', 'best_match')[i] ??
+      getSeries(hourly, 'weather_code', 'ncep_nbm_conus')[i] ??
       getSeries(hourly, 'weather_code', 'gfs_seamless')[i] ??
       0;
 
@@ -491,7 +500,7 @@ export function buildApexForecast(params: {
     }
 
     const modelSnow: Record<WeatherModelId, number> = {
-      best_match: 0,
+      ncep_nbm_conus: 0,
       ecmwf_ifs025: 0,
       gfs_seamless: 0,
       gem_seamless: 0,
@@ -569,9 +578,9 @@ export function buildApexForecast(params: {
   const modelSummaries: ModelSummary[] = [
     {
       id: 'apex',
-      name: 'APEX Blend (Consensus)',
+      name: 'APEX Blend (NBM + Global)',
       shortName: 'APEX',
-      description: 'Weighted 5-model consensus + Wet-Bulb Kuchera SLR engine',
+      description: 'NOAA NBM 2.5km mountain-calibrated blend + Euro, GFS, GEM, ICON',
       color: '#22d3ee',
       total24hIn: sumRange(apexDaily, 1),
       total72hIn: sumRange(apexDaily, 3),

@@ -13,7 +13,7 @@ export type PassType = 'Ikon' | 'Epic' | 'Indy' | 'Independent';
 export type ElevationBand = 'base' | 'mid' | 'summit';
 
 export type WeatherModelId =
-  | 'best_match'
+  | 'ncep_nbm_conus'
   | 'ecmwf_ifs025'
   | 'gfs_seamless'
   | 'gem_seamless'

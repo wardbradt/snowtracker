@@ -7,6 +7,45 @@ import type {
 } from '../../shared/types.ts';
 import { RESORTS } from '../../shared/resorts.ts';
 import { cache } from './cache.ts';
+import { computeDynamicSLR, round1 } from './snowEngine.ts';
+
+/**
+ * Computes compaction-free daily new snowfall from SNOTEL SWE (WTEQ) gains + observed temp (TOBS),
+ * avoiding snowpack settling artifacts that under-report fresh snow in raw SNWD deltas.
+ */
+export function computeSnotelDailyNewSnowMap(
+  history: SnotelDayPoint[]
+): Map<string, number> {
+  const map = new Map<string, number>();
+  for (let i = 1; i < history.length; i++) {
+    const prev = history[i - 1];
+    const cur = history[i];
+    const sweDelta =
+      cur.sweIn !== null && prev.sweIn !== null
+        ? Math.max(0, cur.sweIn - prev.sweIn)
+        : null;
+    const depthDelta =
+      cur.snowDepthIn !== null && prev.snowDepthIn !== null
+        ? Math.max(0, cur.snowDepthIn - prev.snowDepthIn)
+        : 0;
+
+    let estSnow = 0;
+    if (sweDelta !== null && sweDelta >= 0.05) {
+      // Observed temp at SNOTEL (default ~24°F if missing); use dynamic Kuchera SLR
+      const obsTempF = cur.tempF ?? prev.tempF ?? 24;
+      const slr = Math.max(7.5, Math.min(16, computeDynamicSLR(obsTempF, 10)));
+      const sweBasedSnow = sweDelta * slr;
+      // Blend with positive depth jump when depth jump is larger (e.g., ultra-light blower snow)
+      estSnow = Math.max(sweBasedSnow, depthDelta);
+    } else if (depthDelta >= 2) {
+      // Pure cold low-SWE blower snow before pillow registers full load
+      estSnow = depthDelta;
+    }
+
+    map.set(cur.date, round1(estSnow));
+  }
+  return map;
+}
 
 const AWDB_BASE = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data';
 
@@ -285,11 +324,13 @@ export async function fetchMultiStationSnapshots(
 export interface SnotelSummaryMapEntry {
   depthIn: number | null;
   change24hIn: number | null;
+  sweNewSnow24hIn: number | null;
+  dailyNewSnowByDate: Map<string, number>;
   pctNormal: number | null;
 }
 
 export async function fetchAllSnotelSummaries(): Promise<Map<string, SnotelSummaryMapEntry>> {
-  return cache.getOrSet('snotel:all-summaries', 30 * 60 * 1000, async () => {
+  return cache.getOrSet('snotel:all-summaries:v2', 30 * 60 * 1000, async () => {
     const result = new Map<string, SnotelSummaryMapEntry>();
     const resortsWithSnotel = RESORTS.filter((r) => r.snotel);
     const triplets = Array.from(new Set(resortsWithSnotel.map((r) => r.snotel!.triplet)));
@@ -298,7 +339,7 @@ export async function fetchAllSnotelSummaries(): Promise<Map<string, SnotelSumma
     try {
       const url = `${AWDB_BASE}?stationTriplets=${encodeURIComponent(
         triplets.join(',')
-      )}&elements=SNWD,WTEQ&duration=DAILY&beginDate=-4&endDate=0&centralTendencyType=MEDIAN`;
+      )}&elements=SNWD,WTEQ,TOBS&duration=DAILY&beginDate=-16&endDate=0&centralTendencyType=MEDIAN`;
 
       const res = await fetch(url, {
         headers: { 'User-Agent': 'SnowTracker/1.0' },
@@ -314,9 +355,16 @@ export async function fetchAllSnotelSummaries(): Promise<Map<string, SnotelSumma
           byTriplet.get(resort.snotel!.triplet)
         );
         if (parsed) {
+          const dailyNewSnowByDate = computeSnotelDailyNewSnowMap(parsed.history);
+          const latestDate = parsed.history[parsed.history.length - 1]?.date;
+          const sweNewSnow24hIn = latestDate
+            ? (dailyNewSnowByDate.get(latestDate) ?? null)
+            : null;
           result.set(resort.id, {
             depthIn: parsed.currentSnowDepthIn,
             change24hIn: parsed.change24hIn,
+            sweNewSnow24hIn,
+            dailyNewSnowByDate,
             pctNormal: parsed.percentOfNormal,
           });
         }
