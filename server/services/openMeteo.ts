@@ -86,13 +86,20 @@ interface OpenMeteoDailyExtendedResponse {
 
 function extractDailySnowBlend(
   daily: OpenMeteoDailyExtendedResponse['daily'],
-  idx: number
+  idx: number,
+  elevationDeltaFt = 0
 ): number {
   if (!daily) return 0;
   const models = ['best_match', 'ecmwf_ifs025', 'gfs_seamless'];
   const weights = [0.4, 0.35, 0.25];
   let sum = 0;
   let wSum = 0;
+
+  // Lapse rate cooling (~3.3°F per 1,000 ft rise) + modest orographic lift (+6% per 1,000 ft, capped at +18%)
+  const deltaKft = elevationDeltaFt / 1000;
+  const tempShiftF = -deltaKft * 3.3;
+  const orographicMult = Math.max(0.85, Math.min(1.18, 1 + deltaKft * 0.06));
+  const windProxyMph = 12 * (1 + Math.max(0, deltaKft) * 0.12);
 
   for (let m = 0; m < models.length; m++) {
     const key = models[m];
@@ -107,21 +114,49 @@ function extractDailySnowBlend(
     const tMin = tMinArr?.[idx];
 
     if (pr !== null && pr !== undefined && tMax !== null && tMax !== undefined && tMin !== null && tMin !== undefined) {
-      const avgT = (tMax + tMin) / 2;
-      const slr = computeDynamicSLR(avgT, 12);
+      const avgT = (tMax + tMin) / 2 + tempShiftF;
+      const adjPrecip = pr * orographicMult;
+      const slr = computeDynamicSLR(avgT, windProxyMph);
       const frac = computeSnowFraction(avgT);
-      const slrSnow = pr * frac * slr;
-      const nativeSnow = sf !== null && sf !== undefined ? sf : slrSnow;
-      const blended = pr > 0.01 ? Math.max(0, slrSnow * 0.65 + nativeSnow * 0.35) : 0;
+      const slrSnow = adjPrecip * frac * slr;
+      const nativeSnow =
+        sf !== null && sf !== undefined && elevationDeltaFt === 0 ? sf : slrSnow;
+      const blended =
+        adjPrecip > 0.01 ? Math.max(0, slrSnow * 0.65 + nativeSnow * 0.35) : 0;
       sum += blended * weights[m];
       wSum += weights[m];
     } else if (sf !== null && sf !== undefined) {
-      sum += Math.max(0, sf) * weights[m];
+      sum += Math.max(0, sf * orographicMult) * weights[m];
       wSum += weights[m];
     }
   }
 
   return wSum > 0 ? round1(sum / wSum) : 0;
+}
+
+/**
+ * Computes elevation-adjusted daily snowfall from mid-mountain APEX daily points
+ * to summit elevation using moist lapse rate + orographic precipitation enhancement.
+ */
+function estimateSummitFromDailyPoint(
+  d: DailyForecastPoint,
+  deltaFt: number
+): number {
+  if (deltaFt <= 50) return d.snowIn;
+  const deltaKft = deltaFt / 1000;
+  const avgMidTemp = (d.tempHighF + d.tempLowF) / 2;
+  const summitTemp = avgMidTemp - deltaKft * 3.3;
+  const summitWind = d.windMaxMph * (1 + deltaKft * 0.12);
+  const orographicMult = Math.min(1.18, 1 + deltaKft * 0.06);
+  const summitPrecip = d.precipIn * orographicMult;
+
+  if (summitPrecip <= 0.005) return d.snowIn;
+  const slr = computeDynamicSLR(summitTemp, summitWind);
+  const frac = computeSnowFraction(summitTemp);
+  const summitSnow = round1(summitPrecip * frac * slr);
+  // Blend gently with scaled mid-mtn snow to stay smooth and never dip below mid in colder air
+  const scaled = round1(d.snowIn * (1 + Math.min(0.25, deltaKft * 0.12)));
+  return round1(Math.max(d.snowIn, summitSnow * 0.65 + scaled * 0.35));
 }
 
 function formatLocalTimestampLabel(localTimeIso: string): string {
@@ -135,32 +170,49 @@ function formatLocalTimestampLabel(localTimeIso: string): string {
 }
 
 function buildTimeline30d(params: {
+  resort: Resort;
+  queriedElevationFt: number;
   extendedDaily: OpenMeteoDailyExtendedResponse['daily'];
   apexDaily: DailyForecastPoint[];
   localTimeIso: string;
   snotelChange24hIn: number | null;
 }): SnowTimeline30d {
-  const { extendedDaily, apexDaily, localTimeIso, snotelChange24hIn } = params;
+  const {
+    resort,
+    queriedElevationFt,
+    extendedDaily,
+    apexDaily,
+    localTimeIso,
+    snotelChange24hIn,
+  } = params;
   const times = extendedDaily?.time ?? [];
   const todayStr = localTimeIso.slice(0, 10);
 
-  // Locate today in the 29-day array (past_days=14 + forecast_days=15)
+  const midDeltaFromQueried = resort.midElevationFt - queriedElevationFt;
+  const summitDeltaFromQueried = resort.summitElevationFt - queriedElevationFt;
+  const summitDeltaFromMid = Math.max(0, resort.summitElevationFt - resort.midElevationFt);
+
   let todayIdx = times.indexOf(todayStr);
   if (todayIdx < 0) todayIdx = Math.min(14, Math.max(0, times.length - 15));
 
-  const apexByDate = new Map(apexDaily.map((d) => [d.date, d.snowIn]));
+  const apexByDate = new Map(apexDaily.map((d) => [d.date, d]));
 
   // Past 15 days: today-14 through today (15 bars)
   const past15: SnowTimelineDay[] = [];
   const startPast = Math.max(0, todayIdx - 14);
   for (let i = startPast; i <= todayIdx && i < times.length; i++) {
+    const midVal = extractDailySnowBlend(extendedDaily, i, midDeltaFromQueried);
+    const sumVal = Math.max(
+      midVal,
+      extractDailySnowBlend(extendedDaily, i, summitDeltaFromQueried)
+    );
     past15.push({
       date: times[i],
-      snowIn: extractDailySnowBlend(extendedDaily, i),
+      snowIn: midVal,
+      summitSnowIn: sumVal,
     });
   }
 
-  // Last 24h anchor: prefer real SNOTEL 24h gain if available & non-negative
   const modeledYesterday =
     past15.length >= 2 ? past15[past15.length - 2].snowIn : 0;
   const modeledTodaySoFar =
@@ -180,26 +232,48 @@ function buildTimeline30d(params: {
     }
   }
 
-  // Ensure the rightmost past bar (today's "reported" bar) matches the center Last 24h tile
   if (past15.length > 0) {
+    const prevSummit = past15[past15.length - 1].summitSnowIn;
     past15[past15.length - 1] = {
       date: past15[past15.length - 1].date,
       snowIn: last24hIn,
+      summitSnowIn: Math.max(last24hIn, prevSummit),
     };
   }
 
-  // Next 15 days: today through today+14 (use exact APEX 5-model for first 10 days, extended blend for days 11-15)
+  // Next 15 days: today through today+14
   const next15: SnowTimelineDay[] = [];
   for (let i = todayIdx; i < todayIdx + 15 && i < times.length; i++) {
     const date = times[i];
-    const apexVal = apexByDate.get(date);
-    next15.push({
-      date,
-      snowIn: apexVal !== undefined ? apexVal : extractDailySnowBlend(extendedDaily, i),
-    });
+    const apexPt = apexByDate.get(date);
+    if (apexPt) {
+      const midSnow =
+        Math.abs(midDeltaFromQueried) < 100
+          ? apexPt.snowIn
+          : extractDailySnowBlend(extendedDaily, i, midDeltaFromQueried);
+      const summitSnow =
+        Math.abs(summitDeltaFromQueried) < 100
+          ? Math.max(midSnow, apexPt.snowIn)
+          : Math.max(midSnow, estimateSummitFromDailyPoint(apexPt, summitDeltaFromMid));
+      next15.push({
+        date,
+        snowIn: midSnow,
+        summitSnowIn: summitSnow,
+      });
+    } else {
+      const midVal = extractDailySnowBlend(extendedDaily, i, midDeltaFromQueried);
+      const sumVal = Math.max(
+        midVal,
+        extractDailySnowBlend(extendedDaily, i, summitDeltaFromQueried)
+      );
+      next15.push({
+        date,
+        snowIn: midVal,
+        summitSnowIn: sumVal,
+      });
+    }
   }
 
-  // Fallback if extended API failed: generate 15 past dates ending today + pad next15 to 15 days
   const addDaysIso = (baseIso: string, delta: number): string => {
     const [y, m, d] = baseIso.split('-').map(Number);
     const dt = new Date(Date.UTC(y, m - 1, d + delta));
@@ -209,22 +283,31 @@ function buildTimeline30d(params: {
   if (past15.length < 15) {
     past15.length = 0;
     for (let offset = -14; offset <= 0; offset++) {
+      const v = offset === 0 ? last24hIn : 0;
       past15.push({
         date: addDaysIso(todayStr, offset),
-        snowIn: offset === 0 ? last24hIn : 0,
+        snowIn: v,
+        summitSnowIn: v,
       });
     }
   }
 
   if (next15.length < 15) {
-    const existing = new Map(next15.map((d) => [d.date, d.snowIn]));
+    const existing = new Map(next15.map((d) => [d.date, d]));
     next15.length = 0;
     for (let offset = 0; offset < 15; offset++) {
       const date = addDaysIso(todayStr, offset);
-      next15.push({
-        date,
-        snowIn: existing.get(date) ?? apexByDate.get(date) ?? 0,
-      });
+      const ex = existing.get(date);
+      if (ex) {
+        next15.push(ex);
+      } else {
+        const apexPt = apexByDate.get(date);
+        const midSnow = apexPt?.snowIn ?? 0;
+        const summitSnow = apexPt
+          ? estimateSummitFromDailyPoint(apexPt, summitDeltaFromMid)
+          : 0;
+        next15.push({ date, snowIn: midSnow, summitSnowIn: summitSnow });
+      }
     }
   }
 
@@ -234,6 +317,8 @@ function buildTimeline30d(params: {
     last24hIn,
     last24hSource,
     last24hTimestamp: formatLocalTimestampLabel(localTimeIso),
+    midElevationFt: resort.midElevationFt,
+    summitElevationFt: resort.summitElevationFt,
   };
 }
 
@@ -302,6 +387,8 @@ export async function fetchResortDetail(
     });
 
     const timeline = buildTimeline30d({
+      resort,
+      queriedElevationFt,
       extendedDaily: extendedPayload?.daily,
       apexDaily: dailyPoints,
       localTimeIso,
@@ -644,6 +731,8 @@ export async function fetchLeaderboard(): Promise<ResortLeaderboardItem[]> {
         const snotelEntry = snotelSummaries.get(resort.id);
 
         const timeline = buildTimeline30d({
+          resort,
+          queriedElevationFt: resort.midElevationFt,
           extendedDaily: extended?.daily,
           apexDaily: dailyPoints,
           localTimeIso,

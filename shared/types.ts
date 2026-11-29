@@ -266,7 +266,8 @@ export interface LocalForecasterHub {
 
 export interface SnowTimelineDay {
   date: string; // YYYY-MM-DD
-  snowIn: number;
+  snowIn: number; // Mid-mountain snowfall
+  summitSnowIn: number; // Summit snowfall (elevation-adjusted)
 }
 
 export interface SnowTimeline30d {
@@ -275,6 +276,8 @@ export interface SnowTimeline30d {
   last24hIn: number;
   last24hSource: 'SNOTEL' | 'Modeled';
   last24hTimestamp: string;
+  midElevationFt: number;
+  summitElevationFt: number;
 }
 
 export interface ResortLeaderboardItem {
