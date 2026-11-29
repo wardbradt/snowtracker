@@ -1,5 +1,5 @@
 import type { AvalancheZone } from '../../shared/types.ts';
-import { cache } from './cache.ts';
+import { persistentCache } from './persistentCache.ts';
 
 interface AvyFeatureCollection {
   features?: {
@@ -24,38 +24,48 @@ interface AvyFeatureCollection {
   }[];
 }
 
-export async function fetchAvalancheZones(): Promise<AvalancheZone[]> {
-  return cache.getOrSet('avy:map-layer', 20 * 60 * 1000, async () => {
-    try {
-      const res = await fetch(
-        'https://api.avalanche.org/v2/public/products/map-layer',
-        {
-          headers: { 'User-Agent': 'SnowTracker/1.0 (open-source prototype)' },
-          signal: AbortSignal.timeout(12000),
-        }
-      );
-      if (!res.ok) return [];
-      const data = (await res.json()) as AvyFeatureCollection;
-      return (data.features ?? []).map((f) => ({
-        id: String(f.id),
-        name: f.properties.name,
-        center: f.properties.center,
-        centerId: f.properties.center_id,
-        state: f.properties.state,
-        danger: f.properties.danger ?? 'no rating',
-        dangerLevel: f.properties.danger_level ?? -1,
-        color: f.properties.color ?? '#94a3b8',
-        travelAdvice: f.properties.travel_advice ?? '',
-        link: f.properties.link ?? f.properties.center_link,
-        centerLink: f.properties.center_link,
-        startDate: f.properties.start_date ?? null,
-        endDate: f.properties.end_date ?? null,
-        offSeason: Boolean(f.properties.off_season),
-        hasWarning: Boolean(f.properties.warning?.product),
-        geometry: f.geometry,
-      }));
-    } catch {
-      return [];
+export async function fetchAvalancheZones(force = false): Promise<AvalancheZone[]> {
+  const loader = async (): Promise<AvalancheZone[]> => {
+    const res = await fetch(
+      'https://api.avalanche.org/v2/public/products/map-layer',
+      {
+        headers: { 'User-Agent': 'SnowTracker/1.0 (open-source prototype)' },
+        signal: AbortSignal.timeout(12000),
+      }
+    );
+    if (!res.ok) throw new Error(`Avalanche API ${res.status}`);
+    const data = (await res.json()) as AvyFeatureCollection;
+    return (data.features ?? []).map((f) => ({
+      id: String(f.id),
+      name: f.properties.name,
+      center: f.properties.center,
+      centerId: f.properties.center_id,
+      state: f.properties.state,
+      danger: f.properties.danger ?? 'no rating',
+      dangerLevel: f.properties.danger_level ?? -1,
+      color: f.properties.color ?? '#94a3b8',
+      travelAdvice: f.properties.travel_advice ?? '',
+      link: f.properties.link ?? f.properties.center_link,
+      centerLink: f.properties.center_link,
+      startDate: f.properties.start_date ?? null,
+      endDate: f.properties.end_date ?? null,
+      offSeason: Boolean(f.properties.off_season),
+      hasWarning: Boolean(f.properties.warning?.product),
+      geometry: f.geometry,
+    }));
+  };
+
+  try {
+    if (force) {
+      return await persistentCache.forceRefresh('avalanche-v1.json', loader);
     }
-  });
+    return await persistentCache.getOrRefresh(
+      'avalanche-v1.json',
+      25 * 60 * 1000,
+      24 * 60 * 60 * 1000,
+      loader
+    );
+  } catch {
+    return [];
+  }
 }

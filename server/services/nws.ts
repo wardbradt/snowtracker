@@ -1,6 +1,7 @@
 import type { DailySnowReport, NwsAlert } from '../../shared/types.ts';
 import { DAILY_SNOW_OFFICES } from '../../shared/resorts.ts';
 import { cache } from './cache.ts';
+import { persistentCache } from './persistentCache.ts';
 
 const NWS_HEADERS = {
   'User-Agent': 'SnowTracker/1.0 (open-source snow forecast prototype)',
@@ -189,8 +190,8 @@ function parseAfdText(rawText: string): {
   };
 }
 
-export async function fetchDailySnowReports(): Promise<DailySnowReport[]> {
-  return cache.getOrSet('nws:daily-snow-all', 30 * 60 * 1000, async () => {
+export async function fetchDailySnowReports(force = false): Promise<DailySnowReport[]> {
+  const loader = async (): Promise<DailySnowReport[]> => {
     const results = await Promise.all(
       DAILY_SNOW_OFFICES.map(async (cfg): Promise<DailySnowReport | null> => {
         try {
@@ -238,5 +239,15 @@ export async function fetchDailySnowReports(): Promise<DailySnowReport[]> {
     );
 
     return results.filter((r): r is DailySnowReport => r !== null);
-  });
+  };
+
+  if (force) {
+    return persistentCache.forceRefresh('daily-snow-v1.json', loader);
+  }
+  return persistentCache.getOrRefresh(
+    'daily-snow-v1.json',
+    30 * 60 * 1000,
+    24 * 60 * 60 * 1000,
+    loader
+  );
 }

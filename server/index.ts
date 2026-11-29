@@ -10,6 +10,7 @@ import {
   fetchResortDetail,
   fetchSpotlight,
   geocodeLocation,
+  refreshAllSnapshots,
 } from './services/openMeteo.ts';
 import { fetchDailySnowReports } from './services/nws.ts';
 import { fetchAvalancheZones } from './services/avalanche.ts';
@@ -22,13 +23,21 @@ const PORT = Number(process.env.PORT ?? 3001);
 app.use(cors());
 app.use(express.json());
 
+const API_CACHE_HEADER = 'public, max-age=180, stale-while-revalidate=900';
+
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, resortsCount: RESORTS.length, timestamp: new Date().toISOString() });
+  res.json({
+    ok: true,
+    resortsCount: RESORTS.length,
+    gcsBucketConfigured: Boolean(process.env.GCS_CACHE_BUCKET),
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.get('/api/leaderboard', async (_req, res) => {
   try {
     const items = await fetchLeaderboard();
+    res.setHeader('Cache-Control', API_CACHE_HEADER);
     res.json({ items, generatedAt: new Date().toISOString() });
   } catch (err) {
     console.error('Leaderboard error:', err);
@@ -39,6 +48,7 @@ app.get('/api/leaderboard', async (_req, res) => {
 app.get('/api/spotlight', async (_req, res) => {
   try {
     const data = await fetchSpotlight();
+    res.setHeader('Cache-Control', API_CACHE_HEADER);
     res.json(data);
   } catch (err) {
     console.error('Spotlight error:', err);
@@ -49,6 +59,7 @@ app.get('/api/spotlight', async (_req, res) => {
 app.get('/api/forecaster-blogs', async (_req, res) => {
   try {
     const posts = await fetchLocalMeteorologistBlogs();
+    res.setHeader('Cache-Control', API_CACHE_HEADER);
     res.json({ posts });
   } catch (err) {
     console.error('Blogs error:', err);
@@ -68,6 +79,7 @@ app.get('/api/resort/:id', async (req, res) => {
 
   try {
     const detail = await fetchResortDetail(resort, band);
+    res.setHeader('Cache-Control', API_CACHE_HEADER);
     res.json(detail);
   } catch (err) {
     console.error('Resort detail error:', err);
@@ -111,6 +123,7 @@ app.get('/api/custom-forecast', async (req, res) => {
 
   try {
     const detail = await fetchResortDetail(customResort, band);
+    res.setHeader('Cache-Control', API_CACHE_HEADER);
     res.json(detail);
   } catch (err) {
     console.error('Custom forecast error:', err);
@@ -122,6 +135,7 @@ app.get('/api/geocode', async (req, res) => {
   try {
     const q = String(req.query.q ?? '');
     const results = await geocodeLocation(q);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
     res.json({ results });
   } catch (err) {
     console.error('Geocode error:', err);
@@ -132,6 +146,7 @@ app.get('/api/geocode', async (req, res) => {
 app.get('/api/daily-snow', async (_req, res) => {
   try {
     const reports = await fetchDailySnowReports();
+    res.setHeader('Cache-Control', API_CACHE_HEADER);
     res.json({ reports, generatedAt: new Date().toISOString() });
   } catch (err) {
     console.error('Daily snow error:', err);
@@ -142,6 +157,7 @@ app.get('/api/daily-snow', async (_req, res) => {
 app.get('/api/avalanche', async (_req, res) => {
   try {
     const zones = await fetchAvalancheZones();
+    res.setHeader('Cache-Control', API_CACHE_HEADER);
     res.json({ zones, generatedAt: new Date().toISOString() });
   } catch (err) {
     console.error('Avalanche error:', err);
@@ -152,6 +168,7 @@ app.get('/api/avalanche', async (_req, res) => {
 app.get('/api/radar', async (_req, res) => {
   try {
     const frames = await fetchRadarFrames();
+    res.setHeader('Cache-Control', 'public, max-age=120');
     res.json({ frames });
   } catch (err) {
     console.error('Radar error:', err);
@@ -159,15 +176,41 @@ app.get('/api/radar', async (_req, res) => {
   }
 });
 
+// Background cache warmer (called by Cloud Scheduler every 30 min)
+app.all('/api/cron/refresh', async (_req, res) => {
+  const t0 = Date.now();
+  try {
+    const summary = await refreshAllSnapshots();
+    res.json({
+      ok: true,
+      elapsedMs: Date.now() - t0,
+      ...summary,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error('Cron refresh error:', err);
+    res.status(500).json({ ok: false, error: 'Background refresh failed' });
+  }
+});
+
 // Serve production frontend build if present
 if (process.env.NODE_ENV === 'production') {
   const distDir = path.resolve(__dirname, '../dist');
-  app.use(express.static(distDir));
+  app.use(
+    express.static(distDir, {
+      maxAge: '1h',
+      setHeaders: (res, filePath) => {
+        if (filePath.includes('/assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    })
+  );
   app.get('/{*path}', (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`❄️  SnowTracker API running on http://0.0.0.0:${PORT}`);
+  console.log(`❄️  WadeSnow API running on http://0.0.0.0:${PORT}`);
 });

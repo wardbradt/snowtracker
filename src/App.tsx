@@ -31,6 +31,7 @@ import {
 
 const DEFAULT_FAVORITES = ['snowbird', 'palisades-tahoe', 'alta', 'vail'];
 const DEFAULT_ALERTS: PowderAlertConfig = { min48hInches: 6, min5dInches: 12 };
+const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -38,6 +39,26 @@ function readStorage<T>(key: string, fallback: T): T {
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
+  }
+}
+
+function readTimedCache<T>(key: string): { data: T; generatedAt: string } | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt: number; generatedAt: string; data: T };
+    if (Date.now() - parsed.savedAt > CACHE_MAX_AGE_MS) return null;
+    return { data: parsed.data, generatedAt: parsed.generatedAt };
+  } catch {
+    return null;
+  }
+}
+
+function writeTimedCache<T>(key: string, data: T, generatedAt: string): void {
+  try {
+    localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), generatedAt, data }));
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -84,13 +105,28 @@ export const App: React.FC = () => {
   );
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
 
-  // Data stores
-  const [spotlight, setSpotlight] = useState<SpotlightResponse | null>(null);
+  // Data stores — hydrated immediately from browser cache for 0ms instant paint!
+  const cachedBoard = useMemo(
+    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v4'),
+    []
+  );
+  const cachedSpotlight = useMemo(
+    () => readTimedCache<SpotlightResponse>('wadesnow:cache:spotlight:v4'),
+    []
+  );
+
+  const [spotlight, setSpotlight] = useState<SpotlightResponse | null>(
+    cachedSpotlight?.data ?? null
+  );
   const [loadingSpotlight, setLoadingSpotlight] = useState(false);
 
-  const [leaderboard, setLeaderboard] = useState<ResortLeaderboardItem[]>([]);
-  const [leaderboardUpdated, setLeaderboardUpdated] = useState<string | null>(null);
-  const [loadingBoard, setLoadingBoard] = useState(true);
+  const [leaderboard, setLeaderboard] = useState<ResortLeaderboardItem[]>(
+    cachedBoard?.data ?? []
+  );
+  const [leaderboardUpdated, setLeaderboardUpdated] = useState<string | null>(
+    cachedBoard?.generatedAt ?? null
+  );
+  const [loadingBoard, setLoadingBoard] = useState(!cachedBoard);
   const [boardError, setBoardError] = useState<string | null>(null);
 
   const [dailySnow, setDailySnow] = useState<DailySnowReport[]>([]);
@@ -140,6 +176,7 @@ export const App: React.FC = () => {
       const res = await getLeaderboard();
       setLeaderboard(res.items);
       setLeaderboardUpdated(res.generatedAt);
+      writeTimedCache('wadesnow:cache:leaderboard:v4', res.items, res.generatedAt);
     } catch (err) {
       setBoardError(err instanceof Error ? err.message : 'Failed to fetch leaderboard');
     } finally {
@@ -154,14 +191,18 @@ export const App: React.FC = () => {
 
   // Load Snowbird vs Palisades Spotlight when active
   useEffect(() => {
-    if (activeTab === 'spotlight' && !spotlight && !loadingSpotlight) {
+    if (activeTab === 'spotlight' && !loadingSpotlight) {
       setLoadingSpotlight(true);
       getSpotlight()
-        .then((res) => setSpotlight(res))
+        .then((res) => {
+          setSpotlight(res);
+          writeTimedCache('wadesnow:cache:spotlight:v4', res, res.generatedAt);
+        })
         .catch(() => {})
         .finally(() => setLoadingSpotlight(false));
     }
-  }, [activeTab, spotlight, loadingSpotlight]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   // Lazily load Daily Snow + Local Meteorologist Blogs
   useEffect(() => {
