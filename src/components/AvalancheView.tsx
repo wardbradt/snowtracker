@@ -63,82 +63,82 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
       {/* Header & Safety Attribution */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400 mb-1">
-            <ShieldAlert className="w-3.5 h-3.5" /> Backcountry Safety · Powered by Avalanche.org / NAC
+          <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-amber-400 mb-1">
+            <ShieldAlert className="w-3.5 h-3.5" /> Backcountry Safety · Avalanche.org / NAC
           </div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
             US Avalanche Forecast Zones
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Official North American Public Avalanche Danger Scale ratings from US Forest Service & regional avalanche centers. Always read the full official bulletin before entering backcountry terrain.
+          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+            Official North American Public Avalanche Danger Scale ratings from USFS & regional centers. Always read the full bulletin before entering backcountry terrain.
           </p>
         </div>
         <a
           href="https://avalanche.org/"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-sky-300 hover:border-sky-400 self-start"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-sky-300 hover:border-sky-400 self-start shrink-0"
         >
           Visit Avalanche.org <ExternalLink className="w-3.5 h-3.5" />
         </a>
       </div>
 
       {/* Danger Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30">
-          <div className="text-xs text-rose-300 font-semibold">High / Extreme</div>
-          <div className="text-2xl font-extrabold font-mono-num text-white mt-1">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3">
+        <div className="p-3 sm:p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30">
+          <div className="text-[11px] sm:text-xs text-rose-300 font-semibold">High / Extreme</div>
+          <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-white mt-0.5 sm:mt-1">
             {counts.highPlus}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-orange-500/10 border border-orange-500/30">
-          <div className="text-xs text-orange-300 font-semibold">Considerable</div>
-          <div className="text-2xl font-extrabold font-mono-num text-white mt-1">
+        <div className="p-3 sm:p-4 rounded-2xl bg-orange-500/10 border border-orange-500/30">
+          <div className="text-[11px] sm:text-xs text-orange-300 font-semibold">Considerable</div>
+          <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-white mt-0.5 sm:mt-1">
             {counts.considerable}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-yellow-500/10 border border-yellow-500/30">
-          <div className="text-xs text-yellow-300 font-semibold">Moderate</div>
-          <div className="text-2xl font-extrabold font-mono-num text-white mt-1">
+        <div className="p-3 sm:p-4 rounded-2xl bg-yellow-500/10 border border-yellow-500/30">
+          <div className="text-[11px] sm:text-xs text-yellow-300 font-semibold">Moderate</div>
+          <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-white mt-0.5 sm:mt-1">
             {counts.moderate}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
-          <div className="text-xs text-emerald-300 font-semibold">Low</div>
-          <div className="text-2xl font-extrabold font-mono-num text-white mt-1">
+        <div className="p-3 sm:p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+          <div className="text-[11px] sm:text-xs text-emerald-300 font-semibold">Low</div>
+          <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-white mt-0.5 sm:mt-1">
             {counts.low}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 col-span-2 sm:col-span-1">
+        <div className="p-3 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800 col-span-2 sm:col-span-1 flex sm:block items-center justify-between">
           <div className="text-xs text-slate-400 font-semibold">Active Warnings</div>
-          <div className="text-2xl font-extrabold font-mono-num text-amber-300 mt-1">
+          <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-amber-300 sm:mt-1">
             {counts.warnings}
           </div>
         </div>
       </div>
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/75 border border-slate-800 rounded-2xl p-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Filter Bar — Single horizontal scroll strip for states on mobile */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 bg-slate-900/75 border border-slate-800 rounded-2xl p-2.5 sm:p-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-touch w-full sm:w-auto">
           <button
             onClick={() => setStateFilter('ALL')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+            className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
               stateFilter === 'ALL'
                 ? 'bg-sky-500 text-slate-950'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            All States ({zones.length})
+            All ({zones.length})
           </button>
           {states.map((st) => (
             <button
               key={st}
               onClick={() => setStateFilter(st)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+              className={`px-2.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                 stateFilter === st
                   ? 'bg-sky-500 text-slate-950'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -152,7 +152,8 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
         <select
           value={minDanger}
           onChange={(e) => setMinDanger(Number(e.target.value))}
-          className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 border border-slate-700"
+          aria-label="Filter by minimum danger rating"
+          className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl text-sm sm:text-xs font-medium bg-slate-800 text-slate-200 border border-slate-700 shrink-0"
         >
           <option value={-1}>All Danger Ratings</option>
           <option value={1}>Rated Zones Only (1+)</option>

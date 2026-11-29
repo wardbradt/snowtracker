@@ -2,16 +2,52 @@
 @import "leaflet/dist/leaflet.css";
 
 @layer base {
+  html,
+  body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: #060b16;
     color: #e2e8f0;
   }
 
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+
   .font-mono-num {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Safe-area inset utilities for iOS notch / home indicator & PWA */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Hide scrollbars cleanly on horizontal mobile strips */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Smooth momentum touch scrolling */
+.scroll-touch {
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Leaflet dark styling tweaks */
@@ -34,20 +70,48 @@
 
 .leaflet-popup-close-button {
   color: #94a3b8 !important;
+  width: 28px !important;
+  height: 28px !important;
+  font-size: 18px !important;
+  line-height: 26px !important;
 }
 
-/* Custom sleek scrollbars */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+.leaflet-control-attribution {
+  background: rgba(2, 6, 23, 0.78) !important;
+  color: #94a3b8 !important;
+  font-size: 9px !important;
+  padding: 2px 6px !important;
 }
-::-webkit-scrollbar-track {
-  background: #0b1222;
+
+.leaflet-control-attribution a {
+  color: #38bdf8 !important;
 }
-::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 999px;
+
+.leaflet-bar a {
+  background-color: rgba(15, 23, 42, 0.92) !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+
+.leaflet-bar a:hover {
+  background-color: #1e293b !important;
+  color: #fff !important;
+}
+
+/* Custom sleek scrollbars (desktop) */
+@media (hover: hover) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0b1222;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+  }
 }

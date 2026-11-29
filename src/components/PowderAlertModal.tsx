@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Bell, Snowflake, Star, X } from 'lucide-react';
 import type { ResortLeaderboardItem } from '../../shared/types.ts';
 import { formatInches } from '../utils/weather.ts';
@@ -27,6 +27,15 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
   leaderboard,
   onSelectResort,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const favItems = leaderboard.filter((i) => favorites.includes(i.resort.id));
@@ -35,9 +44,20 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-slate-900 border-t sm:border border-slate-700 shadow-2xl overflow-hidden max-h-[88dvh] flex flex-col pb-safe"
+      >
+        {/* Mobile Sheet Drag Handle */}
+        <div className="sm:hidden flex justify-center pt-2.5 pb-0.5">
+          <div className="w-10 h-1 rounded-full bg-slate-700" />
+        </div>
+
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center">
               <Bell className="w-4 h-4 text-cyan-300" />
@@ -45,21 +65,22 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
             <div>
               <h2 className="text-base font-bold text-white">Powder Alerts</h2>
               <p className="text-xs text-slate-400">
-                Triggered automatically for your starred favorite resorts
+                Triggered automatically for your starred favorites
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+            aria-label="Close alerts modal"
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 active:bg-slate-800 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5 sm:w-4 sm:h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-5">
+        <div className="p-4 sm:p-5 space-y-4 sm:space-y-5 overflow-y-auto scroll-touch">
           {/* Threshold controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-medium text-slate-300">
@@ -78,7 +99,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                 onChange={(e) =>
                   onChangeConfig({ ...config, min48hInches: Number(e.target.value) })
                 }
-                className="w-full accent-cyan-400"
+                className="w-full accent-cyan-400 h-2"
               />
             </div>
 
@@ -100,7 +121,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                 onChange={(e) =>
                   onChangeConfig({ ...config, min5dInches: Number(e.target.value) })
                 }
-                className="w-full accent-sky-400"
+                className="w-full accent-sky-400 h-2"
               />
             </div>
           </div>
@@ -123,7 +144,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                 No favorites meet your current thresholds yet. Lower the sliders or check the leaderboard for storm leaders.
               </div>
             ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                 {triggered.map((item) => (
                   <button
                     key={item.resort.id}
@@ -131,20 +152,20 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                       onSelectResort(item.resort.id);
                       onClose();
                     }}
-                    className="w-full flex items-center justify-between p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 hover:bg-cyan-500/15 transition text-left cursor-pointer"
+                    className="w-full flex items-center justify-between p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 hover:bg-cyan-500/15 active:bg-cyan-500/20 transition text-left cursor-pointer"
                   >
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0 pr-2">
                       <Snowflake className="w-4 h-4 text-cyan-300 shrink-0" />
-                      <div>
-                        <div className="text-sm font-semibold text-white">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white truncate">
                           {item.resort.name}, {item.resort.state}
                         </div>
-                        <div className="text-xs text-cyan-200/80">
+                        <div className="text-xs text-cyan-200/80 truncate">
                           {item.powderQuality.label} · {item.powderQuality.avgSlr}:1 SLR
                         </div>
                       </div>
                     </div>
-                    <div className="text-right font-mono-num">
+                    <div className="text-right font-mono-num shrink-0">
                       <div className="text-sm font-bold text-cyan-300">
                         {formatInches(item.snow48hIn)} / 48h
                       </div>

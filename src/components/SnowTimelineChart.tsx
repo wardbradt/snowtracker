@@ -1,5 +1,5 @@
-import React from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { SnowTimeline30d, SnowTimelineDay } from '../../shared/types.ts';
 
 interface SnowTimelineChartProps {
@@ -21,6 +21,17 @@ function parseDateParts(isoDate: string): {
     dayNum: d,
     isWeekend: dow === 0 || dow === 6,
   };
+}
+
+function formatReadableDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 function sumRounded(days: SnowTimelineDay[], field: 'snowIn' | 'summitSnowIn'): number {
@@ -69,10 +80,10 @@ const BracketHeader: React.FC<{
   const showSummit = summitTotalIn > midTotalIn;
   return (
     <div className="flex flex-col items-center px-1 select-none">
-      <div className="text-[11px] font-semibold text-slate-200 tracking-tight whitespace-nowrap">
+      <div className="text-[10px] sm:text-[11px] font-semibold text-slate-200 tracking-tight whitespace-nowrap">
         {label}
       </div>
-      <div className="w-full flex items-center gap-1.5 mt-0.5">
+      <div className="w-full flex items-center gap-1 sm:gap-1.5 mt-0.5">
         <div className="h-[1px] flex-1 bg-slate-600/80 relative">
           <span className="absolute left-0 -top-[3px] w-[1px] h-[7px] bg-slate-500" />
         </div>
@@ -104,7 +115,18 @@ const DayBarStrip: React.FC<{
   barAreaHeightPx: number;
   midElevationFt: number;
   summitElevationFt: number;
-}> = ({ days, maxVal, isPast, barAreaHeightPx, midElevationFt, summitElevationFt }) => {
+  selectedDate: string | null;
+  onSelectDay?: (day: SnowTimelineDay) => void;
+}> = ({
+  days,
+  maxVal,
+  isPast,
+  barAreaHeightPx,
+  midElevationFt,
+  summitElevationFt,
+  selectedDate,
+  onSelectDay,
+}) => {
   return (
     <div className="grid grid-cols-[repeat(15,minmax(0,1fr))] gap-[3px] sm:gap-1 items-end relative z-10">
       {days.map((d, idx) => {
@@ -112,6 +134,7 @@ const DayBarStrip: React.FC<{
         const sumVal = Math.max(midVal, Math.round(d.summitSnowIn ?? d.snowIn));
         const hasSummitExtra = sumVal > midVal;
         const { letter, dayNum, isWeekend } = parseDateParts(d.date);
+        const isSelected = selectedDate === d.date;
 
         const totalPx =
           sumVal >= 1
@@ -126,7 +149,17 @@ const DayBarStrip: React.FC<{
         return (
           <div
             key={`${d.date}-${idx}`}
-            className="flex flex-col items-center"
+            onClick={
+              onSelectDay
+                ? (e) => {
+                    e.stopPropagation();
+                    onSelectDay(d);
+                  }
+                : undefined
+            }
+            className={`flex flex-col items-center rounded-md transition ${
+              onSelectDay ? 'cursor-pointer' : ''
+            } ${isSelected ? 'bg-sky-500/15 ring-1 ring-sky-400/50' : ''}`}
             title={`${d.date} · Mid (${midElevationFt.toLocaleString()} ft): ${d.snowIn.toFixed(1)}" · Summit (${summitElevationFt.toLocaleString()} ft): ${(d.summitSnowIn ?? d.snowIn).toFixed(1)}"`}
           >
             {/* Labels + Stacked Mid/Summit Bar */}
@@ -193,6 +226,12 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
   timeline,
   compact = false,
 }) => {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const centerRef = useRef<HTMLDivElement>(null);
+  const dragStateRef = useRef({ startX: 0, dragged: false });
+  const [selectedDay, setSelectedDay] = useState<SnowTimelineDay | null>(null);
+  const [scrollSegment, setScrollSegment] = useState<'past' | 'now' | 'future'>('now');
+
   const {
     past15,
     next15,
@@ -202,6 +241,52 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
     midElevationFt,
     summitElevationFt,
   } = timeline;
+
+  // On narrow screens, auto-frame "Last 24 Hours + Next 1-10 Days" immediately on mount
+  // so mobile users never land 2 weeks in the past!
+  const scrollToSegment = useCallback((seg: 'past' | 'now' | 'future', smooth = true) => {
+    const el = scrollRef.current;
+    const center = centerRef.current;
+    if (!el || !center) return;
+    if (el.scrollWidth <= el.clientWidth + 4) return;
+
+    let left = 0;
+    if (seg === 'past') {
+      left = 0;
+    } else if (seg === 'now') {
+      // Frame the "Last 24 Hours" card right at the left edge so Next 1-10 Days fill the viewport
+      left = Math.max(0, center.offsetLeft - 4);
+    } else {
+      left = el.scrollWidth - el.clientWidth;
+    }
+
+    el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+    setScrollSegment(seg);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    const center = centerRef.current;
+    if (!el || !center) return;
+    if (el.scrollWidth > el.clientWidth + 4) {
+      el.scrollLeft = Math.max(0, center.offsetLeft - 4);
+      setScrollSegment('now');
+    }
+  }, [timeline]);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    const center = centerRef.current;
+    if (!el || !center) return;
+    const nowPos = center.offsetLeft;
+    if (el.scrollLeft < nowPos * 0.45) {
+      setScrollSegment('past');
+    } else if (el.scrollLeft > nowPos + 140) {
+      setScrollSegment('future');
+    } else {
+      setScrollSegment('now');
+    }
+  };
 
   const past11_15 = past15.slice(0, 5);
   const past6_10 = past15.slice(5, 10);
@@ -216,7 +301,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
     ...next15.map((d) => Math.round(d.summitSnowIn ?? d.snowIn)),
   ];
   const maxVal = Math.max(10, ...allVals);
-  const barHeight = compact ? 44 : 56;
+  const barHeight = compact ? 42 : 56;
 
   const last24Rounded = Math.round(last24hIn);
   const last24Color =
@@ -227,124 +312,230 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
       : '#cbd5e1';
 
   return (
-    <div className="w-full overflow-x-auto">
-      <div className="min-w-[900px] rounded-xl bg-[#111318] border border-slate-800/90 overflow-hidden grid grid-cols-[1fr_136px_1fr] sm:grid-cols-[1fr_154px_1fr] items-stretch">
-        {/* LEFT HALF: PAST 15 DAYS */}
-        <div className="relative px-2.5 sm:px-3.5 py-2.5 flex flex-col justify-between overflow-hidden">
-          <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
-            <span className="text-4xl sm:text-5xl font-black tracking-[0.18em] text-white/[0.035]">
-              WARDSNOW
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-1 mb-1 relative z-10">
-            <BracketHeader
-              label="Prev 11-15 Days"
-              midTotalIn={sumRounded(past11_15, 'snowIn')}
-              summitTotalIn={sumRounded(past11_15, 'summitSnowIn')}
-              isPast={true}
-            />
-            <BracketHeader
-              label="Prev 6-10 Days"
-              midTotalIn={sumRounded(past6_10, 'snowIn')}
-              summitTotalIn={sumRounded(past6_10, 'summitSnowIn')}
-              isPast={true}
-            />
-            <BracketHeader
-              label="Prev 1-5 Days"
-              midTotalIn={sumRounded(past1_5, 'snowIn')}
-              summitTotalIn={sumRounded(past1_5, 'summitSnowIn')}
-              isPast={true}
-            />
-          </div>
-
-          <DayBarStrip
-            days={past15}
-            maxVal={maxVal}
-            isPast={true}
-            barAreaHeightPx={barHeight}
-            midElevationFt={midElevationFt}
-            summitElevationFt={summitElevationFt}
-          />
-        </div>
-
-        {/* CENTER ANCHOR: LAST 24 HOURS + MID/SUMMIT KEY */}
-        <div className="bg-[#050608] border-x border-slate-800/90 px-2.5 py-2.5 flex flex-col items-center justify-between text-center">
-          <div className="text-[11px] sm:text-xs font-bold text-slate-100 tracking-tight">
-            Last 24 Hours
-          </div>
-
-          <div className="w-full my-1 py-2 rounded-lg bg-[#161920] border border-slate-800/80 flex items-center justify-center">
-            <span
-              className="text-3xl sm:text-[34px] font-extrabold font-mono-num leading-none"
-              style={{ color: last24Color }}
+    <div className="space-y-1.5">
+      {/* Mobile-only quick jump pills (full detail view) */}
+      {!compact && (
+        <div className="flex md:hidden items-center justify-between gap-2 text-[11px]">
+          <span className="text-slate-400 font-medium">30-Day Timeline</span>
+          <div className="inline-flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={() => scrollToSegment('past')}
+              className={`px-2 py-1 rounded-md font-semibold transition ${
+                scrollSegment === 'past'
+                  ? 'bg-sky-500/20 text-sky-300'
+                  : 'text-slate-400'
+              }`}
             >
-              {last24Rounded}&quot;
-            </span>
+              Past 15d
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSegment('now')}
+              className={`px-2 py-1 rounded-md font-semibold transition ${
+                scrollSegment === 'now'
+                  ? 'bg-sky-500/20 text-sky-300'
+                  : 'text-slate-400'
+              }`}
+            >
+              24h + Next 10d
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSegment('future')}
+              className={`px-2 py-1 rounded-md font-semibold transition ${
+                scrollSegment === 'future'
+                  ? 'bg-sky-500/20 text-sky-300'
+                  : 'text-slate-400'
+              }`}
+            >
+              Days 6–15
+            </button>
           </div>
+        </div>
+      )}
 
-          <div className="space-y-1 leading-tight w-full">
-            <div className="text-[10px] text-slate-300 font-mono-num">
-              {last24hTimestamp}
+      {/* Tapped day detail bar for touch devices (non-compact detail view) */}
+      {!compact && selectedDay && (
+        <div className="md:hidden flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-sky-500/35 text-xs">
+          <span className="font-semibold text-white">
+            {formatReadableDate(selectedDay.date)}
+          </span>
+          <span className="font-mono-num text-slate-300">
+            Mid <strong className="text-sky-300">{selectedDay.snowIn.toFixed(1)}&quot;</strong>
+            {' · '}
+            Summit{' '}
+            <strong className="text-cyan-300">
+              {(selectedDay.summitSnowIn ?? selectedDay.snowIn).toFixed(1)}&quot;
+            </strong>
+          </span>
+        </div>
+      )}
+
+      <div className="relative">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          onPointerDown={(e) => {
+            dragStateRef.current = { startX: e.clientX, dragged: false };
+          }}
+          onPointerMove={(e) => {
+            if (Math.abs(e.clientX - dragStateRef.current.startX) > 8) {
+              dragStateRef.current.dragged = true;
+            }
+          }}
+          onClickCapture={(e) => {
+            if (dragStateRef.current.dragged) {
+              e.stopPropagation();
+              dragStateRef.current.dragged = false;
+            }
+          }}
+          className="w-full overflow-x-auto no-scrollbar scroll-touch rounded-xl"
+        >
+          <div className="min-w-[820px] sm:min-w-[900px] rounded-xl bg-[#111318] border border-slate-800/90 overflow-hidden grid grid-cols-[1fr_114px_1fr] sm:grid-cols-[1fr_154px_1fr] items-stretch">
+            {/* LEFT HALF: PAST 15 DAYS */}
+            <div className="relative px-2 sm:px-3.5 py-2 sm:py-2.5 flex flex-col justify-between overflow-hidden">
+              <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
+                <span className="text-3xl sm:text-5xl font-black tracking-[0.18em] text-white/[0.035]">
+                  WARDSNOW
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1 mb-1 relative z-10">
+                <BracketHeader
+                  label="Prev 11-15 Days"
+                  midTotalIn={sumRounded(past11_15, 'snowIn')}
+                  summitTotalIn={sumRounded(past11_15, 'summitSnowIn')}
+                  isPast={true}
+                />
+                <BracketHeader
+                  label="Prev 6-10 Days"
+                  midTotalIn={sumRounded(past6_10, 'snowIn')}
+                  summitTotalIn={sumRounded(past6_10, 'summitSnowIn')}
+                  isPast={true}
+                />
+                <BracketHeader
+                  label="Prev 1-5 Days"
+                  midTotalIn={sumRounded(past1_5, 'snowIn')}
+                  summitTotalIn={sumRounded(past1_5, 'summitSnowIn')}
+                  isPast={true}
+                />
+              </div>
+
+              <DayBarStrip
+                days={past15}
+                maxVal={maxVal}
+                isPast={true}
+                barAreaHeightPx={barHeight}
+                midElevationFt={midElevationFt}
+                summitElevationFt={summitElevationFt}
+                selectedDate={selectedDay?.date ?? null}
+                onSelectDay={!compact ? setSelectedDay : undefined}
+              />
             </div>
-            <div className="inline-flex items-center justify-center gap-1 text-[10px] font-medium text-slate-300">
-              <span className="underline decoration-slate-500 underline-offset-2">
-                {last24hSource === 'SNOTEL' ? 'SNOTEL' : 'Estimated'}
-              </span>
-              <CheckCircle2 className="w-3 h-3 text-slate-300" />
+
+            {/* CENTER ANCHOR: LAST 24 HOURS + MID/SUMMIT KEY */}
+            <div
+              ref={centerRef}
+              className="bg-[#050608] border-x border-slate-800/90 px-2 sm:px-2.5 py-2 sm:py-2.5 flex flex-col items-center justify-between text-center"
+            >
+              <div className="text-[10px] sm:text-xs font-bold text-slate-100 tracking-tight whitespace-nowrap">
+                Last 24 Hours
+              </div>
+
+              <div className="w-full my-1 py-1.5 sm:py-2 rounded-lg bg-[#161920] border border-slate-800/80 flex items-center justify-center">
+                <span
+                  className="text-2xl sm:text-[34px] font-extrabold font-mono-num leading-none"
+                  style={{ color: last24Color }}
+                >
+                  {last24Rounded}&quot;
+                </span>
+              </div>
+
+              <div className="space-y-1 leading-tight w-full">
+                <div className="text-[9px] sm:text-[10px] text-slate-300 font-mono-num truncate">
+                  {last24hTimestamp}
+                </div>
+                <div className="inline-flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-medium text-slate-300">
+                  <span className="underline decoration-slate-500 underline-offset-2">
+                    {last24hSource === 'SNOTEL' ? 'SNOTEL' : 'Estimated'}
+                  </span>
+                  <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-300" />
+                </div>
+                {/* Compact Mid vs Summit bar legend */}
+                <div className="pt-1 mt-1 border-t border-slate-800/90 flex items-center justify-center gap-1.5 sm:gap-2 text-[8.5px] sm:text-[9px] font-mono-num text-slate-400">
+                  <span
+                    className="inline-flex items-center gap-0.5 sm:gap-1"
+                    title={`Solid bar: Mid-Mtn (${midElevationFt.toLocaleString()} ft)`}
+                  >
+                    <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-[#4a8dd8]" />
+                    {(midElevationFt / 1000).toFixed(1)}k
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-0.5 sm:gap-1"
+                    title={`Translucent cap: Summit (${summitElevationFt.toLocaleString()} ft)`}
+                  >
+                    <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-sky-300/40 border-t border-sky-200" />
+                    {(summitElevationFt / 1000).toFixed(1)}k
+                  </span>
+                </div>
+              </div>
             </div>
-            {/* Compact Mid vs Summit bar legend */}
-            <div className="pt-1 mt-1 border-t border-slate-800/90 flex items-center justify-center gap-2 text-[9px] font-mono-num text-slate-400">
-              <span className="inline-flex items-center gap-1" title={`Solid bar: Mid-Mtn (${midElevationFt.toLocaleString()} ft)`}>
-                <span className="w-2 h-2 rounded-[2px] bg-[#4a8dd8]" />
-                Mid {(midElevationFt / 1000).toFixed(1)}k
-              </span>
-              <span className="inline-flex items-center gap-1" title={`Translucent cap: Summit (${summitElevationFt.toLocaleString()} ft)`}>
-                <span className="w-2 h-2 rounded-[2px] bg-sky-300/40 border-t border-sky-200" />
-                Sum {(summitElevationFt / 1000).toFixed(1)}k
-              </span>
+
+            {/* RIGHT HALF: NEXT 15 DAYS */}
+            <div className="relative px-2 sm:px-3.5 py-2 sm:py-2.5 flex flex-col justify-between overflow-hidden">
+              <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
+                <span className="text-3xl sm:text-5xl font-black tracking-[0.18em] text-white/[0.035]">
+                  WARDSNOW
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1 mb-1 relative z-10">
+                <BracketHeader
+                  label="Next 1-5 Days"
+                  midTotalIn={sumRounded(next1_5, 'snowIn')}
+                  summitTotalIn={sumRounded(next1_5, 'summitSnowIn')}
+                  isPast={false}
+                />
+                <BracketHeader
+                  label="Next 6-10 Days"
+                  midTotalIn={sumRounded(next6_10, 'snowIn')}
+                  summitTotalIn={sumRounded(next6_10, 'summitSnowIn')}
+                  isPast={false}
+                />
+                <BracketHeader
+                  label="Next 11-15 Days"
+                  midTotalIn={sumRounded(next11_15, 'snowIn')}
+                  summitTotalIn={sumRounded(next11_15, 'summitSnowIn')}
+                  isPast={false}
+                />
+              </div>
+
+              <DayBarStrip
+                days={next15}
+                maxVal={maxVal}
+                isPast={false}
+                barAreaHeightPx={barHeight}
+                midElevationFt={midElevationFt}
+                summitElevationFt={summitElevationFt}
+                selectedDate={selectedDay?.date ?? null}
+                onSelectDay={!compact ? setSelectedDay : undefined}
+              />
             </div>
           </div>
         </div>
 
-        {/* RIGHT HALF: NEXT 15 DAYS */}
-        <div className="relative px-2.5 sm:px-3.5 py-2.5 flex flex-col justify-between overflow-hidden">
-          <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
-            <span className="text-4xl sm:text-5xl font-black tracking-[0.18em] text-white/[0.035]">
-              WARDSNOW
+        {/* Mobile subtle swipe indicator footer for compact cards */}
+        {compact && (
+          <div className="flex md:hidden items-center justify-between px-1 pt-1 text-[10px] text-slate-500 select-none">
+            <span className="inline-flex items-center gap-0.5">
+              <ChevronLeft className="w-3 h-3" /> Swipe for Past 15d
+            </span>
+            <span className="inline-flex items-center gap-0.5">
+              Days 11–15 <ChevronRight className="w-3 h-3" />
             </span>
           </div>
-
-          <div className="grid grid-cols-3 gap-1 mb-1 relative z-10">
-            <BracketHeader
-              label="Next 1-5 Days"
-              midTotalIn={sumRounded(next1_5, 'snowIn')}
-              summitTotalIn={sumRounded(next1_5, 'summitSnowIn')}
-              isPast={false}
-            />
-            <BracketHeader
-              label="Next 6-10 Days"
-              midTotalIn={sumRounded(next6_10, 'snowIn')}
-              summitTotalIn={sumRounded(next6_10, 'summitSnowIn')}
-              isPast={false}
-            />
-            <BracketHeader
-              label="Next 11-15 Days"
-              midTotalIn={sumRounded(next11_15, 'snowIn')}
-              summitTotalIn={sumRounded(next11_15, 'summitSnowIn')}
-              isPast={false}
-            />
-          </div>
-
-          <DayBarStrip
-            days={next15}
-            maxVal={maxVal}
-            isPast={false}
-            barAreaHeightPx={barHeight}
-            midElevationFt={midElevationFt}
-            summitElevationFt={summitElevationFt}
-          />
-        </div>
+        )}
       </div>
     </div>
   );

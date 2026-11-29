@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlarmClock,
   Car,
@@ -139,11 +139,11 @@ const MountainHubCard: React.FC<{
       }`}
     >
       {/* Mountain Header */}
-      <div className="p-5 border-b border-slate-800 bg-gradient-to-r from-sky-500/10 via-slate-900 to-slate-900">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-extrabold text-white">{resort.name}</h2>
+      <div className="p-3.5 sm:p-5 border-b border-slate-800 bg-gradient-to-r from-sky-500/10 via-slate-900 to-slate-900">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <h2 className="text-lg sm:text-xl font-extrabold text-white">{resort.name}</h2>
               <span className="text-xs font-medium text-slate-400">
                 {resort.regionLabel}
               </span>
@@ -153,29 +153,29 @@ const MountainHubCard: React.FC<{
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-0.5 font-mono-num">
-              {resort.baseElevationFt.toLocaleString()}–{resort.summitElevationFt.toLocaleString()} ft · Local {detail.localTimeIso.slice(11, 16)} · Wet-Bulb {Math.round(detail.current.wetBulbF)}°F
+            <p className="text-[11px] sm:text-xs text-slate-400 mt-1 font-mono-num">
+              {resort.baseElevationFt.toLocaleString()}–{resort.summitElevationFt.toLocaleString()} ft · {detail.localTimeIso.slice(11, 16)} · WB {Math.round(detail.current.wetBulbF)}°F
             </p>
           </div>
           <button
             onClick={onOpenFull}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs hover:bg-sky-400 transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs hover:bg-sky-400 transition cursor-pointer shrink-0"
           >
-            Full Forecast <ChevronRight className="w-3.5 h-3.5" />
+            Forecast <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Big KPI row */}
-        <div className="grid grid-cols-4 gap-2 mt-4">
+        {/* Big KPI row — 2x2 on phones, 4-col on sm+ */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3.5 sm:mt-4">
           <div className="p-2.5 rounded-xl bg-slate-950/75 border border-slate-800">
             <div className="text-[10px] uppercase text-slate-400 font-semibold">4p→8a Refill</div>
-            <div className={`text-xl font-extrabold font-mono-num ${snowTextClass(firstChair.overnightForecastSnowIn * 2)}`}>
+            <div className={`text-lg sm:text-xl font-extrabold font-mono-num ${snowTextClass(firstChair.overnightForecastSnowIn * 2)}`}>
               {formatInches(firstChair.overnightForecastSnowIn)}
             </div>
           </div>
           <div className="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30">
             <div className="text-[10px] uppercase text-sky-300 font-semibold">5-Day APEX</div>
-            <div className="text-xl font-extrabold font-mono-num text-cyan-300">
+            <div className="text-lg sm:text-xl font-extrabold font-mono-num text-cyan-300">
               {formatInches(totals.next5dIn)}
             </div>
             <div className="text-[10px] font-mono-num text-slate-400">
@@ -184,13 +184,13 @@ const MountainHubCard: React.FC<{
           </div>
           <div className="p-2.5 rounded-xl bg-slate-950/75 border border-slate-800">
             <div className="text-[10px] uppercase text-slate-400 font-semibold">10-Day</div>
-            <div className={`text-xl font-extrabold font-mono-num ${snowTextClass(totals.next10dIn * 0.7)}`}>
+            <div className={`text-lg sm:text-xl font-extrabold font-mono-num ${snowTextClass(totals.next10dIn * 0.7)}`}>
               {formatInches(totals.next10dIn)}
             </div>
           </div>
           <div className="p-2.5 rounded-xl bg-slate-950/75 border border-slate-800">
             <div className="text-[10px] uppercase text-slate-400 font-semibold">SNOTEL</div>
-            <div className="text-xl font-extrabold font-mono-num text-indigo-300">
+            <div className="text-lg sm:text-xl font-extrabold font-mono-num text-indigo-300">
               {formatInches(snotel?.currentSnowDepthIn)}
             </div>
             {snotel?.percentOfNormal !== null && snotel?.percentOfNormal !== undefined && (
@@ -203,10 +203,10 @@ const MountainHubCard: React.FC<{
       </div>
 
       {/* Body Sections */}
-      <div className="p-5 space-y-4 flex-1">
+      <div className="p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 flex-1">
         {/* 5:30 AM First Chair Verdict */}
-        <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
+        <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
               <AlarmClock className="w-3.5 h-3.5 text-cyan-400" />
               First Chair Call ({firstChair.targetLabel})
@@ -223,7 +223,7 @@ const MountainHubCard: React.FC<{
             </span>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">{firstChair.summary}</p>
-          <div className="flex flex-wrap items-center gap-3 mt-2 text-[11px] font-mono-num text-slate-400">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mt-2 text-[11px] font-mono-num text-slate-400">
             <span>Quality: <strong className="text-slate-200">{detail.powderQuality5d.label}</strong> ({detail.powderQuality5d.avgSlr}:1)</span>
             <span className={`px-1.5 py-0.2 rounded border text-[10px] ${confidenceBadgeClass(detail.confidence5d)}`}>
               {detail.confidence5d} Conf
@@ -240,10 +240,10 @@ const MountainHubCard: React.FC<{
         <VerticalSnowLineBar detail={detail} />
 
         {/* Zone-by-Zone Wind Hold Predictor */}
-        <div className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2.5">
-          <div className="flex items-center justify-between">
+        <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-1">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <Wind className="w-3.5 h-3.5 text-indigo-400" /> Lift Wind Hold Risk (Next 12h)
+              <Wind className="w-3.5 h-3.5 text-indigo-400" /> Lift Wind Hold Risk (12h)
             </span>
             <span className="text-[11px] text-slate-500">
               {aspectGuidance.prevailingWindDir} wind → loads {aspectGuidance.loadedAspects}
@@ -273,8 +273,8 @@ const MountainHubCard: React.FC<{
 
         {/* Road & Canyon Access */}
         {roadAccess && (
-          <div className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between gap-2">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <Car className="w-3.5 h-3.5 text-sky-400" /> {roadAccess.corridorName}
               </span>
@@ -290,7 +290,7 @@ const MountainHubCard: React.FC<{
                   href={lnk.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-sky-300 hover:border-sky-400"
+                  className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sky-300 hover:border-sky-400"
                 >
                   {lnk.label} <ExternalLink className="w-3 h-3" />
                 </a>
@@ -301,10 +301,10 @@ const MountainHubCard: React.FC<{
 
         {/* Hourly SNOTEL Snow Stake + Multi-Station Stack */}
         {hourlyStake.length > 2 && (
-          <div className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <Mountain className="w-3.5 h-3.5 text-emerald-400" /> 24h Live Hourly SNOTEL Stake
+                <Mountain className="w-3.5 h-3.5 text-emerald-400" /> 24h Hourly SNOTEL Stake
               </span>
               <span className="text-[11px] font-mono-num text-slate-400">
                 {snotel?.station.name} ({snotel?.station.elevationFt.toLocaleString()} ft)
@@ -336,11 +336,11 @@ const MountainHubCard: React.FC<{
               </ResponsiveContainer>
             </div>
             {multiStations.length > 1 && (
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/80">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800/80">
                 {multiStations.map((st) => (
-                  <div key={st.station.triplet} className="text-[11px]">
-                    <div className="text-slate-400 truncate">{st.station.name}</div>
-                    <div className="font-mono-num font-bold text-slate-200">
+                  <div key={st.station.triplet} className="flex sm:block items-center justify-between text-[11px]">
+                    <div className="text-slate-400 truncate pr-2">{st.station.name}</div>
+                    <div className="font-mono-num font-bold text-slate-200 shrink-0">
                       {formatInches(st.snowDepthIn)}{' '}
                       {st.percentOfNormal ? (
                         <span className="text-emerald-400 font-normal">({st.percentOfNormal}%)</span>
@@ -435,6 +435,8 @@ export const SpotlightView: React.FC<SpotlightViewProps> = ({
   loading,
   onSelectResort,
 }) => {
+  const [mobileFocus, setMobileFocus] = useState<'both' | 'snowbird' | 'palisades'>('both');
+
   if (loading && !data) {
     return (
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-12 text-center">
@@ -458,30 +460,30 @@ export const SpotlightView: React.FC<SpotlightViewProps> = ({
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
       {/* Strike Mission Winner Hero */}
-      <div className="rounded-2xl bg-gradient-to-r from-sky-500/15 via-indigo-500/10 to-slate-900 border border-sky-500/35 p-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="rounded-2xl bg-gradient-to-r from-sky-500/15 via-indigo-500/10 to-slate-900 border border-sky-500/35 p-4 sm:p-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-300">
+            <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-cyan-300">
               <Sparkles className="w-3.5 h-3.5" /> Wasatch vs. Tahoe Strike-Mission Hub
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+            <h1 className="text-lg sm:text-2xl font-extrabold text-white tracking-tight">
               {data.winner.headline}
             </h1>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5 sm:gap-2">
               {data.winner.reasons.map((r, i) => (
                 <span
                   key={i}
-                  className="text-xs px-2.5 py-1 rounded-lg bg-slate-950/75 border border-slate-700/80 text-slate-200"
+                  className="text-[11px] sm:text-xs px-2.5 py-1 rounded-lg bg-slate-950/75 border border-slate-700/80 text-slate-200"
                 >
                   {r}
                 </span>
               ))}
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Compass className="w-5 h-5 text-sky-400 hidden sm:block" />
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            <Compass className="w-5 h-5 text-sky-400" />
             <div className="text-xs text-slate-400">
               <div className="font-semibold text-slate-200">Live 5:30 AM Ops</div>
               <div>Wind Holds · Caltrans/LCC · Hourly SNOTEL</div>
@@ -490,18 +492,45 @@ export const SpotlightView: React.FC<SpotlightViewProps> = ({
         </div>
       </div>
 
+      {/* Mobile Mountain Quick-Switcher (hidden on xl side-by-side desktop) */}
+      <div className="grid xl:hidden grid-cols-3 gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800">
+        {(
+          [
+            { id: 'both', label: 'Both' },
+            { id: 'snowbird', label: `Snowbird (${formatInches(data.snowbird.totals.next5dIn)})` },
+            { id: 'palisades', label: `Palisades (${formatInches(data.palisades.totals.next5dIn)})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setMobileFocus(tab.id)}
+            className={`py-2 px-2 rounded-xl text-xs font-bold transition truncate cursor-pointer ${
+              mobileFocus === tab.id
+                ? 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
+                : 'text-slate-400 border border-transparent'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Head-to-Head Side-by-Side Columns */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <MountainHubCard
-          detail={data.snowbird}
-          isWinner={data.winner.resortId === 'snowbird'}
-          onOpenFull={() => onSelectResort('snowbird')}
-        />
-        <MountainHubCard
-          detail={data.palisades}
-          isWinner={data.winner.resortId === 'palisades-tahoe'}
-          onOpenFull={() => onSelectResort('palisades-tahoe')}
-        />
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
+        <div className={mobileFocus === 'palisades' ? 'hidden xl:block' : 'block'}>
+          <MountainHubCard
+            detail={data.snowbird}
+            isWinner={data.winner.resortId === 'snowbird'}
+            onOpenFull={() => onSelectResort('snowbird')}
+          />
+        </div>
+        <div className={mobileFocus === 'snowbird' ? 'hidden xl:block' : 'block'}>
+          <MountainHubCard
+            detail={data.palisades}
+            isWinner={data.winner.resortId === 'palisades-tahoe'}
+            onOpenFull={() => onSelectResort('palisades-tahoe')}
+          />
+        </div>
       </div>
     </div>
   );

@@ -105,7 +105,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               lon: customLocation.lon,
               name: customLocation.name,
               state: customLocation.admin1 ?? customLocation.countryCode,
-              country: customLocation.countryCode === 'CA' ? 'CA' : 'US',
+              country: customLocation.countryCode || 'US',
               elevationFt: customLocation.elevationFt,
               band,
             })
@@ -209,17 +209,17 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
     }));
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
       {/* Top Breadcrumb + Resort Header + Elevation Band Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
         <div>
           <button
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-sky-300 mb-2 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-sm sm:text-xs font-medium text-slate-400 hover:text-sky-300 py-1.5 pr-3 -ml-1 mb-1 cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back
+            <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> Back to Resorts
           </button>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               {resort.name}
             </h1>
@@ -231,10 +231,12 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 {resort.pass}
               </span>
             )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 mt-2.5">
             {onToggleFavorite && !resort.isCustom && (
               <button
                 onClick={onToggleFavorite}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
                   isFavorite
                     ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
                     : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
@@ -246,7 +248,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             )}
             <button
               onClick={handleCopyLink}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-900 border border-slate-700 text-slate-300 hover:border-sky-500 hover:text-sky-300 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 border border-slate-700 text-slate-300 hover:border-sky-500 hover:text-sky-300 transition cursor-pointer"
             >
               {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
               {copiedLink ? 'Link Copied!' : 'Share'}
@@ -256,13 +258,13 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 href={resort.webcamUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-900 border border-slate-700 text-slate-300 hover:border-sky-500 hover:text-sky-300 transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-900 border border-slate-700 text-slate-300 hover:border-sky-500 hover:text-sky-300 transition"
               >
                 <Camera className="w-3.5 h-3.5" /> Webcams
               </a>
             )}
           </div>
-          <p className="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-3">
+          <p className="text-xs text-slate-400 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
               Base {resort.baseElevationFt.toLocaleString()} ft → Summit{' '}
               {resort.summitElevationFt.toLocaleString()} ft ({resort.verticalFt.toLocaleString()} ft vert)
@@ -273,8 +275,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </p>
         </div>
 
-        {/* Elevation Band Switcher */}
-        <div className="flex items-center gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 self-start">
+        {/* Elevation Band Switcher — full-width 3-col on mobile */}
+        <div className="w-full lg:w-auto grid grid-cols-3 lg:flex items-center gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
           {(
             [
               { id: 'base', label: 'Base', ft: resort.baseElevationFt },
@@ -287,14 +289,14 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               <button
                 key={b.id}
                 onClick={() => setBand(b.id)}
-                className={`px-3.5 py-2 rounded-xl text-left transition cursor-pointer ${
+                className={`px-2.5 sm:px-3.5 py-2 rounded-xl text-center lg:text-left transition cursor-pointer ${
                   active
                     ? 'bg-sky-500/20 border border-sky-400/40 text-white'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 border border-transparent'
                 }`}
               >
                 <div className="text-xs font-semibold leading-tight">{b.label}</div>
-                <div className="text-[11px] font-mono-num text-slate-400">
+                <div className="text-[11px] font-mono-num text-slate-400 mt-0.5">
                   {b.ft.toLocaleString()} ft
                 </div>
               </button>
@@ -347,7 +349,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
       )}
 
       {/* 5:30 AM First Chair Quick Call Strip */}
-      <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-sky-950/40 border border-slate-800 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-sky-950/40 border border-slate-800 p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-300">
@@ -364,34 +366,34 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               {firstChair.verdict}
             </span>
           </div>
-          <p className="text-sm text-slate-200">{firstChair.summary}</p>
+          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{firstChair.summary}</p>
         </div>
-        <div className="grid grid-cols-3 sm:flex items-center gap-4 shrink-0 font-mono-num text-xs border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-800">
+        <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-5 shrink-0 font-mono-num text-xs border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-800">
           <div>
-            <div className="text-[10px] text-slate-500 uppercase">4p→8a Refill</div>
-            <div className="text-base font-extrabold text-cyan-300">
+            <div className="text-[9.5px] sm:text-[10px] text-slate-500 uppercase">4p→8a Refill</div>
+            <div className="text-sm sm:text-base font-extrabold text-cyan-300">
               {formatInches(firstChair.overnightForecastSnowIn)}
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-slate-500 uppercase">9am Temp / Wind</div>
-            <div className="text-sm font-bold text-slate-200">
-              {firstChair.firstChairTempF}°F · {firstChair.firstChairWindMph}g{firstChair.firstChairGustMph}m
+            <div className="text-[9.5px] sm:text-[10px] text-slate-500 uppercase">9am Temp/Wind</div>
+            <div className="text-xs sm:text-sm font-bold text-slate-200">
+              {firstChair.firstChairTempF}° · {firstChair.firstChairWindMph}g{firstChair.firstChairGustMph}m
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-slate-500 uppercase">Wet-Bulb Snow Lvl</div>
-            <div className="text-sm font-bold text-sky-300">
+            <div className="text-[9.5px] sm:text-[10px] text-slate-500 uppercase">Snow Level</div>
+            <div className="text-xs sm:text-sm font-bold text-sky-300">
               {current.snowLevelFt.toLocaleString()} ft
             </div>
           </div>
         </div>
       </div>
 
-      {/* Top KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
-          <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+      {/* Top KPI Cards — Balanced 2-col grid on mobile (no orphan cards), 6-col on desktop */}
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-2.5 sm:gap-3">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
+          <div className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
             Next 24h
           </div>
           <div className={`text-2xl font-extrabold font-mono-num mt-1 ${snowTextClass(totals.next24hIn * 2)}`}>
@@ -402,9 +404,9 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/15 to-slate-900 border border-sky-500/30">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] uppercase tracking-wider text-sky-300 font-semibold">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-sky-500/15 to-slate-900 border border-sky-500/30">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-sky-300 font-semibold">
               5-Day APEX
             </span>
             <span
@@ -415,16 +417,16 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               {data.confidence5d}
             </span>
           </div>
-          <div className="text-3xl font-extrabold font-mono-num text-cyan-300 mt-1">
+          <div className="text-2xl sm:text-3xl font-extrabold font-mono-num text-cyan-300 mt-1">
             {formatInches(totals.next5dIn)}
           </div>
-          <div className="text-xs text-slate-400 mt-0.5 font-mono-num">
-            Models: {formatInches(totals.next5dMinIn)}–{formatInches(totals.next5dMaxIn)}
+          <div className="text-[11px] sm:text-xs text-slate-400 mt-0.5 font-mono-num">
+            {formatInches(totals.next5dMinIn)}–{formatInches(totals.next5dMaxIn)}
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
-          <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
+          <div className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
             10d / Season
           </div>
           <div className={`text-2xl font-extrabold font-mono-num mt-1 ${snowTextClass(totals.next10dIn * 0.7)}`}>
@@ -435,18 +437,41 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 col-span-2 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900/90 border border-slate-800 col-span-1 lg:order-5">
+          <div className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-slate-400 font-semibold flex items-center justify-between">
+            <span>Right Now</span>
+            <span>{wx.emoji}</span>
+          </div>
+          <div className="flex items-baseline gap-1.5 mt-1">
+            <span className="text-2xl font-extrabold font-mono-num text-white">
+              {Math.round(current.tempF)}°F
+            </span>
+            <span className="text-[10.5px] font-mono-num text-cyan-300">
+              WB {Math.round(current.wetBulbF)}°
+            </span>
+          </div>
+          <div className="text-[10.5px] sm:text-[11px] text-slate-400 mt-1 space-y-0.5 font-mono-num">
+            <div className="truncate">
+              {Math.round(current.windMph)}g{Math.round(current.windGustMph)}m {windDirectionLabel(current.windDirDeg)}
+            </div>
+            <div className="text-sky-300 truncate">
+              RH {current.humidityPct}% · {aspectGuidance.snowLineStatus}
+            </div>
+          </div>
+        </div>
+
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900/90 border border-slate-800 col-span-2 lg:col-span-2 lg:order-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
               5-Day Powder Quality (Wet-Bulb SLR)
             </span>
-            <span className="text-xs font-mono-num font-bold text-cyan-300">
+            <span className="text-xs font-mono-num font-bold text-cyan-300 shrink-0">
               {data.powderQuality5d.avgSlr}:1 SLR
             </span>
           </div>
           <div className="flex items-center gap-2 mt-1.5">
             <span
-              className="w-2.5 h-2.5 rounded-full"
+              className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ backgroundColor: data.powderQuality5d.color }}
             />
             <span className="text-base font-bold text-white">
@@ -462,40 +487,16 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             {data.powderQuality5d.summary}
           </p>
         </div>
-
-        <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 col-span-2 lg:col-span-1">
-          <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold flex items-center justify-between">
-            <span>Right Now</span>
-            <span>{wx.emoji}</span>
-          </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl font-extrabold font-mono-num text-white">
-              {Math.round(current.tempF)}°F
-            </span>
-            <span className="text-[11px] font-mono-num text-cyan-300">
-              WB {Math.round(current.wetBulbF)}°
-            </span>
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1 space-y-0.5 font-mono-num">
-            <div>
-              Wind {Math.round(current.windMph)}g{Math.round(current.windGustMph)} mph{' '}
-              {windDirectionLabel(current.windDirDeg)}
-            </div>
-            <div className="text-sky-300">
-              RH {current.humidityPct}% · {aspectGuidance.snowLineStatus}
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Sub-navigation tabs */}
-      <div className="flex items-center gap-1.5 border-b border-slate-800 pb-1 overflow-x-auto">
+      <div className="flex items-center gap-1 sm:gap-1.5 border-b border-slate-800 pb-1 overflow-x-auto no-scrollbar scroll-touch -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
         {(
           [
             { id: 'forecast', label: '10-Day & Hourly', icon: <Snowflake className="w-4 h-4" /> },
             { id: 'ops', label: 'Wind Holds & Roads', icon: <Wind className="w-4 h-4" /> },
-            { id: 'forecasters', label: 'Local Forecasters', icon: <Newspaper className="w-4 h-4" /> },
-            { id: 'models', label: 'Compare Models', icon: <Layers className="w-4 h-4" /> },
+            { id: 'forecasters', label: 'Forecasters', icon: <Newspaper className="w-4 h-4" /> },
+            { id: 'models', label: 'Models', icon: <Layers className="w-4 h-4" /> },
             {
               id: 'snotel',
               label: snotel ? `SNOTEL (${formatInches(snotel.currentSnowDepthIn)})` : 'SNOTEL',
@@ -506,7 +507,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           <button
             key={t.id}
             onClick={() => setSubTab(t.id)}
-            className={`flex items-center gap-2 px-3.5 py-2.5 text-sm font-semibold border-b-2 -mb-[5px] whitespace-nowrap transition cursor-pointer ${
+            className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 -mb-[5px] whitespace-nowrap transition cursor-pointer shrink-0 ${
               subTab === t.id
                 ? 'border-sky-400 text-sky-300'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -520,19 +521,25 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
 
       {/* TAB 1: 10-DAY & HOURLY FORECAST */}
       {subTab === 'forecast' && (
-        <div className="space-y-6">
-          <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-            <div className="flex items-center justify-between mb-4">
+        <div className="space-y-4 sm:space-y-6">
+          <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4">
+            <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
               <div>
-                <h2 className="text-base font-bold text-white">10-Day Snowfall & Mountain Conditions</h2>
-                <p className="text-xs text-slate-400">
-                  AM / PM / Night splits · Wet-Bulb Kuchera SLR at {data.queriedElevationFt.toLocaleString()} ft
+                <h2 className="text-sm sm:text-base font-bold text-white">10-Day Snowfall & Conditions</h2>
+                <p className="text-[11px] sm:text-xs text-slate-400">
+                  AM / PM / Night · Wet-Bulb SLR at {data.queriedElevationFt.toLocaleString()} ft
                 </p>
               </div>
-              {loading && <span className="text-xs text-sky-400">Updating elevation...</span>}
+              {loading ? (
+                <span className="text-xs text-sky-400 shrink-0">Updating...</span>
+              ) : (
+                <span className="sm:hidden text-[10px] font-medium text-slate-500 shrink-0">
+                  Swipe →
+                </span>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2.5">
+            <div className="flex sm:grid sm:grid-cols-5 lg:grid-cols-10 gap-2.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory -mx-3.5 px-3.5 pb-1 sm:mx-0 sm:px-0 sm:pb-0 no-scrollbar scroll-touch">
               {daily.map((d) => {
                 const barH =
                   d.snowIn > 0.05
@@ -542,7 +549,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 return (
                   <div
                     key={d.date}
-                    className="rounded-xl bg-slate-950/70 border border-slate-800/90 p-2.5 flex flex-col justify-between hover:border-slate-600 transition"
+                    className="w-[126px] sm:w-auto shrink-0 snap-start rounded-xl bg-slate-950/70 border border-slate-800/90 p-2.5 flex flex-col justify-between hover:border-slate-600 transition"
                   >
                     <div className="text-center">
                       <div className="text-xs font-bold text-slate-200">{d.dayName}</div>
@@ -612,8 +619,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+            <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4">
               <h3 className="text-sm font-bold text-white flex items-center gap-1.5 mb-1">
                 <TrendingUp className="w-4 h-4 text-cyan-400" />
                 72-Hour Storm Timeline (From Local Now)
@@ -621,13 +628,13 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               <p className="text-xs text-slate-400 mb-3">
                 Hourly snowfall rate (in/hr) vs cumulative storm total (in)
               </p>
-              <div className="h-64">
+              <div className="h-56 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={hourly72} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                  <ComposedChart data={hourly72} margin={{ top: 8, right: 2, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="shortTime" tick={{ fill: '#64748b', fontSize: 10 }} interval={11} />
-                    <YAxis yAxisId="left" tick={{ fill: '#38bdf8', fontSize: 11 }} unit='"' />
-                    <YAxis yAxisId="right" orientation="right" tick={{ fill: '#22d3ee', fontSize: 11 }} unit='"' />
+                    <YAxis yAxisId="left" width={32} tick={{ fill: '#38bdf8', fontSize: 10 }} unit='"' />
+                    <YAxis yAxisId="right" width={32} orientation="right" tick={{ fill: '#22d3ee', fontSize: 10 }} unit='"' />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }}
                     />
@@ -639,28 +646,30 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+            <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5 sm:p-4">
               <h3 className="text-sm font-bold text-white flex items-center gap-1.5 mb-1">
                 <Thermometer className="w-4 h-4 text-sky-400" />
-                Wet-Bulb Snow Level vs Resort Elevations (72h)
+                Wet-Bulb Snow Level vs Elevations (72h)
               </h3>
               <p className="text-xs text-slate-400 mb-3">
                 Base ({resort.baseElevationFt.toLocaleString()} ft) · Summit ({resort.summitElevationFt.toLocaleString()} ft)
               </p>
-              <div className="h-64">
+              <div className="h-56 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={hourly72} margin={{ top: 8, right: 12, left: -4, bottom: 0 }}>
+                  <ComposedChart data={hourly72} margin={{ top: 8, right: 2, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="shortTime" tick={{ fill: '#64748b', fontSize: 10 }} interval={11} />
                     <YAxis
                       yAxisId="elev"
+                      width={36}
                       tick={{ fill: '#94a3b8', fontSize: 10 }}
+                      tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
                       domain={[
                         (min: number) => Math.max(0, Math.min(min, resort.baseElevationFt) - 1000),
                         (max: number) => Math.max(max, resort.summitElevationFt) + 1000,
                       ]}
                     />
-                    <YAxis yAxisId="temp" orientation="right" tick={{ fill: '#fb7185', fontSize: 10 }} unit="°" />
+                    <YAxis yAxisId="temp" width={32} orientation="right" tick={{ fill: '#fb7185', fontSize: 10 }} unit="°" />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }}
                     />
@@ -1055,27 +1064,27 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </div>
 
           <div className="rounded-2xl bg-slate-900/80 border border-slate-800 overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto scroll-touch">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
-                    <th className="py-3 px-4">Model</th>
+                  <tr className="border-b border-slate-800 bg-slate-950/80 text-[11px] uppercase tracking-wider text-slate-400">
+                    <th className="py-3 px-3 sm:px-4 sticky left-0 z-10 bg-slate-950">Model</th>
                     {daily.map((d) => (
                       <th key={d.date} className="py-3 px-2 text-center font-mono-num">
                         <div>{d.dayName}</div>
                         <div className="text-[10px] text-slate-500">{formatShortDate(d.date)}</div>
                       </th>
                     ))}
-                    <th className="py-3 px-4 text-right text-cyan-300">10d Sum</th>
+                    <th className="py-3 px-3 sm:px-4 text-right text-cyan-300">10d Sum</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70 font-mono-num text-xs">
                   {models.map((m) => (
                     <tr key={m.id} className={m.id === 'apex' ? 'bg-cyan-500/10 font-bold' : 'hover:bg-slate-800/40'}>
-                      <td className="py-3 px-4 font-sans">
+                      <td className={`py-3 px-3 sm:px-4 font-sans sticky left-0 z-10 ${m.id === 'apex' ? 'bg-[#0c2132]' : 'bg-slate-900'}`}>
                         <div className="flex items-center gap-2">
                           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
-                          <span className="text-slate-100 whitespace-nowrap">{m.name}</span>
+                          <span className="text-slate-100 whitespace-nowrap">{m.shortName || m.name}</span>
                         </div>
                       </td>
                       {m.dailySnow.map((val, i) => (
@@ -1083,7 +1092,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                           {val >= 0.1 ? formatInches(val) : '—'}
                         </td>
                       ))}
-                      <td className="py-3 px-4 text-right font-bold text-cyan-300">
+                      <td className="py-3 px-3 sm:px-4 text-right font-bold text-cyan-300">
                         {formatInches(m.total10dIn)}
                       </td>
                     </tr>
@@ -1260,18 +1269,18 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   </div>
                 </div>
 
-                <div className="h-72">
+                <div className="h-64 sm:h-72">
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart
                       data={snotel.history.map((h) => ({ ...h, shortDate: formatShortDate(h.date) }))}
-                      margin={{ top: 8, right: 16, left: -8, bottom: 0 }}
+                      margin={{ top: 8, right: 2, left: 0, bottom: 0 }}
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                      <XAxis dataKey="shortDate" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                      <YAxis yAxisId="depth" tick={{ fill: '#38bdf8', fontSize: 11 }} unit='"' />
-                      <YAxis yAxisId="swe" orientation="right" tick={{ fill: '#34d399', fontSize: 11 }} unit='"' />
+                      <XAxis dataKey="shortDate" tick={{ fill: '#94a3b8', fontSize: 10 }} />
+                      <YAxis yAxisId="depth" width={34} tick={{ fill: '#38bdf8', fontSize: 10 }} unit='"' />
+                      <YAxis yAxisId="swe" width={34} orientation="right" tick={{ fill: '#34d399', fontSize: 10 }} unit='"' />
                       <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
-                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
                       <Area yAxisId="depth" type="monotone" dataKey="snowDepthIn" name="Snow Depth (in)" stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.18} strokeWidth={2.5} />
                       <Line yAxisId="swe" type="monotone" dataKey="sweIn" name="SWE (in)" stroke="#34d399" strokeWidth={2} dot={false} />
                       <Line yAxisId="swe" type="monotone" dataKey="medianSweIn" name="30-Yr Median SWE" stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={1.8} dot={false} />

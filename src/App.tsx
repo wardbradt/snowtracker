@@ -107,7 +107,7 @@ export const App: React.FC = () => {
 
   // Data stores — hydrated immediately from browser cache for 0ms instant paint!
   const cachedBoard = useMemo(
-    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v6'),
+    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v7'),
     []
   );
   const cachedSpotlight = useMemo(
@@ -176,7 +176,7 @@ export const App: React.FC = () => {
       const res = await getLeaderboard();
       setLeaderboard(res.items);
       setLeaderboardUpdated(res.generatedAt);
-      writeTimedCache('wadesnow:cache:leaderboard:v6', res.items, res.generatedAt);
+      writeTimedCache('wadesnow:cache:leaderboard:v7', res.items, res.generatedAt);
     } catch (err) {
       setBoardError(err instanceof Error ? err.message : 'Failed to fetch leaderboard');
     } finally {
@@ -327,13 +327,13 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      <footer className="border-t border-slate-800/80 bg-[#050912] py-5 px-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-800/80 bg-[#050912] pt-5 pb-24 md:pb-5 px-4 text-center text-xs text-slate-500">
         <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <div>
             <strong className="text-slate-300">WardSnow APEX</strong> — Wet-Bulb Multi-Model Snow Forecasts · Snowbird & Palisades Ops Hub
           </div>
-          <div>
-            Free Public Data: Open-Meteo · NOAA/NWS · USDA SNOTEL · Avalanche.org (UAC/SAC) · Caltrans D3 · RainViewer
+          <div className="text-[11px] sm:text-xs">
+            Free Public Data: Open-Meteo · NOAA/NWS · USDA SNOTEL · Avalanche.org · Caltrans D3 · RainViewer
           </div>
         </div>
       </footer>
