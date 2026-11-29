@@ -49,6 +49,14 @@ export function computeSnotelDailyNewSnowMap(
 
 const AWDB_BASE = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data';
 
+function getCurrentSkiSeasonStartIso(): string {
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + 1; // 1-12
+  const seasonStartYear = month >= 10 ? year : year - 1;
+  return `${seasonStartYear}-10-01`;
+}
+
 interface AwdbValue {
   date: string;
   value?: number | null;
@@ -221,6 +229,17 @@ function parseStationData(
   const meltMeta = wteqSeries?.timingCentralTendencies?.medianMeltout;
   const hourly = parseHourlySeries(hourlyRaw);
 
+  const dailyNewSnowMap = computeSnotelDailyNewSnowMap(history);
+  const seasonStart = getCurrentSkiSeasonStartIso();
+  let seasonSum = 0;
+  let hasSeasonPoints = false;
+  for (const [dt, val] of dailyNewSnowMap.entries()) {
+    if (dt >= seasonStart) {
+      seasonSum += val;
+      hasSeasonPoints = true;
+    }
+  }
+
   return {
     station,
     currentSnowDepthIn: hourly.latestHourlyDepth ?? latestWithDepth?.snowDepthIn ?? null,
@@ -228,6 +247,7 @@ function parseStationData(
     change72hIn,
     overnightGainIn: hourly.overnightGainIn,
     hourlyChange12hIn: hourly.hourlyChange12hIn,
+    seasonSnowIn: hasSeasonPoints ? Math.round(seasonSum) : null,
     currentSweIn: latestWithSwe?.sweIn ?? null,
     medianSweIn: latestWithSwe?.medianSweIn ?? null,
     percentOfNormal,
@@ -245,11 +265,12 @@ export async function fetchSnotelForStation(
   station: SnotelStationRef,
   days = 30
 ): Promise<SnotelData | null> {
-  return cache.getOrSet(`snotel:v2:${station.triplet}:${days}`, 20 * 60 * 1000, async () => {
+  return cache.getOrSet(`snotel:v3:${station.triplet}:${days}`, 20 * 60 * 1000, async () => {
     try {
+      const seasonStart = getCurrentSkiSeasonStartIso();
       const dailyUrl = `${AWDB_BASE}?stationTriplets=${encodeURIComponent(
         station.triplet
-      )}&elements=SNWD,WTEQ,TOBS&duration=DAILY&beginDate=-${days}&endDate=0&centralTendencyType=MEDIAN`;
+      )}&elements=SNWD,WTEQ,TOBS&duration=DAILY&beginDate=${seasonStart}&endDate=0&centralTendencyType=MEDIAN`;
 
       const hourlyUrl = `${AWDB_BASE}?stationTriplets=${encodeURIComponent(
         station.triplet
@@ -273,7 +294,12 @@ export async function fetchSnotelForStation(
           ? ((await hourlyRes.json()) as AwdbStationResponse[])
           : [];
 
-      return parseStationData(station, dailyJson[0], hourlyJson[0]);
+      const parsed = parseStationData(station, dailyJson[0], hourlyJson[0]);
+      if (parsed && parsed.history.length > days) {
+        // Keep full seasonSnowIn computed above, trim chart history to requested trailing days
+        parsed.history = parsed.history.slice(-days);
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -325,25 +351,27 @@ export interface SnotelSummaryMapEntry {
   depthIn: number | null;
   change24hIn: number | null;
   sweNewSnow24hIn: number | null;
+  seasonSnowIn: number | null;
   dailyNewSnowByDate: Map<string, number>;
   pctNormal: number | null;
 }
 
 export async function fetchAllSnotelSummaries(): Promise<Map<string, SnotelSummaryMapEntry>> {
-  return cache.getOrSet('snotel:all-summaries:v2', 30 * 60 * 1000, async () => {
+  return cache.getOrSet('snotel:all-summaries:v3', 30 * 60 * 1000, async () => {
     const result = new Map<string, SnotelSummaryMapEntry>();
     const resortsWithSnotel = RESORTS.filter((r) => r.snotel);
     const triplets = Array.from(new Set(resortsWithSnotel.map((r) => r.snotel!.triplet)));
     if (triplets.length === 0) return result;
 
     try {
+      const seasonStart = getCurrentSkiSeasonStartIso();
       const url = `${AWDB_BASE}?stationTriplets=${encodeURIComponent(
         triplets.join(',')
-      )}&elements=SNWD,WTEQ,TOBS&duration=DAILY&beginDate=-16&endDate=0&centralTendencyType=MEDIAN`;
+      )}&elements=SNWD,WTEQ,TOBS&duration=DAILY&beginDate=${seasonStart}&endDate=0&centralTendencyType=MEDIAN`;
 
       const res = await fetch(url, {
         headers: { 'User-Agent': 'SnowTracker/1.0' },
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(18000),
       });
       if (!res.ok) return result;
       const json = (await res.json()) as AwdbStationResponse[];
@@ -364,6 +392,7 @@ export async function fetchAllSnotelSummaries(): Promise<Map<string, SnotelSumma
             depthIn: parsed.currentSnowDepthIn,
             change24hIn: parsed.change24hIn,
             sweNewSnow24hIn,
+            seasonSnowIn: parsed.seasonSnowIn,
             dailyNewSnowByDate,
             pctNormal: parsed.percentOfNormal,
           });

@@ -425,13 +425,13 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
 
         <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
           <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-            10-Day Total
+            10d / Season
           </div>
           <div className={`text-2xl font-extrabold font-mono-num mt-1 ${snowTextClass(totals.next10dIn * 0.7)}`}>
             {formatInches(totals.next10dIn)}
           </div>
-          <div className="text-xs text-slate-500 mt-1 font-mono-num">
-            72h: {formatInches(totals.next72hIn)}
+          <div className="text-xs text-indigo-300 mt-1 font-mono-num">
+            Season: {snotel?.seasonSnowIn !== null && snotel?.seasonSnowIn !== undefined ? `${snotel.seasonSnowIn}"` : '—'}
           </div>
         </div>
 

@@ -107,7 +107,7 @@ export const App: React.FC = () => {
 
   // Data stores — hydrated immediately from browser cache for 0ms instant paint!
   const cachedBoard = useMemo(
-    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v5'),
+    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v6'),
     []
   );
   const cachedSpotlight = useMemo(
@@ -176,7 +176,7 @@ export const App: React.FC = () => {
       const res = await getLeaderboard();
       setLeaderboard(res.items);
       setLeaderboardUpdated(res.generatedAt);
-      writeTimedCache('wadesnow:cache:leaderboard:v5', res.items, res.generatedAt);
+      writeTimedCache('wadesnow:cache:leaderboard:v6', res.items, res.generatedAt);
     } catch (err) {
       setBoardError(err instanceof Error ? err.message : 'Failed to fetch leaderboard');
     } finally {

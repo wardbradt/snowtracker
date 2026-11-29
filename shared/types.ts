@@ -154,6 +154,7 @@ export interface SnotelData {
   change72hIn: number | null;
   overnightGainIn: number | null;
   hourlyChange12hIn: number | null;
+  seasonSnowIn: number | null;
   currentSweIn: number | null;
   medianSweIn: number | null;
   percentOfNormal: number | null;
@@ -288,6 +289,10 @@ export interface ResortLeaderboardItem {
   snow5dIn: number;
   snow10dIn: number;
   snow15dIn: number;
+  snow5dSummitIn: number;
+  snow10dSummitIn: number;
+  snow15dSummitIn: number;
+  seasonSnowIn: number | null;
   snow5dMinIn: number;
   snow5dMaxIn: number;
   overnightRefillIn: number;

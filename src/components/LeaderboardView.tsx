@@ -25,7 +25,7 @@ import {
 } from '../utils/weather.ts';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
 
-type SortKey = 'snow5d' | 'snow24h' | 'snow10d' | 'snow15d' | 'snotelDepth' | 'pctNormal' | 'quality';
+type SortKey = 'snow5d' | 'snow24h' | 'snow10d' | 'snow15d' | 'seasonSnow' | 'snotelDepth' | 'pctNormal' | 'quality';
 type ViewMode = 'timeline' | 'table';
 
 interface LeaderboardViewProps {
@@ -73,6 +73,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     [items]
   );
 
+  const seasonLeader = useMemo(
+    () =>
+      [...items]
+        .filter((i) => i.seasonSnowIn !== null)
+        .sort((a, b) => (b.seasonSnowIn ?? 0) - (a.seasonSnowIn ?? 0))[0],
+    [items]
+  );
+
   const filtered = useMemo(() => {
     const list = items.filter((item) => {
       if (region !== 'all' && item.resort.region !== region) return false;
@@ -85,6 +93,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       if (sortBy === 'snow24h') return b.snow24hIn - a.snow24hIn;
       if (sortBy === 'snow10d') return b.snow10dIn - a.snow10dIn;
       if (sortBy === 'snow15d') return b.snow15dIn - a.snow15dIn;
+      if (sortBy === 'seasonSnow') return (b.seasonSnowIn ?? -1) - (a.seasonSnowIn ?? -1);
       if (sortBy === 'snotelDepth') return (b.snotelDepthIn ?? -1) - (a.snotelDepthIn ?? -1);
       if (sortBy === 'pctNormal') return (b.snotelPctNormal ?? -1) - (a.snotelPctNormal ?? -1);
       if (sortBy === 'quality') return b.powderQuality.score - a.powderQuality.score;
@@ -197,30 +206,30 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </button>
         )}
 
-        {deepestBase && (
+        {(seasonLeader ?? deepestBase) && (
           <button
-            onClick={() => onSelectResort(deepestBase.resort.id)}
+            onClick={() => onSelectResort((seasonLeader ?? deepestBase).resort.id)}
             className="group text-left p-4 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-slate-600 transition cursor-pointer"
           >
             <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-indigo-300 mb-1.5">
               <span className="flex items-center gap-1.5">
-                <Mountain className="w-3.5 h-3.5" /> Deepest SNOTEL Pack
+                <Mountain className="w-3.5 h-3.5" /> Season Snow Leader
               </span>
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:translate-x-0.5 transition" />
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <div className="text-lg font-bold text-white truncate">
-                {deepestBase.resort.name}, {deepestBase.resort.state}
+                {(seasonLeader ?? deepestBase).resort.name}, {(seasonLeader ?? deepestBase).resort.state}
               </div>
               <div className="text-2xl font-extrabold font-mono-num text-indigo-300">
-                {formatInches(deepestBase.snotelDepthIn)}
+                {formatInches((seasonLeader ?? deepestBase).seasonSnowIn)}
               </div>
             </div>
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
-              <span>USDA NRCS Ground Truth</span>
-              {deepestBase.snotelPctNormal !== null && (
+              <span>Base {formatInches((seasonLeader ?? deepestBase).snotelDepthIn)} (Oct 1→Now)</span>
+              {(seasonLeader ?? deepestBase).snotelPctNormal !== null && (
                 <span className="font-mono-num text-emerald-300">
-                  {deepestBase.snotelPctNormal}% of normal
+                  {(seasonLeader ?? deepestBase).snotelPctNormal}% normal
                 </span>
               )}
             </div>
@@ -312,6 +321,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               <option value="snow24h">Sort: Next 24h</option>
               <option value="snow10d">Sort: 10-Day Snow</option>
               <option value="snow15d">Sort: 15-Day Snow</option>
+              <option value="seasonSnow">Sort: Season Total</option>
               <option value="snotelDepth">Sort: SNOTEL Depth</option>
               <option value="pctNormal">Sort: % of Normal</option>
               <option value="quality">Sort: Powder Quality</option>
@@ -436,16 +446,23 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Right Quick Telemetry Pills + Open CTA */}
-                    <div className="flex flex-wrap items-center gap-3 sm:gap-4 font-mono-num text-xs">
-                      {item.snotelDepthIn !== null && (
-                        <div className="text-right">
-                          <div className="text-[10px] text-slate-500 uppercase font-sans">SNOTEL Base</div>
-                          <div className="font-bold text-indigo-300">
+                    {/* Right Cumulative Snow Totals Strip + Telemetry */}
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 font-mono-num text-xs">
+                      {/* Cumulative Totals Pills */}
+                      <div className="flex items-center bg-slate-950/80 border border-slate-800 rounded-xl divide-x divide-slate-800/90 overflow-hidden">
+                        <div className="px-2.5 py-1.5 text-center" title="Cumulative Season-to-Date snowfall since Oct 1 (SNOTEL SWE)">
+                          <div className="text-[9px] text-slate-500 uppercase font-sans font-semibold">Season</div>
+                          <div className="text-sm font-extrabold text-indigo-300">
+                            {item.seasonSnowIn !== null ? `${Math.round(item.seasonSnowIn)}"` : '—'}
+                          </div>
+                        </div>
+                        <div className="px-2.5 py-1.5 text-center" title="Current SNOTEL Base Depth & % of 30-Year Median">
+                          <div className="text-[9px] text-slate-500 uppercase font-sans font-semibold">Base</div>
+                          <div className="text-sm font-bold text-slate-200">
                             {formatInches(item.snotelDepthIn)}
                             {item.snotelPctNormal !== null && (
                               <span
-                                className={`ml-1 text-[11px] font-normal ${
+                                className={`ml-1 text-[10px] font-semibold ${
                                   item.snotelPctNormal >= 100
                                     ? 'text-emerald-400'
                                     : item.snotelPctNormal >= 75
@@ -453,23 +470,56 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                                     : 'text-rose-400'
                                 }`}
                               >
-                                ({item.snotelPctNormal}%)
+                                {item.snotelPctNormal}%
                               </span>
                             )}
                           </div>
                         </div>
-                      )}
+                        <div className="px-2.5 py-1.5 text-center" title="Cumulative Next 5-Day Snowfall (Mid / Summit)">
+                          <div className="text-[9px] text-sky-400 uppercase font-sans font-semibold">5-Day</div>
+                          <div className="text-sm font-extrabold text-cyan-300">
+                            {Math.round(item.snow5dIn)}&quot;
+                            {item.snow5dSummitIn > item.snow5dIn + 0.5 && (
+                              <span className="text-[10px] font-semibold text-slate-400">
+                                /{Math.round(item.snow5dSummitIn)}&quot;
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="px-2.5 py-1.5 text-center" title="Cumulative Next 10-Day Snowfall (Mid / Summit)">
+                          <div className="text-[9px] text-slate-400 uppercase font-sans font-semibold">10-Day</div>
+                          <div className="text-sm font-extrabold text-sky-200">
+                            {Math.round(item.snow10dIn)}&quot;
+                            {item.snow10dSummitIn > item.snow10dIn + 0.5 && (
+                              <span className="text-[10px] font-semibold text-slate-400">
+                                /{Math.round(item.snow10dSummitIn)}&quot;
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="px-2.5 py-1.5 text-center" title="Cumulative Next 15-Day Snowfall (Mid / Summit)">
+                          <div className="text-[9px] text-amber-400 uppercase font-sans font-semibold">15-Day</div>
+                          <div className="text-sm font-extrabold text-amber-300">
+                            {Math.round(item.snow15dIn)}&quot;
+                            {item.snow15dSummitIn > item.snow15dIn + 0.5 && (
+                              <span className="text-[10px] font-semibold text-slate-400">
+                                /{Math.round(item.snow15dSummitIn)}&quot;
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
 
-                      <div className="hidden sm:block text-right">
+                      <div className="hidden xl:block text-right">
                         <div className="text-[10px] text-slate-500 uppercase font-sans">Now · Snow Lvl</div>
-                        <div className="text-slate-200 flex items-center gap-2">
+                        <div className="text-slate-200 flex items-center gap-1.5">
                           <span className="inline-flex items-center gap-0.5">
                             <Thermometer className="w-3 h-3 text-sky-400" />
                             {item.tempNowF}°F
                           </span>
                           <span className="text-slate-500">·</span>
                           <span className="text-sky-300">
-                            {(item.snowLevelNowFt / 1000).toFixed(1)}k ft
+                            {(item.snowLevelNowFt / 1000).toFixed(1)}k
                           </span>
                         </div>
                       </div>

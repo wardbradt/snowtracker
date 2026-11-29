@@ -966,6 +966,12 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
     const snow5dIn = round1(next15.slice(0, 5).reduce((a, d) => a + d.snowIn, 0));
     const snow10dIn = round1(next15.slice(0, 10).reduce((a, d) => a + d.snowIn, 0));
     const snow15dIn = round1(next15.reduce((a, d) => a + d.snowIn, 0));
+    const snow5dSummitIn = round1(next15.slice(0, 5).reduce((a, d) => a + (d.summitSnowIn ?? d.snowIn), 0));
+    const snow10dSummitIn = round1(next15.slice(0, 10).reduce((a, d) => a + (d.summitSnowIn ?? d.snowIn), 0));
+    const snow15dSummitIn = round1(next15.reduce((a, d) => a + (d.summitSnowIn ?? d.snowIn), 0));
+    const seasonSnowIn =
+      snotelEntry?.seasonSnowIn ??
+      Math.round(timeline.past15.reduce((a, d) => a + d.snowIn, 0));
 
     const validModelSums = model5dSums.filter((v) => Number.isFinite(v));
     const snow5dMinIn =
@@ -994,6 +1000,10 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
       snow5dIn,
       snow10dIn,
       snow15dIn,
+      snow5dSummitIn,
+      snow10dSummitIn,
+      snow15dSummitIn,
+      seasonSnowIn,
       snow5dMinIn,
       snow5dMaxIn,
       overnightRefillIn: round1(snow24hIn * 0.65),
@@ -1024,10 +1034,10 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
 
 export async function fetchLeaderboard(force = false): Promise<ResortLeaderboardItem[]> {
   if (force) {
-    return persistentCache.forceRefresh('leaderboard-v5.json', computeLeaderboardLive);
+    return persistentCache.forceRefresh('leaderboard-v6.json', computeLeaderboardLive);
   }
   return persistentCache.getOrRefresh(
-    'leaderboard-v5.json',
+    'leaderboard-v6.json',
     25 * 60 * 1000,
     24 * 60 * 60 * 1000,
     computeLeaderboardLive
