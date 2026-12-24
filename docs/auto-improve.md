@@ -162,6 +162,9 @@ Found while reading
 - **Hanging connections.** With a signal too weak to answer, opening the app waited for the network although a copy was
   saved. It now opens from the saved copy after 4 seconds (4.3 s with a frozen server in Chrome; before, not within
   20 s in the test). Requests give up after 45 seconds with a clear message instead of loading forever.
+- **Remaining defaults.** A SNOTEL station without a median showed "Peak ~Apr · Melt ~Jun" and a short red bar for its
+  share of normal; both are dashes now. The 15-day total for the base used mid-mountain snow for days 11 to 15
+  (Mt. Baker base 52.1" → 50.1", Cortina base 16.2" → 15.6").
 
 ## Decisions
 

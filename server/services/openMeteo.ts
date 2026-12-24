@@ -714,23 +714,30 @@ export async function fetchResortDetail(
     const apexSnow = dailyPoints.map((d) => d.snowIn);
     const next5dIn = sumDays(apexSnow, 5);
     const next10dIn = sumDays(apexSnow, 10);
-    const days11to15 = sumDays(
-      timeline.next15.slice(10).map((d) => (elevationBand === 'summit' ? d.summitSnowIn : d.snowIn)),
-      5
-    );
-    const next15dIn = next10dIn === null || days11to15 === null ? null : round1(next10dIn + days11to15);
 
     // Base / Mid / Summit comparison without extra API calls. The other two elevations scale the
     // forecast above by how the daily blend changes with height, so all three rows stay consistent.
     const todayStr = localTimeIso.slice(0, 10);
-    const dailyBlendSum = (deltaFt: number, days: number) =>
+    const dailyBlendSum = (deltaFt: number, from: number, to: number) =>
       sumDays(
-        Array.from({ length: days }, (_, offset) => {
-          const idx = extendedPayload?.daily?.time.indexOf(addDays(todayStr, offset)) ?? -1;
+        Array.from({ length: to - from }, (_, i) => {
+          const idx = extendedPayload?.daily?.time.indexOf(addDays(todayStr, from + i)) ?? -1;
           return extractDailySnowBlend(extendedPayload?.daily, idx, deltaFt, profile)?.blended ?? null;
         }),
-        days
+        to - from
       );
+
+    let days11to15 = sumDays(
+      timeline.next15.slice(10).map((d) => (elevationBand === 'summit' ? d.summitSnowIn : d.snowIn)),
+      5
+    );
+    if (elevationBand === 'base' && days11to15 !== null) {
+      // The timeline is for mid-mountain, and the base gets less.
+      const atMid = dailyBlendSum(resort.midElevationFt - queriedElevationFt, 10, 15);
+      const atBase = dailyBlendSum(0, 10, 15);
+      if (atMid && atBase !== null) days11to15 *= Math.min(1, atBase / atMid);
+    }
+    const next15dIn = next10dIn === null || days11to15 === null ? null : round1(next10dIn + days11to15);
 
     const computeBandSummary = (
       b: ElevationBand,
@@ -741,8 +748,8 @@ export async function fetchResortDetail(
       const tempNowF = round1(currentPt.tempF - (deltaFt / 1000) * 3.3);
       const scaled = (total: number | null, days: number): number | null => {
         if (b === elevationBand || total === null) return total;
-        const here = dailyBlendSum(0, days);
-        const there = dailyBlendSum(deltaFt, days);
+        const here = dailyBlendSum(0, 0, days);
+        const there = dailyBlendSum(deltaFt, 0, days);
         if (here === null || there === null) return null;
         return here > 0 ? round1((total * there) / here) : there;
       };

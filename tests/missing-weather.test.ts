@@ -144,3 +144,29 @@ test('when the 15-day request fails, days 11 to 15 and the other elevations are 
   assert.deepEqual([summit.snow5dIn, summit.snow15dIn], [null, null]);
   assert.equal(detail.ensembleSummary, null);
 });
+
+test('the 15-day total for the base does not count mid-mountain snow on days 11 to 15', async () => {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const days = Array.from({ length: 31 }, (_, i) => new Date(Date.now() + (i - 15) * 86_400_000).toISOString().slice(0, 10));
+  const daily = (field: string, value: number) => ({ [`${field}_gfs_seamless`]: days.map(() => value) });
+  const extended = {
+    daily: {
+      time: days,
+      ...daily('snowfall_sum', 5), ...daily('precipitation_sum', 0.5),
+      // Close to freezing at the base, colder above.
+      ...daily('temperature_2m_max', 36), ...daily('temperature_2m_min', 31), ...daily('wind_speed_10m_max', 5),
+    },
+  };
+  const detail = await withFetch(
+    [
+      [/ensemble-api/, json({}, 400)],
+      [/past_days=15/, json(extended)],
+      [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly: payload(stamps(yesterday, 11 * 24), ['gfs_seamless']) })],
+      [/./, json({}, 500)],
+    ],
+    () => fetchResortDetail(resort('niseko'), 'base')
+  );
+  const late = detail.totals.next15dIn! - detail.totals.next10dIn!;
+  const lateAtMid = detail.timeline.next15.slice(10).reduce((a, d) => a + d.snowIn!, 0);
+  assert.ok(late > 0 && late < lateAtMid * 0.95, `${late} at the base, ${lateAtMid} at mid-mountain`);
+});

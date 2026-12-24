@@ -1541,9 +1541,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   </div>
                   <div
                     className={`text-3xl font-extrabold font-mono-num mt-1 ${
-                      (snotel.percentOfNormal ?? 0) >= 100
+                      snotel.percentOfNormal === null
+                        ? 'text-slate-400'
+                        : snotel.percentOfNormal >= 100
                         ? 'text-emerald-400'
-                        : (snotel.percentOfNormal ?? 0) >= 75
+                        : snotel.percentOfNormal >= 75
                         ? 'text-amber-300'
                         : 'text-rose-400'
                     }`}
@@ -1554,7 +1556,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400"
                       style={{
-                        width: `${Math.min(100, Math.max(4, (snotel.percentOfNormal ?? 0) / 1.5))}%`,
+                        width:
+                          snotel.percentOfNormal === null
+                            ? 0
+                            : `${Math.min(100, Math.max(4, snotel.percentOfNormal / 1.5))}%`,
                       }}
                     />
                   </div>
@@ -1568,7 +1573,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     {formatSnow(snotel.medianPeakSweIn, units, true)} SWE
                   </div>
                   <div className="text-xs text-slate-400 mt-1">
-                    Peak ~{snotel.medianPeakDate ?? 'Apr'} · Melt ~{snotel.medianMeltoutDate ?? 'Jun'}
+                    Peak {snotel.medianPeakDate ? `~${snotel.medianPeakDate}` : '—'} · Melt{' '}
+                    {snotel.medianMeltoutDate ? `~${snotel.medianMeltoutDate}` : '—'}
                   </div>
                 </div>
 
