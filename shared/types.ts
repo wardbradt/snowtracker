@@ -381,6 +381,8 @@ export interface SnowTimeline30d {
   report: SnowReport;
   past15: SnowTimelineDay[]; // 15 days oldest -> most recent (today/yesterday)
   next15: SnowTimelineDay[]; // 15 days starting today -> +14 days
+  /** How much of today's snow falls after the current hour, from 0 to 1. Totals ahead count only that. */
+  todayLeftShare: number | null;
   last24hIn: number | null;
   last24hSource: 'SNOTEL' | 'Modeled';
   last24hTimestamp: string;

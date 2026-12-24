@@ -781,7 +781,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             </div>
 
             <div className="flex sm:grid sm:grid-cols-5 lg:grid-cols-10 gap-2.5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory -mx-3.5 px-3.5 pb-1 sm:mx-0 sm:px-0 sm:pb-0 no-scrollbar scroll-touch">
-              {daily.map((d) => {
+              {daily.map((d, i) => {
+                const left = i > 0 ? null : d.snowIn * (data.timeline.todayLeftShare ?? 1);
                 const ensDay = ensembleDaily.find((e) => e.date === d.date);
                 const barH =
                   d.snowIn > 0.05
@@ -808,6 +809,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       <div className="text-[10px] font-mono-num text-slate-500 mb-1.5">
                         {formatSnowRange(d.snowMinIn, d.snowMaxIn, units)}
                       </div>
+                      {left !== null && d.snowIn - left >= 0.1 && (
+                        <div className="text-[10px] font-mono-num text-cyan-300 -mt-1.5 mb-1.5">
+                          {formatSnow(left, units, true)} left
+                        </div>
+                      )}
                       <div className="w-full h-14 bg-slate-900 rounded-md flex items-end p-1">
                         <div
                           className="w-full rounded-sm transition-all"
@@ -1401,11 +1407,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 <p className="text-xs text-slate-400 mt-1">{m.description}</p>
                 <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-800/80 text-center font-mono-num">
                   <div>
-                    <div className="text-[10px] text-slate-500">Today</div>
+                    <div className="text-[10px] text-slate-500">Rest of today</div>
                     <div className="text-sm font-semibold text-slate-200">{formatSnow(m.total24hIn, units, true)}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-500">3 days</div>
+                    <div className="text-[10px] text-slate-500">Next 3 days</div>
                     <div className="text-sm font-semibold text-slate-200">{formatSnow(m.total72hIn, units, true)}</div>
                   </div>
                   <div>
@@ -1422,7 +1428,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               10-Day Cumulative Snowfall by Model
             </h3>
             <p className="text-xs text-slate-400 mb-4">
-              Lines end when model coverage stops. Totals require complete days.
+              From the current hour on. Lines end when model coverage stops. Totals require complete days.
             </p>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
@@ -1455,10 +1461,12 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-950/80 text-[11px] uppercase tracking-wider text-slate-400">
                     <th className="py-3 px-3 sm:px-4 sticky left-0 z-10 bg-slate-950">Model</th>
-                    {daily.map((d) => (
+                    {daily.map((d, i) => (
                       <th key={d.date} className="py-3 px-2 text-center font-mono-num">
                         <div>{d.dayName}</div>
-                        <div className="text-[10px] text-slate-500">{formatShortDate(d.date)}</div>
+                        <div className="text-[10px] text-slate-500 whitespace-nowrap">
+                          {i > 0 ? formatShortDate(d.date) : 'from now'}
+                        </div>
                       </th>
                     ))}
                     <th className="py-3 px-3 sm:px-4 text-right text-cyan-300">10d Sum</th>

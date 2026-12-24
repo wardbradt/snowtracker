@@ -27,3 +27,12 @@ export function completeSum(values: (number | null)[], expected = values.length)
   if (!expected || values.length !== expected || !values.every(Number.isFinite)) return null;
   return values.reduce<number>((sum, v) => sum + Number(v), 0);
 }
+
+/**
+ * Total of the coming days. The first value is all of today, and only the share of it that is still to
+ * come counts. Null when a day or the share is missing.
+ */
+export function sumAhead(values: (number | null)[], todayLeftShare: number | null | undefined) {
+  const sum = completeSum(values);
+  return sum === null || todayLeftShare == null ? null : sum - Number(values[0]) * (1 - todayLeftShare);
+}

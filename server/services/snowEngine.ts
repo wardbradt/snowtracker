@@ -433,6 +433,8 @@ export function buildApexForecast(params: {
   /** Position of the current hour in `hourlyPoints`. */
   nowIndex: number;
   dailyPoints: DailyForecastPoint[];
+  /** Only the hours of today that are still to come. Null in the last hour of the day. */
+  todayLeft: DailyForecastPoint | null;
   modelSummaries: ModelSummary[];
 } {
   const { hourly, queriedElevationFt, nowIndex = 0, profile = 'north-america' } = params;
@@ -644,11 +646,9 @@ export function buildApexForecast(params: {
   const dailyPoints: DailyForecastPoint[] = [];
   const today = times[nowIndex].slice(0, 10);
 
-  for (const [date, indices] of dayIndicesMap.entries()) {
-    if (date < today) continue;
+  const summarizeHours = (date: string, indices: number[]): DailyForecastPoint | null => {
     const dayHours = indices.map((i) => points[i]).filter((p) => p !== null);
-    // Stop at the first day with missing hours, so totals never skip over a day.
-    if (dayHours.length !== indices.length || dayHours.length < 23) break;
+    if (dayHours.length !== indices.length || dayHours.length === 0) return null;
 
     let snowIn = 0;
     let amSnowIn = 0;
@@ -719,7 +719,7 @@ export function buildApexForecast(params: {
 
     const range = modelRange(validModelTotals);
 
-    dailyPoints.push({
+    return {
       date,
       dayName: getDayName(date),
       snowIn: round1(snowIn),
@@ -746,10 +746,21 @@ export function buildApexForecast(params: {
       confidence: computeConfidence(validModelTotals),
       weatherCode: worstCode,
       modelSnow,
-    });
+    };
+  };
+
+  for (const [date, indices] of dayIndicesMap.entries()) {
+    if (date < today) continue;
+    // Stop at the first day with missing hours, so totals never skip over a day.
+    const day = indices.length < 23 ? null : summarizeHours(date, indices);
+    if (!day) break;
+    dailyPoints.push(day);
   }
 
   if (dailyPoints.length === 0) throw new Error('No weather model has complete data for today');
+
+  // Totals ahead must not include snow that has already fallen today. Null in the last hour of the day.
+  const todayLeft = summarizeHours(today, dayIndicesMap.get(today)!.filter((i) => i > nowIndex));
 
   const sumRange = (arr: (number | null)[], days: number) => {
     const sum = completeSum(arr.slice(0, days), days);
@@ -782,7 +793,8 @@ export function buildApexForecast(params: {
           description: 'ECMWF (Euro) + GFS, GEM & ICON multi-model wet-bulb blend',
         };
 
-  const apexDaily = dailyPoints.map((d) => d.snowIn);
+  // From the current hour on, so the first value is what is left of today.
+  const apexDaily = dailyPoints.map((d, i) => (i > 0 ? d.snowIn : todayLeft?.snowIn ?? 0));
   const modelSummaries: ModelSummary[] = [
     {
       id: 'apex',
@@ -797,7 +809,9 @@ export function buildApexForecast(params: {
       dailySnow: apexDaily,
     },
     ...(activeModels.length > 0 ? activeModels : profileModels).map((m) => {
-      const dailySnow = dailyPoints.map((d) => d.modelSnow[m.id] ?? null);
+      const dailySnow = dailyPoints.map((d, i) =>
+        i > 0 || d.modelSnow[m.id] === undefined ? d.modelSnow[m.id] ?? null : todayLeft?.modelSnow[m.id] ?? 0
+      );
       return {
         id: m.id,
         name: m.name,
@@ -813,5 +827,5 @@ export function buildApexForecast(params: {
     }),
   ];
 
-  return { hourlyPoints, nowIndex: nowIndex - first, dailyPoints, modelSummaries };
+  return { hourlyPoints, nowIndex: nowIndex - first, dailyPoints, todayLeft, modelSummaries };
 }

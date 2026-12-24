@@ -249,6 +249,11 @@ Found while reading
   resort. Accents, punctuation, spaces and Mt./Mount no longer matter. Test in `tests/search.test.ts`, tried at both widths.
 - **Avalanche filters that match nothing** left a blank page. It now says so, and that unlisted zones are not necessarily safe.
 
+- **Totals ahead without snow that already fell.** "Next 5 days" and the 10 and 15 day totals counted all of today.
+  At 3 PM Crystal Mountain showed 28", of which 16" was already down; it now shows 12". Kitzbühel, late in the evening,
+  goes down by 8.6". This also drives the default sort, the "5-Day Storm Leader", the headline, storm odds and the
+  5-day alert. Day cards and bars still show whole days, and today's card says how much is left.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

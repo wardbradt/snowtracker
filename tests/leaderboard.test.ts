@@ -59,6 +59,11 @@ test('the scheduled refresh fills the list that visitors get, and slow data is n
       // 360 hours up to 6 AM today: 55 since midnight two days ago at 5" a day, and 305 before at 2".
       assert.equal(zermatt.timeline.report.totals[15], Math.round(((55 * 5 + 305 * 2) / 24) * 10) / 10);
 
+      // At 22:30 one of the 24 hours of today is still to come.
+      const perDay = zermatt.timeline.next15[0].snowIn!;
+      assert.ok(Math.abs(zermatt.snow5dIn! - perDay * (4 + 1 / 24)) < 0.06, `${zermatt.snow5dIn} from ${perDay} a day`);
+      assert.ok(zermatt.snow5dMaxIn === null || zermatt.snow5dMaxIn < perDay * 4.1);
+
       // Two hours later local dates have moved on in UTC. Only the forecast is fetched again.
       t.mock.timers.tick(2 * HOUR);
       const later = (await fetchLeaderboard(true)).data.find((i) => i.resort.id === 'zermatt')!;

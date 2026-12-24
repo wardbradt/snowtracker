@@ -314,7 +314,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               30-Day Snow Timelines · Wet-Bulb SLR
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Past 15 days · 24h snow report · Next 15 days at mid-mountain.
+              Past 15 days · 24h snow report · Next 15 days at mid-mountain. Totals ahead start now, without snow that already fell today.
             </p>
           </div>
           <DataAge at={generatedAt} className="text-[11px] text-slate-400 mt-2" />

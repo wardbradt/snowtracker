@@ -19,7 +19,7 @@ import type {
 } from '../../shared/types.ts';
 import { RESORTS } from '../../shared/resorts.ts';
 import { isNearResort } from '../../shared/stations.ts';
-import { completeSum } from '../../shared/weatherExplorer.ts';
+import { completeSum, sumAhead } from '../../shared/weatherExplorer.ts';
 import { cache } from './cache.ts';
 import { fetchOpenMeteo } from './openMeteoFetch.ts';
 import { persistentCache, type Snapshot } from './persistentCache.ts';
@@ -156,7 +156,8 @@ function summarizeStormMembers(values: number[]): EnsembleStormOdds {
  */
 function parseEnsembleAnalytics(
   ens: EnsembleDailyResponse | undefined,
-  orographicFactor = 1.0
+  orographicFactor = 1.0,
+  todayLeftShare = 1
 ): {
   meanByDate: Map<string, number>;
   daily: EnsembleDayProbability[];
@@ -185,8 +186,9 @@ function parseEnsembleAnalytics(
         const scaled = Math.max(0, raw * orographicFactor);
         vals.push(scaled);
         if (i < 10) memberDays[mIdx]++;
-        if (i < 5) member5dSums[mIdx] += scaled;
-        if (i < 10) member10dSums[mIdx] += scaled;
+        const ahead = i > 0 ? scaled : scaled * todayLeftShare;
+        if (i < 5) member5dSums[mIdx] += ahead;
+        if (i < 10) member10dSums[mIdx] += ahead;
       }
     }
     if (vals.length > 0) {
@@ -388,18 +390,12 @@ export function extractDailySnowBlend(
   };
 }
 
-/**
- * Splits blended daily snowfall over the hours of each day, in proportion to the models' own hourly
- * snowfall, so that a total can start at the current hour instead of at midnight. Each value covers
- * the hour that ends at its timestamp.
- */
-export function spreadDailySnowOverHours(
+/** The models' own hourly snowfall, averaged by weight. */
+function nativeHourlySnow(
   hourly: OpenMeteoResponse['hourly'],
-  blendByDate: Map<string, number | null>,
-  profile: ModelProfile
+  models: { id: WeatherModelId; weight: number }[]
 ): (number | null)[] {
-  const models = DAILY_BLEND_MODELS[profile];
-  const native = hourly.time.map((_, i) => {
+  return hourly.time.map((_, i) => {
     let sum = 0;
     let weight = 0;
     for (const m of models) {
@@ -410,6 +406,35 @@ export function spreadDailySnowOverHours(
     }
     return weight > 0 ? sum / weight : null;
   });
+}
+
+/** The share of today's snowfall that comes after the current hour, by the models' own hours. */
+export function shareOfTodayLeft(
+  hourly: OpenMeteoResponse['hourly'] | undefined,
+  models: { id: WeatherModelId; weight: number }[],
+  localTimeIso: string
+): number | null {
+  if (!hourly) return null;
+  const native = nativeHourlySnow(hourly, models);
+  const now = `${localTimeIso.slice(0, 13)}:00`;
+  const today = hourly.time.flatMap((t, i) => (t.slice(0, 10) === now.slice(0, 10) ? [i] : []));
+  const total = completeSum(today.map((i) => native[i]));
+  if (total === null || today.length < 23) return null;
+  const left = today.filter((i) => hourly.time[i] > now);
+  return total > 0 ? left.reduce((sum, i) => sum + native[i]!, 0) / total : left.length / today.length;
+}
+
+/**
+ * Splits blended daily snowfall over the hours of each day, in proportion to the models' own hourly
+ * snowfall, so that a total can start at the current hour instead of at midnight. Each value covers
+ * the hour that ends at its timestamp.
+ */
+export function spreadDailySnowOverHours(
+  hourly: OpenMeteoResponse['hourly'],
+  blendByDate: Map<string, number | null>,
+  profile: ModelProfile
+): (number | null)[] {
+  const native = nativeHourlySnow(hourly, DAILY_BLEND_MODELS[profile]);
   const byDay = new Map<string, number[]>();
   hourly.time.forEach((t, i) => {
     const day = t.slice(0, 10);
@@ -439,6 +464,12 @@ function sumHoursAfter(values: (number | null)[], start: number, count: number):
 /** Sum of the first `days` days. Null when any of them is missing. */
 function sumDays(values: (number | null)[], days: number): number | null {
   const sum = completeSum(values.slice(0, days), days);
+  return sum === null ? null : round1(sum);
+}
+
+/** The same from the current hour on: today counts only with the share still to come. */
+function sumDaysAhead(values: (number | null)[], days: number, todayLeftShare: number | null): number | null {
+  const sum = values.length < days ? null : sumAhead(values.slice(0, days), todayLeftShare);
   return sum === null ? null : round1(sum);
 }
 
@@ -491,6 +522,7 @@ export function buildTimeline30d(params: {
   snotelDailyNewSnow?: Map<string, number>;
   reportHourly?: OpenMeteoResponse['hourly'];
   localTimeIso: string;
+  todayLeftShare: number | null;
   profile?: ModelProfile;
 }): SnowTimeline30d {
   const {
@@ -502,6 +534,7 @@ export function buildTimeline30d(params: {
     snotelDailyNewSnow,
     reportHourly,
     localTimeIso,
+    todayLeftShare,
     profile = getModelProfileForLocation(resort),
   } = params;
   const todayStr = localTimeIso.slice(0, 10);
@@ -596,6 +629,7 @@ export function buildTimeline30d(params: {
   return {
     past15,
     next15,
+    todayLeftShare,
     report,
     last24hIn: report.totals[1],
     last24hSource: report.source,
@@ -618,7 +652,7 @@ export async function fetchResortDetail(
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = getExtendedModelsParamForProfile(profile);
   // The answer contains the name, and for a pin the visitor chose it.
-  const cacheKey = `resort-detail:v13:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v14:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   // Alerts and roads change quickly and have their own short limits on old answers. They are not part
   // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.
@@ -688,12 +722,20 @@ export async function fetchResortDetail(
       payload.utc_offset_seconds ?? 0
     );
 
-    const { hourlyPoints, nowIndex: nowIdx, dailyPoints, modelSummaries } = buildApexForecast({
+    const { hourlyPoints, nowIndex: nowIdx, dailyPoints, todayLeft, modelSummaries } = buildApexForecast({
       hourly: payload.hourly,
       queriedElevationFt,
       nowIndex: payloadNowIdx,
       profile,
     });
+
+    // Snow that has already fallen today is not part of the coming days.
+    const wholeToday = dailyPoints[0].snowIn;
+    const hoursLeft = payload.hourly.time.filter(
+      (t, i) => i > payloadNowIdx && t.startsWith(dailyPoints[0].date)
+    ).length;
+    const todayLeftShare = wholeToday > 0 ? (todayLeft?.snowIn ?? 0) / wholeToday : hoursLeft / 24;
+    const daysAhead = [todayLeft, ...dailyPoints.slice(1)].filter((d) => d !== null);
 
     const nearStation = snotel && isNearResort(snotel.station) ? snotel : null;
     const snotelDailyNewSnow = snotel
@@ -709,7 +751,7 @@ export async function fetchResortDetail(
       ens10dRawSum >= 1.5
         ? Math.max(0.85, Math.min(2.0, apex10dSum / ens10dRawSum))
         : 1.1;
-    const ensAnalytics = parseEnsembleAnalytics(ensemblePayload, detailOrographicFactor);
+    const ensAnalytics = parseEnsembleAnalytics(ensemblePayload, detailOrographicFactor, todayLeftShare);
 
     const timeline = buildTimeline30d({
       resort,
@@ -720,14 +762,15 @@ export async function fetchResortDetail(
       snotelDailyNewSnow,
       reportHourly: extendedPayload?.hourly,
       localTimeIso,
+      todayLeftShare,
       profile,
     });
 
     const currentPt = hourlyPoints[nowIdx];
 
     const apexSnow = dailyPoints.map((d) => d.snowIn);
-    const next5dIn = sumDays(apexSnow, 5);
-    const next10dIn = sumDays(apexSnow, 10);
+    const next5dIn = sumDaysAhead(apexSnow, 5, todayLeftShare);
+    const next10dIn = sumDaysAhead(apexSnow, 10, todayLeftShare);
 
     // Base / Mid / Summit comparison without extra API calls. The other two elevations scale the
     // forecast above by how the daily blend changes with height, which docs/auto-improve.md compares with their own pages.
@@ -736,7 +779,8 @@ export async function fetchResortDetail(
       sumDays(
         Array.from({ length: to - from }, (_, i) => {
           const idx = extendedPayload?.daily?.time.indexOf(addDays(todayStr, from + i)) ?? -1;
-          return extractDailySnowBlend(extendedPayload?.daily, idx, deltaFt, profile)?.blended ?? null;
+          const snowIn = extractDailySnowBlend(extendedPayload?.daily, idx, deltaFt, profile)?.blended ?? null;
+          return snowIn !== null && from + i === 0 ? snowIn * todayLeftShare : snowIn;
         }),
         to - from
       );
@@ -800,7 +844,7 @@ export async function fetchResortDetail(
       .filter((v): v is number => v !== null);
     const { min: next5dMinIn, max: next5dMaxIn } = modelRange(model5dTotals);
 
-    const first5Days = dailyPoints.slice(0, 5);
+    const first5Days = daysAhead.slice(0, todayLeft ? 5 : 4);
     const totalRain5d = first5Days.reduce((a, d) => a + d.rainIn, 0);
     const maxWind5d = Math.max(...first5Days.map((d) => d.windMaxMph), 0);
     const weightedSlrNum = first5Days.reduce(
@@ -869,7 +913,7 @@ export async function fetchResortDetail(
         firstChair,
         powderQuality: powderQuality5d,
         confidence: confidence5d,
-        daily: dailyPoints,
+        daily: daysAhead,
         windHolds,
         snotel: nearStation,
       }),
@@ -1058,6 +1102,9 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
 
     const snotelEntry = snotelSummaries.get(resort.id);
 
+    const models = DAILY_BLEND_MODELS[profile];
+    const todayLeftShare = shareOfTodayLeft(payload.hourly, models, localTimeIso);
+
     const timeline = buildTimeline30d({
       resort,
       queriedElevationFt: resort.midElevationFt,
@@ -1066,6 +1113,7 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
       snotelDailyNewSnow: snotelEntry?.dailyNewSnowByDate,
       reportHourly: payload.hourly,
       localTimeIso,
+      todayLeftShare,
       profile,
     });
 
@@ -1078,8 +1126,13 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
       );
     const next5 = [0, 1, 2, 3, 4].map(blendFor);
     const complete5 = next5.filter((d) => d !== null);
-    const validModelSums = DAILY_BLEND_MODELS[profile]
-      .map((m) => completeSum(next5.map((d) => d?.perModelById[m.id] ?? null)))
+    const validModelSums = models
+      .map((m) =>
+        sumAhead(
+          next5.map((d) => d?.perModelById[m.id] ?? null),
+          shareOfTodayLeft(payload.hourly, [m], localTimeIso) ?? todayLeftShare
+        )
+      )
       .filter((v) => v !== null);
     const { min: snow5dMinIn, max: snow5dMaxIn } = modelRange(validModelSums);
 
@@ -1097,7 +1150,7 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
 
     const midSnow = timeline.next15.map((d) => d.snowIn);
     const summitSnow = timeline.next15.map((d) => d.summitSnowIn);
-    const snow5dIn = sumDays(midSnow, 5);
+    const snow5dIn = sumDaysAhead(midSnow, 5, todayLeftShare);
     const past15dSnow = sumDays(timeline.past15.map((d) => d.snowIn), 15);
     const seasonSnowIn = snotelEntry?.seasonSnowIn ?? null;
 
@@ -1120,7 +1173,7 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
       complete5.length === 5 &&
       complete5.every((d) => d.avgSlr !== null && d.avgTempF !== null && d.maxWindMph !== null)
     ) {
-      const weights = complete5.map((d) => Math.max(0.05, d.blended));
+      const weights = complete5.map((d, i) => Math.max(0.05, i > 0 ? d.blended : d.blended * todayLeftShare!));
       const weightTotal = weights.reduce((a, w) => a + w, 0);
       powderQuality = computePowderQuality({
         snowIn: snow5dIn,
@@ -1137,11 +1190,11 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
       snow48hIn: sumHoursAfter(hourlySnow, nowIdx, 48),
       snow72hIn: sumHoursAfter(hourlySnow, nowIdx, 72),
       snow5dIn,
-      snow10dIn: sumDays(midSnow, 10),
-      snow15dIn: sumDays(midSnow, 15),
-      snow5dSummitIn: sumDays(summitSnow, 5),
-      snow10dSummitIn: sumDays(summitSnow, 10),
-      snow15dSummitIn: sumDays(summitSnow, 15),
+      snow10dIn: sumDaysAhead(midSnow, 10, todayLeftShare),
+      snow15dIn: sumDaysAhead(midSnow, 15, todayLeftShare),
+      snow5dSummitIn: sumDaysAhead(summitSnow, 5, todayLeftShare),
+      snow10dSummitIn: sumDaysAhead(summitSnow, 10, todayLeftShare),
+      snow15dSummitIn: sumDaysAhead(summitSnow, 15, todayLeftShare),
       seasonSnowIn,
       past15dSnowIn: past15dSnow === null ? null : Math.round(past15dSnow),
       snow5dMinIn,
@@ -1177,7 +1230,7 @@ export async function fetchLeaderboard(wait = false): Promise<Snapshot<ResortLea
   const { freshMs } = LEADERBOARD_LIMITS;
   const [list, alertsByResort] = await Promise.all([
     persistentCache.getOrRefresh(
-      'leaderboard-v14.json',
+      'leaderboard-v15.json',
       wait ? { freshMs, maxStaleMs: freshMs, maxFallbackMs: freshMs } : LEADERBOARD_LIMITS,
       computeLeaderboardLive
     ),

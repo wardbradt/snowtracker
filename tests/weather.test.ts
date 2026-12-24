@@ -127,6 +127,7 @@ test('station snowfall is shown on the day it fell', async () => {
     extendedDaily: undefined,
     snotelDailyNewSnow: computeSnotelDailyNewSnowMap(history),
     localTimeIso: '2026-12-24T14:00',
+    todayLeftShare: 0.4,
   });
   const biggest = past15.reduce((a, b) => ((b.snowIn ?? 0) > (a.snowIn ?? 0) ? b : a));
   assert.equal(biggest.date, '2026-12-20');

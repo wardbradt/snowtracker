@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { SnowTimeline30d, SnowTimelineDay, UnitSystem } from '../../shared/types.ts';
-import { completeSum } from '../../shared/weatherExplorer.ts';
+import { completeSum, sumAhead } from '../../shared/weatherExplorer.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import {
   convertSnowInt,
@@ -328,6 +328,9 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
 
   const next1_5 = next15.slice(0, 5);
   const next6_10 = next15.slice(5, 10);
+  // Today's bar is the whole day, and the total has only the snow still to come.
+  const ahead = (field: 'snowIn' | 'summitSnowIn') =>
+    sumAhead(next1_5.map((d) => d[field]), timeline.todayLeftShare);
   const next11_15 = next15.slice(10, 15);
 
   const allVals = [
@@ -535,8 +538,8 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
               <div className="grid grid-cols-3 gap-1 mb-1 relative z-10">
                 <BracketHeader
                   label="Next 1-5 Days"
-                  midTotalIn={bracketSum(next1_5, 'snowIn')}
-                  summitTotalIn={bracketSum(next1_5, 'summitSnowIn')}
+                  midTotalIn={ahead('snowIn')}
+                  summitTotalIn={ahead('summitSnowIn')}
                   isPast={false}
                   units={units}
                 />
