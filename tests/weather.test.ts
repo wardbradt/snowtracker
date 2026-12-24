@@ -143,3 +143,19 @@ test('a distant station does not stand in for snowfall at the resort', async () 
   assert.equal(resortDailyNewSnow(RESORT_BY_ID.get('mammoth')!.snotel!, []), undefined);
   assert.ok(resortDailyNewSnow(RESORT_BY_ID.get('snowbird')!.snotel!, []));
 });
+
+test('a drifting snow pillow is not shown as new snow', () => {
+  const day = (date: string, sweIn: number, snowDepthIn: number | null, gaugeIn: number | null) => ({
+    date, sweIn, snowDepthIn, gaugeIn, medianSweIn: null, tempF: 20,
+  });
+  const gain = (after: ReturnType<typeof day>, before = day('2025-01-10', 10, 50, 20)) =>
+    computeSnotelDailyNewSnowMap([before, after]).get('2025-01-12')!;
+  assert.equal(gain(day('2025-01-11', 10.1, 49, 20)), 0);
+  // Either sensor is enough to confirm snow, and so is a gain too large to be drift.
+  assert.ok(gain(day('2025-01-11', 10.1, 49, 20.1)) > 1);
+  assert.ok(gain(day('2025-01-11', 10.1, 51, 20)) > 1);
+  assert.ok(gain(day('2025-01-11', 10.5, 49, 20)) > 1);
+  // A sensor that did not report cannot rule snow out.
+  assert.ok(gain(day('2025-01-11', 10.1, 49, null)) > 1);
+  assert.ok(gain(day('2025-01-11', 10.1, null, 20)) > 1);
+});

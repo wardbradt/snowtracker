@@ -216,6 +216,8 @@ export interface SnotelDayPoint {
   sweIn: number | null;
   medianSweIn: number | null;
   tempF: number | null;
+  /** Precipitation gauge, accumulated since October 1. */
+  gaugeIn?: number | null;
 }
 
 export interface SnotelHourPoint {

@@ -116,6 +116,10 @@ Found while reading, not yet confirmed
   the 24-hour report waited for a value that does not exist yet and never used a station: now 24 of 83 resorts
   use theirs, before 0. A station more than 10 miles away no longer stands in for the resort's snowfall
   (Mammoth 32 mi, Whitefish 20, Aspen Snowmass 14, Mt. Bachelor 12). Tests: `tests/weather.test.ts`.
+- **Phantom station snow on dry days.** A snow pillow drifts by 0.1", which the app turned into about 1.2" of new
+  snow. In the tuning season 54 of 103 small gains on days when every model was dry had no support from the
+  station's gauge or depth sensor (11 of 145 on days when every model was wet). Such gains now count as zero:
+  100 of 787 snow days go away and the season sum drops 3%. Test: `tests/weather.test.ts`.
 
 ## Decisions
 

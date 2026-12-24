@@ -49,8 +49,14 @@ export function computeSnotelDailyNewSnowMap(
         ? Math.max(0, cur.snowDepthIn - prev.snowDepthIn)
         : 0;
 
+    // The snow pillow drifts by a step or two of 0.1 inches. Without support from the gauge or the
+    // depth sensor, such a small gain on a dry day would be shown as an inch or more of new snow.
+    const gaugeDelta = cur.gaugeIn != null && prev.gaugeIn != null ? cur.gaugeIn - prev.gaugeIn : null;
+    const depthRose = cur.snowDepthIn === null || prev.snowDepthIn === null || depthDelta > 0;
+    const drift = sweDelta !== null && sweDelta < 0.25 && gaugeDelta !== null && gaugeDelta <= 0 && !depthRose;
+
     let estSnow = 0;
-    if (sweDelta !== null && sweDelta >= 0.05) {
+    if (!drift && sweDelta !== null && sweDelta >= 0.05) {
       // Observed temp at SNOTEL (default ~24°F if missing); use dynamic Kuchera SLR
       const obsTempF = cur.tempF ?? prev.tempF ?? 24;
       const slr = Math.max(7.5, Math.min(16, computeDynamicSLR(obsTempF, 10)));
@@ -181,6 +187,7 @@ function parseStationData(
 
   const snwdSeries = dailyRaw.data.find((d) => d.stationElement.elementCode === 'SNWD');
   const wteqSeries = dailyRaw.data.find((d) => d.stationElement.elementCode === 'WTEQ');
+  const precSeries = dailyRaw.data.find((d) => d.stationElement.elementCode === 'PREC');
   const tobsSeries = dailyRaw.data.find((d) => d.stationElement.elementCode === 'TOBS');
 
   const dateMap = new Map<string, SnotelDayPoint>();
@@ -200,6 +207,7 @@ function parseStationData(
     pt.medianSweIn = v.median ?? null;
   }
   for (const v of tobsSeries?.values ?? []) ensure(v.date).tempF = v.value ?? null;
+  for (const v of precSeries?.values ?? []) ensure(v.date).gaugeIn = v.value ?? null;
 
   const history = Array.from(dateMap.values()).sort((a, b) =>
     a.date.localeCompare(b.date)
@@ -286,7 +294,7 @@ export async function fetchSnotelForStation(
   days = 30
 ): Promise<SnotelData | null> {
   return cache.getOrSet(`snotel:v3:${station.triplet}:${days}`, 20 * 60 * 1000, async () => {
-    const query = `stationTriplets=${encodeURIComponent(station.triplet)}&elements=SNWD,WTEQ,TOBS`;
+    const query = `stationTriplets=${encodeURIComponent(station.triplet)}&elements=SNWD,WTEQ,TOBS,PREC`;
     const [daily, hourly] = await Promise.all([
       awdb(
         `${query}&duration=DAILY&beginDate=${getCurrentSkiSeasonStartIso()}&endDate=0&centralTendencyType=MEDIAN`,
@@ -349,7 +357,7 @@ export async function fetchAllSnotelSummaries(): Promise<Map<string, SnotelSumma
     if (triplets.length === 0) return result;
 
     const json = await awdb(
-      `stationTriplets=${encodeURIComponent(triplets.join(','))}&elements=SNWD,WTEQ,TOBS` +
+      `stationTriplets=${encodeURIComponent(triplets.join(','))}&elements=SNWD,WTEQ,TOBS,PREC` +
         `&duration=DAILY&beginDate=${getCurrentSkiSeasonStartIso()}&endDate=0&centralTendencyType=MEDIAN`,
       18000
     );
