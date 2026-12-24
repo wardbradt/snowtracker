@@ -10,6 +10,7 @@ test('server sentences follow the metric setting', () => {
     metric('Best ski window: Wed (12-30) leads the week with ~10" (2"–20" across models) at 16.8:1 SLR.'),
     'Best ski window: Wed (12-30) leads the week with ~25 cm (5 cm–51 cm across models) at 16.8:1 SLR.'
   );
+  assert.equal(metric('Crestview (10.0 mi)'), 'Crestview (16.1 km)');
   assert.equal(metric('Snow levels near 10,000 ft on Fri, gusts 50 mph.'), 'Snow levels near 3,048 m on Fri, gusts 80 km/h.');
   assert.equal(metric('Freeze-thaw (14°–41°F), then -4°F.'), 'Freeze-thaw (-10°–5°C), then -20°C.');
 });

@@ -277,7 +277,6 @@ async function fetchSnoCountryReport(resort: Resort): Promise<LiveResortReport |
 interface CaltransCctvEntry {
   cctv?: {
     inService?: string;
-    recordTimestamp?: { recordDate?: string; recordTime?: string };
     location?: {
       route?: string;
       locationName?: string;
@@ -293,7 +292,7 @@ interface CaltransCctvEntry {
 async function fetchCaltransDistrictCams(
   district: 'd3' | 'd9' | 'd10'
 ): Promise<
-  { name: string; route: string; lat: number; lon: number; imageUrl: string; updatedAt?: string }[]
+  { name: string; route: string; lat: number; lon: number; imageUrl: string }[]
 > {
   const num = district.slice(1).padStart(2, '0');
   return cache.getOrSet(`ops:caltrans-cctv:${district}`, 10 * 60 * 1000, async () => {
@@ -307,7 +306,6 @@ async function fetchCaltransDistrictCams(
       lat: number;
       lon: number;
       imageUrl: string;
-      updatedAt?: string;
     }[] = [];
     for (const item of json.data ?? []) {
       const c = item.cctv;
@@ -316,21 +314,43 @@ async function fetchCaltransDistrictCams(
       const lat = Number(c.location?.latitude);
       const lon = Number(c.location?.longitude);
       if (!img || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-      const ts =
-        c.recordTimestamp?.recordDate && c.recordTimestamp?.recordTime
-          ? `${c.recordTimestamp.recordDate} ${c.recordTimestamp.recordTime}`
-          : undefined;
       out.push({
         name: c.location?.locationName ?? 'Caltrans Mountain Cam',
         route: c.location?.route ?? '',
         lat,
         lon,
         imageUrl: img,
-        updatedAt: ts,
       });
     }
     return out;
   });
+}
+
+/** Adds the road unless the name has it: "SR-203 : Mammoth Mountain", "Hwy 80 at Soda Springs EB". */
+function cameraName(route: string, name: string): string {
+  const number = route.match(/\d+/)?.[0];
+  const clean = name.replace(/\s+:\s+/, ': ');
+  return !number || new RegExp(`\\b${number}\\b`).test(name) ? clean : `${route} · ${clean}`;
+}
+
+/**
+ * Adds the time each picture was taken, as the image server reports it. The Caltrans feed only has
+ * the date a camera was set up, and a camera that froze keeps serving its last picture.
+ */
+async function withImageTimes(webcams: MountainWebcam[]): Promise<MountainWebcam[]> {
+  return Promise.all(
+    webcams.map(async (cam) => {
+      const modified = await cache
+        .getOrSet(`ops:image-time:${cam.imageUrl}`, 5 * 60 * 1000, async () => {
+          const res = await fetch(cam.imageUrl, { method: 'HEAD', headers: HEADERS, signal: AbortSignal.timeout(4000) });
+          if (!res.ok) throw new Error(`Camera image answered ${res.status}`);
+          return res.headers.get('last-modified');
+        }, 0)
+        .catch(() => null);
+      const at = Date.parse(modified ?? '');
+      return Number.isNaN(at) ? cam : { ...cam, updatedAt: new Date(at).toISOString() };
+    })
+  );
 }
 
 async function fetchNearbyCaltransWebcams(resort: Resort): Promise<MountainWebcam[]> {
@@ -348,11 +368,10 @@ async function fetchNearbyCaltransWebcams(resort: Resort): Promise<MountainWebca
     .slice(0, 6)
     .map((c, idx) => ({
       id: `caltrans-${idx}-${c.route}`,
-      name: `${c.route ? `${c.route} · ` : ''}${c.name} (${c.dist.toFixed(1)} mi)`,
+      name: `${cameraName(c.route, c.name)} (${c.dist.toFixed(1)} mi)`,
       imageUrl: c.imageUrl,
       source: 'Caltrans Live CCTV',
       category: 'highway' as const,
-      updatedAt: c.updatedAt,
     }));
 }
 
@@ -370,7 +389,7 @@ export async function fetchLiveResortOpsAndWebcams(params: {
     fetchNearbyCaltransWebcams(resort),
   ]);
 
-  const webcams = [...skiUtah.webcams, ...caltransCams].slice(0, 6);
+  const webcams = await withImageTimes([...skiUtah.webcams, ...caltransCams].slice(0, 6));
 
   // Merge official SkiUtah + SnoCountry if both exist (e.g., Alta has both!)
   let officialReport = skiUtah.report ?? snoCountry;

@@ -427,6 +427,7 @@ export interface MountainWebcam {
   imageUrl: string;
   source: string;
   category: 'snow-stake' | 'mountain' | 'highway';
+  /** When the picture was taken. Missing when the image server does not say. */
   updatedAt?: string;
 }
 

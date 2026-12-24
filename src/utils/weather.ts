@@ -228,10 +228,11 @@ export function textInUnits(text: string, units: UnitSystem): string {
   if (units !== 'metric' || text.startsWith('NWS ')) return text;
   return text
     .replace(/(-?\d+)°–(-?\d+)°F/g, (_, a, b) => `${convertTemp(Number(a), units)}°–${formatTemp(Number(b), units)}`)
-    .replace(/(-?\d[\d,]*(?:\.\d+)?)("|°F| mph| ft\b)/g, (_, digits: string, unit: string) => {
+    .replace(/(-?\d[\d,]*(?:\.\d+)?)("|°F| mph| ft\b| mi\b)/g, (_, digits: string, unit: string) => {
       const n = Number(digits.replaceAll(',', ''));
       if (unit === '"') return formatSnow(n, units);
       if (unit === '°F') return formatTemp(n, units);
+      if (unit === ' mi') return `${(n * 1.609344).toFixed(1)} km`;
       return unit === ' mph' ? formatWind(n, units) : formatElevation(n, units);
     });
 }

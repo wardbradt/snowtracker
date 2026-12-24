@@ -11,7 +11,20 @@ import {
 import type { LiveResortReport, MountainWebcam } from '../../shared/types.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { describeReportTime } from '../utils/reportTime.ts';
-import { formatSnow, formatSnowInt } from '../utils/weather.ts';
+import { useDialog } from '../utils/useDialog.ts';
+import { describeAge, formatClock, formatSnow, formatSnowInt, textInUnits } from '../utils/weather.ts';
+
+const OLD_IMAGE_MINUTES = 120;
+
+function ImageTime({ at }: { at?: string }) {
+  if (!at) return <span>Image time unknown</span>;
+  const minutes = (Date.now() - Date.parse(at)) / 60_000;
+  return minutes > OLD_IMAGE_MINUTES ? (
+    <span className="font-semibold text-amber-300">Image is {describeAge(minutes)} old</span>
+  ) : (
+    <span>Image from {formatClock(at)}</span>
+  );
+}
 
 interface LiveOpsAndWebcamsCardProps {
   liveReport: LiveResortReport | null;
@@ -33,6 +46,8 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
   const [refreshSeed, setRefreshSeed] = useState(0);
   const [brokenIds, setBrokenIds] = useState<Set<string>>(new Set());
   const [lightboxCam, setLightboxCam] = useState<MountainWebcam | null>(null);
+
+  const lightbox = useDialog(lightboxCam !== null, () => setLightboxCam(null));
 
   const visibleCams = webcams.filter((c) => !brokenIds.has(c.id));
 
@@ -182,7 +197,7 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
             </h3>
             <p className="text-xs text-slate-400">
               {visibleCams.length > 0
-                ? `${visibleCams.length} live embedded feeds · Tap any camera to inspect full-screen`
+                ? `${visibleCams.length} cameras · Tap one to enlarge it`
                 : 'Direct link to official resort mountain cameras'}
             </p>
           </div>
@@ -246,10 +261,10 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
                   </span>
                 </div>
                 <div className="p-2.5">
-                  <div className="text-xs font-bold text-white truncate">{cam.name}</div>
+                  <div className="text-xs font-bold text-white truncate">{textInUnits(cam.name, units)}</div>
                   <div className="flex items-center justify-between text-[10.5px] text-slate-500 mt-0.5">
                     <span>{cam.source}</span>
-                    {cam.updatedAt && <span className="font-mono-num">{cam.updatedAt}</span>}
+                    <ImageTime at={cam.updatedAt} />
                   </div>
                 </div>
               </button>
@@ -284,19 +299,24 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
         >
           <div
+            ref={lightbox}
+            role="dialog"
+            aria-modal="true"
+            aria-label={lightboxCam.name}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl rounded-2xl bg-slate-900 border border-slate-700 overflow-hidden shadow-2xl"
+            className="outline-none w-full max-w-4xl rounded-2xl bg-slate-900 border border-slate-700 overflow-hidden shadow-2xl"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
               <div>
-                <div className="text-sm font-bold text-white">{lightboxCam.name}</div>
+                <div className="text-sm font-bold text-white">{textInUnits(lightboxCam.name, units)}</div>
                 <div className="text-xs text-slate-400">
-                  {lightboxCam.source}
-                  {lightboxCam.updatedAt ? ` · ${lightboxCam.updatedAt}` : ''}
+                  {lightboxCam.source} · <ImageTime at={lightboxCam.updatedAt} />
                 </div>
               </div>
               <button
                 onClick={() => setLightboxCam(null)}
+                aria-label="Close camera"
                 className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-5 h-5" />

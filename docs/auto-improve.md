@@ -165,6 +165,10 @@ Found while reading
 - **Remaining defaults.** A SNOTEL station without a median showed "Peak ~Apr · Melt ~Jun" and a short red bar for its
   share of normal; both are dashes now. The 15-day total for the base used mid-mountain snow for days 11 to 15
   (Mt. Baker base 52.1" → 50.1", Cortina base 16.2" → 15.6").
+- **Road and mountain cameras.** Caltrans cameras showed the day they were set up (2023-07-14 at Mammoth) under a picture
+  that was two minutes old, and nothing would have shown that a camera froze. Each camera now has the time its picture
+  was taken, from the image server, and says how old the picture is after two hours. Distances follow the unit setting.
+  The picture enlarges in a proper dialog. Metric chart axes no longer cut "100cm" to "0cm". Test: `tests/webcams.test.ts`.
 
 ## Decisions
 

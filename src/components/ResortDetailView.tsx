@@ -946,8 +946,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   <ComposedChart data={hourly72} margin={{ top: 8, right: 2, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} interval={11} />
-                    <YAxis yAxisId="left" width={36} tick={{ fill: '#38bdf8', fontSize: 10 }} unit={sUnit} />
-                    <YAxis yAxisId="right" width={36} orientation="right" tick={{ fill: '#22d3ee', fontSize: 10 }} unit={sUnit} />
+                    <YAxis yAxisId="left" width={44} tick={{ fill: '#38bdf8', fontSize: 10 }} unit={sUnit} />
+                    <YAxis yAxisId="right" width={44} orientation="right" tick={{ fill: '#22d3ee', fontSize: 10 }} unit={sUnit} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }}
                     />

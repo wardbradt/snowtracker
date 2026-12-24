@@ -151,7 +151,7 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                   <BarChart data={chartData} margin={{ top: 6, right: 8, left: -8, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                    <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={sUnit} width={38} />
+                    <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={sUnit} width={50} />
                     <Tooltip
                       contentStyle={{
                         backgroundColor: '#0f172a',

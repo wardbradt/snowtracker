@@ -180,7 +180,7 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
             <ComposedChart data={chartData} margin={{ top: 6, right: 8, left: -4, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 10 }} interval={1} />
-              <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} unit={sUnit} width={36} />
+              <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} unit={sUnit} width={44} />
               <Tooltip
                 contentStyle={{
                   backgroundColor: '#0f172a',
