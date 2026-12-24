@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { cache } from './cache.ts';
+import { fetchOpenMeteo, RateLimitError } from './openMeteoFetch.ts';
 import { getModelProfileForLocation, getModelsForProfile } from './snowEngine.ts';
 import type { WeatherHistory, ModelRuns } from '../../shared/weatherExplorer.ts';
 import type { HourlySeries } from './snowReports.ts';
@@ -65,7 +66,7 @@ export async function weatherExplorer(req: Request, res: Response) {
   const url = endpoint + '?' + params;
   try {
     const result = await cache.getOrSet<WeatherHistory | ModelRuns>(url, 30 * 60000, async () => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      const response = await fetchOpenMeteo(url);
       if (!response.ok) throw new Error('Open-Meteo ' + response.status);
       const data = await response.json();
       if (!data.hourly?.time?.length) throw new Error('Empty weather data');
@@ -91,6 +92,6 @@ export async function weatherExplorer(req: Request, res: Response) {
     res.json(result);
   } catch (err) {
     console.warn('Weather explorer failed', err);
-    res.status(502).json({ error: 'Weather data temporarily unavailable' });
+    res.status(502).json({ error: err instanceof RateLimitError ? err.message : 'Weather data temporarily unavailable' });
   }
 }

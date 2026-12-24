@@ -142,6 +142,11 @@ Found while reading
   and give it back, and the day bars work with Enter. Small gray text measured 3.6:1 to 4.2:1 on hundreds of labels and
   white on the yellow, orange and green danger badges as low as 2.1:1. Both now reach 4.5:1 on the six screens measured.
   Not tested with a real screen reader. The compact day bars in the list still read as loose numbers.
+- **Rate limits.** When Open-Meteo answered 429 the app asked twice more within 4 seconds, which uses up the same limit.
+  Now it leaves that host alone for a minute (10 minutes for hourly and daily limits), serves the last forecast if
+  there is one, and otherwise says when to try again. Found because my own checks hit the limit. A resort page with a
+  missing part is asked for again after 2 minutes instead of 15. Tests: `tests/openMeteoFetch.test.ts`.
+- **Missing NWS offices.** An office that failed vanished from the Daily Snow page. The page names it now.
 
 ## Decisions
 

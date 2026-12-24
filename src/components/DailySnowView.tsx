@@ -9,7 +9,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import type { DailySnowReport, MeteorologistPost } from '../../shared/types.ts';
-import { RESORT_BY_ID } from '../../shared/resorts.ts';
+import { DAILY_SNOW_OFFICES, RESORT_BY_ID } from '../../shared/resorts.ts';
 
 interface DailySnowViewProps {
   reports: DailySnowReport[];
@@ -53,6 +53,7 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
     );
   }
 
+  const missing = DAILY_SNOW_OFFICES.filter((o) => !reports.some((r) => r.officeId === o.officeId));
   const active =
     reports.find((r) => r.officeId === selectedOffice) ?? reports[0];
 
@@ -79,6 +80,12 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
             Try again
           </button>
         </div>
+      )}
+
+      {!error && missing.length > 0 && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+          No discussion could be loaded for {missing.map((o) => o.regionName).join('; ')}.
+        </p>
       )}
 
       {/* Independent Regional Ski Meteorologist Blogs Strip — Horizontal snap carousel on mobile */}

@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { json, resort, withFetch } from './helpers.ts';
+import { fetchOpenMeteo, RateLimitError } from '../server/services/openMeteoFetch.ts';
+import { fetchResortDetail } from '../server/services/openMeteo.ts';
+
+const minutely = json({ error: true, reason: 'Minutely API request limit exceeded. Please try again in one minute.' }, 429);
+const daily = json({ error: true, reason: 'Daily API request limit exceeded. Please try again tomorrow.' }, 429);
+
+test('a rate limit stops all requests to that host until it has passed', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await withFetch([[/a\.test/, minutely], [/b\.test/, json({})]], async (calls) => {
+    await assert.rejects(fetchOpenMeteo('https://a.test/1'), { message: /Try again in a minute/ });
+    await assert.rejects(fetchOpenMeteo('https://a.test/2'), RateLimitError);
+    assert.equal(calls.length, 1);
+    assert.equal((await fetchOpenMeteo('https://b.test/')).status, 200);
+
+    t.mock.timers.tick(61_000);
+    await assert.rejects(fetchOpenMeteo('https://a.test/3'), RateLimitError);
+    assert.equal(calls.filter((url) => url.includes('a.test')).length, 2);
+  });
+});
+
+test('an hourly or daily limit is given more time', async () => {
+  await withFetch([[/c\.test/, daily]], async () => {
+    await assert.rejects(fetchOpenMeteo('https://c.test/'), { message: /Try again in 10 minutes/ });
+  });
+});
+
+test('a server error is still tried again', async () => {
+  let n = 0;
+  await withFetch([[/d\.test/, () => (n++ ? json({})() : json({}, 502)())]], async () => {
+    assert.equal((await fetchOpenMeteo('https://d.test/')).status, 200);
+  });
+});
+
+test('a resort page with a missing part is asked for again after 2 minutes, a whole one after 15', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const time = Array.from({ length: 11 * 24 }, (_, i) =>
+    new Date(Math.floor(Date.now() / 86_400_000 - 1) * 86_400_000 + i * 3_600_000).toISOString().slice(0, 16)
+  );
+  const model = (name: string, value: number) => ({ [`${name}_ecmwf_ifs025`]: time.map(() => value) });
+  const hourly = {
+    time,
+    ...model('temperature_2m', 20), ...model('relative_humidity_2m', 80), ...model('precipitation', 0),
+    ...model('snowfall', 0), ...model('wind_speed_10m', 5),
+  };
+  const days = json({ utc_offset_seconds: 0, daily: { time: [] }, hourly: { time: [] } });
+  let historyWorks = false;
+  await withFetch(
+    [
+      [/open-meteo\.com\/v1\/forecast\?.*relative_humidity/, json({ utc_offset_seconds: 0, hourly })],
+      [/past_days=15/, () => (historyWorks ? days() : json({}, 404)())],
+      [/ensemble-api/, days],
+      [/./, json({}, 404)],
+    ],
+    async (calls) => {
+      const loads = () => calls.filter((url) => url.includes('past_days=15')).length;
+      const niseko = resort('niseko');
+      await fetchResortDetail(niseko);
+      await fetchResortDetail(niseko);
+      assert.equal(loads(), 1);
+
+      historyWorks = true;
+      t.mock.timers.tick(3 * 60_000);
+      await fetchResortDetail(niseko);
+      assert.equal(loads(), 2);
+
+      t.mock.timers.tick(10 * 60_000);
+      await fetchResortDetail(niseko);
+      assert.equal(loads(), 2);
+    }
+  );
+});

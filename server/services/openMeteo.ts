@@ -18,6 +18,7 @@ import type {
 import { RESORTS } from '../../shared/resorts.ts';
 import { completeSum } from '../../shared/weatherExplorer.ts';
 import { cache } from './cache.ts';
+import { fetchOpenMeteo } from './openMeteoFetch.ts';
 import { persistentCache, type Snapshot } from './persistentCache.ts';
 import {
   buildApexForecast,
@@ -73,29 +74,6 @@ function getExtendedModelsParamForProfile(profile: ModelProfile): string {
   if (profile === 'europe') return 'meteoswiss_icon_seamless,ecmwf_ifs025,icon_seamless,gfs_seamless';
   if (profile === 'japan') return 'jma_seamless,ecmwf_ifs025,gfs_seamless';
   return 'ncep_nbm_conus,ecmwf_ifs025,gfs_seamless';
-}
-
-async function fetchOpenMeteoWithRetry(url: string, timeoutMs = 20000): Promise<Response> {
-  const delays = [0, 1200, 3000];
-  let lastRes: Response | null = null;
-  let lastErr: unknown = null;
-
-  for (let attempt = 0; attempt < delays.length; attempt++) {
-    if (delays[attempt] > 0) {
-      await new Promise((r) => setTimeout(r, delays[attempt]));
-    }
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-      if (res.ok || (res.status !== 429 && res.status < 500)) {
-        return res;
-      }
-      lastRes = res;
-    } catch (err) {
-      lastErr = err;
-    }
-  }
-  if (lastRes) return lastRes;
-  throw lastErr ?? new Error('Open-Meteo request failed after retries');
 }
 
 export function getElevationForBand(resort: Resort, band: ElevationBand): number {
@@ -632,7 +610,10 @@ export async function fetchResortDetail(
   // The answer contains the name, and for a pin the visitor chose it.
   const cacheKey = `resort-detail:v12:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
-  return cache.getOrSet(cacheKey, 15 * 60 * 1000, async () => {
+  // A page with a part missing is asked for again soon instead of being kept for 15 minutes.
+  let partMissing = false;
+  const ttlMs = () => (partMissing ? 2 : 15) * 60 * 1000;
+  return cache.getOrSet(cacheKey, ttlMs, async () => {
     const hourlyUrl =
       `https://api.open-meteo.com/v1/forecast` +
       `?latitude=${resort.lat}&longitude=${resort.lon}&elevation=${elevM}` +
@@ -660,9 +641,9 @@ export async function fetchResortDetail(
 
     const [weatherRes, extendedRes, ensembleRes, snotel, multiStations, nws] =
       await Promise.all([
-        fetchOpenMeteoWithRetry(hourlyUrl, 15000),
-        fetchOpenMeteoWithRetry(extendedUrl, 12000).catch(() => null),
-        fetchOpenMeteoWithRetry(ensembleUrl, 12000).catch(() => null),
+        fetchOpenMeteo(hourlyUrl, 15000),
+        fetchOpenMeteo(extendedUrl, 12000).catch(() => null),
+        fetchOpenMeteo(ensembleUrl, 12000).catch(() => null),
         resort.snotel ? fetchSnotelForStation(resort.snotel, 30).catch(() => null) : null,
         allStations.length > 1
           ? fetchMultiStationSnapshots(allStations).catch(() => [])
@@ -685,6 +666,9 @@ export async function fetchResortDetail(
       ensembleRes && ensembleRes.ok
         ? ((await ensembleRes.json()) as EnsembleDailyResponse)
         : undefined;
+
+    partMissing =
+      !extendedPayload || !ensemblePayload || Boolean(resort.snotel && !snotel) || nws.status === 'failed';
 
     const { index: payloadNowIdx, localTimeIso } = findLocalNowIndex(
       payload.hourly.time,
@@ -959,7 +943,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
       `&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_speed_10m_max` +
       `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch` +
       `&timezone=auto&hourly=snowfall&past_hours=384&forecast_hours=98&past_days=15&forecast_days=15&models=${modelsParam}`;
-    const res = await fetchOpenMeteoWithRetry(url, 22000);
+    const res = await fetchOpenMeteo(url, 22000);
     if (!res.ok) {
       throw new Error(`Open-Meteo daily batch failed (${res.status})`);
     }
@@ -981,7 +965,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
       `https://ensemble-api.open-meteo.com/v1/ensemble` +
       `?latitude=${lats}&longitude=${lons}&elevation=${elevs}` +
       `&daily=snowfall_sum&precipitation_unit=inch&timezone=auto&forecast_days=15&models=gfs_seamless`;
-    const res = await fetchOpenMeteoWithRetry(url, 18000).catch(() => null);
+    const res = await fetchOpenMeteo(url, 18000).catch(() => null);
     if (!res || !res.ok) return chunk.resorts.map(() => undefined);
     const json = (await res.json()) as EnsembleDailyResponse | EnsembleDailyResponse[];
     return Array.isArray(json) ? json : [json];
@@ -1183,9 +1167,9 @@ export async function refreshAllSnapshots(): Promise<{
 /** Throws when the elevation is unknown, because a wrong one changes the whole forecast. */
 export async function fetchPointElevation(lat: number, lon: number): Promise<number> {
   return cache.getOrSet(`elev:${lat.toFixed(3)},${lon.toFixed(3)}`, 24 * 60 * 60 * 1000, async () => {
-    const res = await fetch(
+    const res = await fetchOpenMeteo(
       `https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`,
-      { signal: AbortSignal.timeout(6000) }
+      6000
     );
     if (!res.ok) throw new Error(`Elevation lookup answered ${res.status}`);
     const elevM = ((await res.json()) as { elevation?: number[] }).elevation?.[0];
@@ -1201,7 +1185,7 @@ export async function geocodeLocation(query: string): Promise<CustomLocationResu
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
       q
     )}&count=8&language=en&format=json`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const res = await fetchOpenMeteo(url, 8000);
     if (!res.ok) throw new Error(`Geocoding answered ${res.status}`);
     const data = (await res.json()) as {
       results?: {

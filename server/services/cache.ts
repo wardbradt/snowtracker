@@ -20,7 +20,7 @@ export class TtlCache {
    */
   async getOrSet<T>(
     key: string,
-    ttlMs: number,
+    ttlMs: number | (() => number),
     loader: () => Promise<T>,
     maxStaleMs = 2 * HOUR
   ): Promise<T> {
@@ -43,7 +43,7 @@ export class TtlCache {
         const storedAt = Date.now();
         this.failures.delete(key);
         this.store.delete(key);
-        this.store.set(key, { value, storedAt, expiresAt: storedAt + ttlMs });
+        this.store.set(key, { value, storedAt, expiresAt: storedAt + (typeof ttlMs === 'number' ? ttlMs : ttlMs()) });
         this.trim();
         return value;
       })

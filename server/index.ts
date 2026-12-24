@@ -1,5 +1,5 @@
 import { weatherExplorer } from './services/weatherExplorer.ts';
-import express, { type Request } from 'express';
+import express, { type Request, type Response } from 'express';
 import compression from 'compression';
 import cors from 'cors';
 import path from 'node:path';
@@ -14,6 +14,7 @@ import {
   geocodeLocation,
   refreshAllSnapshots,
 } from './services/openMeteo.ts';
+import { RateLimitError } from './services/openMeteoFetch.ts';
 import { getModelProfileForLocation } from './services/snowEngine.ts';
 import { checkCronSecret } from './services/cronAuth.ts';
 import { fetchDailySnowReports } from './services/nws.ts';
@@ -29,6 +30,12 @@ app.use(cors());
 app.use(express.json());
 
 const API_CACHE_HEADER = 'public, max-age=180, stale-while-revalidate=900';
+
+/** A rate limit passes by itself, so the visitor is told when to try again. */
+function sendError(res: Response, err: unknown, message: string): void {
+  const limited = err instanceof RateLimitError;
+  res.status(limited ? 503 : 500).json({ error: limited ? err.message : message });
+}
 
 app.get('/api/weather-explorer', weatherExplorer);
 
@@ -48,7 +55,7 @@ app.get('/api/leaderboard', async (_req, res) => {
     res.json({ items, generatedAt: new Date(updatedAt).toISOString() });
   } catch (err) {
     console.error('Leaderboard error:', err);
-    res.status(500).json({ error: 'Failed to load snow forecast leaderboard' });
+    sendError(res, err, 'Failed to load snow forecast leaderboard');
   }
 });
 
@@ -79,7 +86,7 @@ app.get('/api/resort/:id', async (req, res) => {
     res.json(detail);
   } catch (err) {
     console.error('Resort detail error:', err);
-    res.status(500).json({ error: 'Failed to load resort forecast' });
+    sendError(res, err, 'Failed to load resort forecast');
   }
 });
 
@@ -107,7 +114,7 @@ app.get('/api/custom-forecast', async (req, res) => {
       elevationFt = await fetchPointElevation(lat, lon);
     } catch (err) {
       console.error('Elevation error:', err);
-      res.status(500).json({ error: 'The elevation of this place could not be looked up' });
+      sendError(res, err, 'The elevation of this place could not be looked up');
       return;
     }
   }
@@ -142,7 +149,7 @@ app.get('/api/custom-forecast', async (req, res) => {
     res.json(detail);
   } catch (err) {
     console.error('Custom forecast error:', err);
-    res.status(500).json({ error: 'Failed to load custom location forecast' });
+    sendError(res, err, 'Failed to load custom location forecast');
   }
 });
 
@@ -154,7 +161,7 @@ app.get('/api/geocode', async (req, res) => {
     res.json({ results });
   } catch (err) {
     console.error('Geocode error:', err);
-    res.status(500).json({ error: 'Geocoding failed' });
+    sendError(res, err, 'Geocoding failed');
   }
 });
 
@@ -170,7 +177,7 @@ app.get('/api/elevation', async (req, res) => {
     res.json({ elevationFt });
   } catch (err) {
     console.error('Elevation error:', err);
-    res.status(500).json({ error: 'Elevation lookup failed' });
+    sendError(res, err, 'Elevation lookup failed');
   }
 });
 
