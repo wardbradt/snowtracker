@@ -173,6 +173,9 @@ Found while reading
   768), so search, units and alerts were cut off with no way to scroll to them. Below 384 px the alerts button was cut
   too. Tablets now get short tab names and the search button of the phone layout. Measured from 320 to 1440 px.
 - **Saved pins.** Saving a 13th pin silently deleted the oldest one. There is no limit now.
+- **Camera message.** When Ski Utah failed, Snowbird's page still said Utah cameras "are live". It now says no picture is
+  available. Screens viewed with most side feeds down: table, comparison, resort page and conditions at 1440 px; alerts,
+  avalanche, map, conditions and Daily Snow at 390 px; and a page whose script is gone after an update.
 
 ## Decisions
 

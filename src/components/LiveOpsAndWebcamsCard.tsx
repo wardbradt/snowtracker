@@ -275,7 +275,7 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
             <div className="flex items-center gap-2.5 text-xs text-slate-400">
               <Snowflake className="w-4 h-4 text-sky-400 shrink-0" />
               <span>
-                Embedded snow-stake &amp; pass webcams are live for Utah (SkiUtah) and Tahoe/Sierra (Caltrans). Use the official link for {resortName} cameras.
+                No camera pictures are available here right now. They come from Ski Utah and Caltrans, so most resorts outside Utah and California have none.
               </span>
             </div>
             {webcamFallbackUrl && (
