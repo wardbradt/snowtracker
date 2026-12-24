@@ -141,10 +141,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-6 sm:p-8 text-center">
           <Snowflake className="w-8 h-8 text-sky-400 animate-spin mx-auto mb-3" />
           <p className="text-slate-200 font-medium text-sm sm:text-base">
-            Running 5-model Wet-Bulb APEX Blend & 30-day snow timelines across {RESORTS.length} resorts...
+            Loading forecasts for {RESORTS.length} resorts...
           </p>
           <p className="text-xs text-slate-400 mt-1">
-            Querying Open-Meteo (NBM 2.5km, ICON-CH, AROME, JMA, Euro, GFS, GEM) + USDA SNOTEL + NOAA NWS Alerts
+            Weather models from Open-Meteo, USDA SNOTEL stations and NWS alerts
           </p>
         </div>
       </div>
@@ -177,6 +177,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   return (
     <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
+      <h1 className="sr-only">Snow forecasts for all resorts</h1>
       {/* Mobile Compact Live Status Strip (replaces bulky 4th card on phones) */}
       <div className="flex sm:hidden items-center justify-between gap-2 px-1 text-[11px] text-slate-400">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -485,7 +486,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             className={`w-4 h-4 ${
                               isFav
                                 ? 'text-amber-400 fill-amber-400'
-                                : 'text-slate-600 hover:text-slate-400'
+                                : 'text-slate-500 hover:text-slate-400'
                             }`}
                           />
                         </button>
@@ -493,7 +494,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <h3 className="text-base sm:text-lg font-extrabold text-white tracking-tight leading-snug">
-                              {item.resort.name}
+                              {/* The click is handled by the card around it. The button is for keyboards and screen readers. */}
+                              <button type="button" className="text-left cursor-pointer">{item.resort.name}</button>
                             </h3>
                             <span className="text-xs font-medium text-slate-400">
                               {item.resort.state}
@@ -652,6 +654,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
                             : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-600'
                         }`}
+                        aria-label={`Compare ${item.resort.name}`}
+                        aria-pressed={compareIds.includes(item.resort.id)}
                         title={
                           compareIds.includes(item.resort.id)
                             ? 'Remove from side-by-side comparison'
@@ -713,22 +717,28 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       onClick={() => onSelectResort(item.resort.id)}
                       className="group hover:bg-slate-800/50 transition cursor-pointer"
                     >
-                      <td
-                        className="py-3.5 pl-4 pr-2"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleFavorite(item.resort.id);
-                        }}
-                      >
-                        <Star
-                          className={`w-4 h-4 ${
-                            isFav ? 'text-amber-400 fill-amber-400' : 'text-slate-600'
-                          }`}
-                        />
+                      <td className="pl-2 pr-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleFavorite(item.resort.id);
+                          }}
+                          className="p-2.5 cursor-pointer"
+                          aria-label={isFav ? `Remove ${item.resort.name} from favorites` : `Add ${item.resort.name} to favorites`}
+                        >
+                          <Star
+                            className={`w-4 h-4 ${
+                              isFav ? 'text-amber-400 fill-amber-400' : 'text-slate-500'
+                            }`}
+                          />
+                        </button>
                       </td>
                       <td className="py-3.5 px-3">
                         <div className="font-semibold text-slate-100 group-hover:text-sky-300">
-                          {item.resort.name}, <span className="text-slate-400 font-normal">{item.resort.state}</span>
+                          <button type="button" className="text-left cursor-pointer">
+                            {item.resort.name}, <span className="text-slate-400 font-normal">{item.resort.state}</span>
+                          </button>
                         </div>
                         <div className="text-xs text-slate-500">
                           {formatElevation(item.resort.midElevationFt, units)} · {item.resort.pass}

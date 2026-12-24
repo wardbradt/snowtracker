@@ -10,6 +10,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import { useDialog } from '../utils/useDialog.ts';
 import type { ResortLeaderboardItem, UnitSystem } from '../../shared/types.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { notify } from '../utils/notify.ts';
@@ -104,12 +105,8 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
     if (typeof window !== 'undefined' && 'Notification' in window) {
       setNotifPerm(Notification.permission);
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open]);
+  const panel = useDialog(open, onClose);
 
   if (!open) return null;
 
@@ -160,8 +157,13 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
     >
       <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="alerts-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-slate-900 border-t sm:border border-slate-700 shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col pb-safe"
+        className="outline-none w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-slate-900 border-t sm:border border-slate-700 shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col pb-safe"
       >
         {/* Mobile Sheet Drag Handle */}
         <div className="sm:hidden flex justify-center pt-2.5 pb-0.5">
@@ -174,7 +176,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
               <Bell className="w-4 h-4 text-cyan-300" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Powder Alerts &amp; Notifications</h2>
+              <h2 id="alerts-title" className="text-base font-bold text-white">Powder Alerts &amp; Notifications</h2>
               <p className="text-xs text-slate-400">
                 Global &amp; per-resort snow triggers + NWS storm alerts
               </p>

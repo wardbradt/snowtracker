@@ -53,7 +53,7 @@ function sumRounded(days: SnowTimelineDay[], field: 'snowIn' | 'summitSnowIn'): 
 function bracketTotalColor(totalIn: number, isPast: boolean): string {
   if (totalIn >= 6) return isPast ? '#d97724' : '#eb8327';
   if (totalIn >= 1) return isPast ? '#5588c2' : '#4f96e8';
-  return '#64748b';
+  return '#8391a7';
 }
 
 function barFillColor(snowIn: number, isPast: boolean): string {
@@ -171,6 +171,16 @@ const DayBarStrip: React.FC<{
         return (
           <div
             key={`${d.date}-${idx}`}
+            {...(onSelectDay && {
+              role: 'button',
+              tabIndex: 0,
+              'aria-pressed': isSelected,
+              onKeyDown: (e: React.KeyboardEvent) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                onSelectDay(d);
+              },
+            })}
             onClick={
               onSelectDay
                 ? (e) => {

@@ -137,6 +137,11 @@ Found while reading
   Mt. Baker while its own text said 518 m). Both use 9 AM now.
 - **Metric sentences.** The forecaster briefing, powder and surface notes convert inches, °F, mph and feet. Quotes from
   NWS forecasters stay as written. Tests: `tests/pins.test.ts`, `tests/units.test.ts`.
+- **Accessibility.** With a keyboard or a screen reader you could not open a resort from the list or star one in the
+  table, and focus stayed behind open dialogs. Resort names and stars are buttons now, dialogs take focus, keep it
+  and give it back, and the day bars work with Enter. Small gray text measured 3.6:1 to 4.2:1 on hundreds of labels and
+  white on the yellow, orange and green danger badges as low as 2.1:1. Both now reach 4.5:1 on the six screens measured.
+  Not tested with a real screen reader. The compact day bars in the list still read as loose numbers.
 
 ## Decisions
 

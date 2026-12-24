@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   GitCompareArrows,
@@ -18,6 +18,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useDialog } from '../utils/useDialog.ts';
 import type { ResortLeaderboardItem } from '../../shared/types.ts';
 import { completeSum } from '../../shared/weatherExplorer.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
@@ -52,14 +53,7 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
 }) => {
   const { units } = useUnits();
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const panel = useDialog(open, onClose);
 
   const [period, setPeriod] = useState<'past15' | 'next15'>('next15');
   const [summit, setSummit] = useState(false);
@@ -95,8 +89,13 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
     >
       <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="compare-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-5xl rounded-t-3xl sm:rounded-2xl bg-slate-900 border-t sm:border border-slate-700 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col pb-safe"
+        className="outline-none w-full sm:max-w-5xl rounded-t-3xl sm:rounded-2xl bg-slate-900 border-t sm:border border-slate-700 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col pb-safe"
       >
         <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -104,7 +103,7 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
               <GitCompareArrows className="w-4.5 h-4.5 text-sky-300" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-white">
+              <h2 id="compare-title" className="text-base sm:text-lg font-extrabold text-white">
                 Side-by-Side Resort Comparison ({items.length})
               </h2>
               <p className="text-xs text-slate-400">

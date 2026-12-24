@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
+/* Lighter than Tailwind's, so small gray text reaches 4.5:1 on the dark cards. */
+@theme {
+  --color-slate-500: #8391a7;
+}
+
 @layer base {
   html,
   body {

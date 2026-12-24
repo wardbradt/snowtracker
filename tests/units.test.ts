@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resort } from './helpers.ts';
+import { readableOn } from '../src/utils/avalanche.ts';
 import { bandLabel, textInUnits } from '../src/utils/weather.ts';
 
 test('server sentences follow the metric setting', () => {
@@ -27,4 +28,18 @@ test('a map pin is not given a base or a summit', () => {
   );
   assert.equal(bandLabel(pin, 'base', 'metric'), '457 m lower');
   assert.equal(bandLabel(resort('snowbird'), 'summit'), 'Summit');
+});
+
+test('danger labels are readable on every danger color', () => {
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const color of ['#22c55e', '#50b848', '#facc15', '#fff200', '#f97316', '#f7941e', '#ef4444', '#111827', '#94a3b8', '#475569']) {
+    const [dark, light] = [luminance(color), luminance(readableOn(color))].sort((a, b) => a - b);
+    assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, color);
+  }
 });

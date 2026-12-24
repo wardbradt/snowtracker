@@ -212,7 +212,7 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
                 type="monotone"
                 dataKey="p10"
                 name={`P10 Low (${sUnit})`}
-                stroke="#64748b"
+                stroke="#8391a7"
                 strokeWidth={1.5}
                 dot={false}
               />

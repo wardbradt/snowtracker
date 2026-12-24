@@ -173,7 +173,7 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                         {formatRain(h.rainIn, units)}
                       </span>
                     ) : (
-                      <span className="text-slate-600">—</span>
+                      <span className="text-slate-500">—</span>
                     )}
                   </td>
                   <td className="py-2 px-2 text-right">
@@ -190,7 +190,7 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                         {h.precipProbPct}%
                       </span>
                     ) : (
-                      <span className="text-slate-600">—</span>
+                      <span className="text-slate-500">—</span>
                     )}
                   </td>
                   <td className="py-2 px-2 text-right text-cyan-200">{formatRain(h.precipIn,units)}</td>

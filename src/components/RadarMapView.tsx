@@ -710,9 +710,9 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         <div style="font-size:14px;font-weight:800;color:#fff">${item.resort.name}, ${item.resort.state}</div>
         <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">${formatElevation(item.resort.midElevationFt, units)} mid · ${item.resort.pass}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;background:#020617;padding:8px;border-radius:8px;font-family:'JetBrains Mono',monospace">
-          <div><div style="font-size:10px;color:#64748b">Next 24h</div><div style="font-size:13px;font-weight:700;color:#7dd3fc">${formatSnow(item.snow24hIn, units, true)}</div></div>
-          <div><div style="font-size:10px;color:#64748b">5-Day</div><div style="font-size:13px;font-weight:800;color:#22d3ee">${formatSnow(item.snow5dIn, units, true)}</div></div>
-          <div><div style="font-size:10px;color:#64748b">15-Day</div><div style="font-size:13px;font-weight:700;color:#fbbf24">${formatSnow(item.snow15dIn, units, true)}</div></div>
+          <div><div style="font-size:10px;color:#8391a7">Next 24h</div><div style="font-size:13px;font-weight:700;color:#7dd3fc">${formatSnow(item.snow24hIn, units, true)}</div></div>
+          <div><div style="font-size:10px;color:#8391a7">5-Day</div><div style="font-size:13px;font-weight:800;color:#22d3ee">${formatSnow(item.snow5dIn, units, true)}</div></div>
+          <div><div style="font-size:10px;color:#8391a7">15-Day</div><div style="font-size:13px;font-weight:700;color:#fbbf24">${formatSnow(item.snow15dIn, units, true)}</div></div>
         </div>
         ${
           item.powderQuality
@@ -791,6 +791,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
 
   return (
     <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-3 sm:space-y-3.5">
+      <h1 className="sr-only">Snow, radar and avalanche map</h1>
       {/* Row 1: Metric Pins + Region Jumps + Basemap & 3D Terrain */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 bg-slate-900/85 border border-slate-800 rounded-2xl p-2.5 sm:p-3">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-touch">
@@ -1062,6 +1063,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
               </div>
               <input
                 type="range"
+                aria-label="Radar time"
                 min={0}
                 max={Math.max(0, radarFrames.length - 1)}
                 value={frameIdx}

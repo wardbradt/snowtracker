@@ -316,7 +316,7 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({
                   href={z.link}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 font-semibold"
+                  className="inline-flex items-center gap-1 py-2 -my-2 text-sky-400 hover:text-sky-300 font-semibold"
                 >
                   Full Bulletin <ExternalLink className="w-3 h-3" />
                 </a>
