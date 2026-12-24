@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { computeFirstChairBrief } from '../server/services/mountainOps.ts';
+import { fetchAvalancheForecasterBrief } from '../server/services/forecasters.ts';
+import { fetchResortDetail } from '../server/services/openMeteo.ts';
+import { hours, json, resort, withFetch } from './helpers.ts';
+
+const pin = (lat: number, lon: number, region: 'colorado' | 'europe') => ({
+  ...resort('snowbird'), id: `custom-${lat}-${lon}`, isCustom: true, country: '', region, lat, lon,
+});
+
+const farZone = {
+  id: 1,
+  geometry: { type: 'Polygon', coordinates: [[[-106, 39], [-105, 39], [-105, 40], [-106, 40], [-106, 39]]] },
+  properties: { name: 'Far', center: 'Far', center_id: 'CAIC', state: 'CO', danger: 'low', danger_level: 1, color: '#0f0' },
+};
+
+test('a pin says so when a bulletin that may cover it could not be read', async () => {
+  // Avalanche Canada is down. The other feeds answer, but have no zone near either pin.
+  await withFetch(
+    [
+      [/avalanche\.org/, json({ features: [farZone] })],
+      [/avalanche\.ca/, json({}, 503)],
+      [/slf\.ch|gitlab\.com/, json({ features: [] })],
+      [/avalanche\.report/, json({ bulletins: [] })],
+    ],
+    async () => {
+      const canada = await fetchAvalancheForecasterBrief(pin(50.1, -122.9, 'colorado'));
+      assert.equal(canada?.danger, 'unavailable');
+      assert.equal(canada?.centerName, 'Avalanche Canada');
+      assert.equal(await fetchAvalancheForecasterBrief(pin(45.9, 6.9, 'europe')), null);
+    }
+  );
+});
+
+test('the morning briefing carries the snow level of that morning', () => {
+  const hourly = hours(30, { snowLevelFt: 7000 });
+  hourly[21].snowLevelFt = 4000;
+  // Hour 12 is now, so the next 9 AM is 21 hours later.
+  hourly.forEach((h, i) => (h.time = `2026-01-1${i < 12 ? 0 : 1}T${String((i + 12) % 24).padStart(2, '0')}:00`));
+  const brief = computeFirstChairBrief({ hourly, nowIndex: 0, resort: resort('snowbird'), snotel: null });
+  assert.equal(brief?.firstChairSnowLevelFt, 4000);
+});
+
+test("a visitor's pin name is not shown to someone else who opens the same spot", async () => {
+  const time = Array.from({ length: 11 * 24 }, (_, i) =>
+    new Date(Math.floor(Date.now() / 86_400_000 - 1) * 86_400_000 + i * 3_600_000).toISOString().slice(0, 16)
+  );
+  const model = (name: string, value: number) => ({ [`${name}_gfs_seamless`]: time.map(() => value) });
+  const forecast = {
+    utc_offset_seconds: 0,
+    hourly: {
+      time,
+      ...model('temperature_2m', 20), ...model('relative_humidity_2m', 80), ...model('precipitation', 0),
+      ...model('snowfall', 0), ...model('wind_speed_10m', 5),
+    },
+  };
+  await withFetch(
+    [[/open-meteo\.com\/v1\/forecast\?.*relative_humidity/, json(forecast)], [/./, json({}, 503)]],
+    async () => {
+      const at = pin(45.9, 6.9, 'europe');
+      const first = await fetchResortDetail({ ...at, name: 'Our secret couloir' });
+      const second = await fetchResortDetail({ ...at, name: 'Pin 45.90' });
+      assert.equal(first.resort.name, 'Our secret couloir');
+      assert.equal(second.resort.name, 'Pin 45.90');
+    }
+  );
+});

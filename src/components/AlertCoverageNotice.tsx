@@ -2,7 +2,7 @@ import type { Resort } from '../../shared/types.ts';
 
 function officialSource(resort: Resort): { name: string; url: string } {
   if (resort.country === 'CA') return { name: 'Environment Canada', url: 'https://weather.gc.ca/warnings/index_e.html' };
-  if (resort.country === 'JP') return { name: 'JMA', url: 'https://www.jma.go.jp/bosai/warning/#lang=en' };
+  if (resort.region === 'japan') return { name: 'JMA', url: 'https://www.jma.go.jp/bosai/warning/#lang=en' };
   if (resort.region === 'europe') return { name: 'MeteoAlarm', url: 'https://meteoalarm.org/' };
   return { name: 'the national weather service there', url: 'https://severeweather.wmo.int/' };
 }

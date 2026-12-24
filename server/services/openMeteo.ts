@@ -629,7 +629,8 @@ export async function fetchResortDetail(
   const profile = getModelProfileForLocation(resort);
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = getExtendedModelsParamForProfile(profile);
-  const cacheKey = `resort-detail:v11:${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  // The answer contains the name, and for a pin the visitor chose it.
+  const cacheKey = `resort-detail:v12:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   return cache.getOrSet(cacheKey, 15 * 60 * 1000, async () => {
     const hourlyUrl =
@@ -825,12 +826,15 @@ export async function fetchResortDetail(
       snotel,
     });
 
-    const windHolds = computeLiftWindHolds({
-      resort,
-      hourly: hourlyPoints,
-      nowIndex: nowIdx,
-      queriedElevationFt,
-    });
+    // A map pin has no lifts.
+    const windHolds = resort.isCustom
+      ? []
+      : computeLiftWindHolds({
+          resort,
+          hourly: hourlyPoints,
+          nowIndex: nowIdx,
+          queriedElevationFt,
+        });
 
     const aspectGuidance = computeAspectGuidance({
       resort,

@@ -14,6 +14,7 @@ import {
   geocodeLocation,
   refreshAllSnapshots,
 } from './services/openMeteo.ts';
+import { getModelProfileForLocation } from './services/snowEngine.ts';
 import { checkCronSecret } from './services/cronAuth.ts';
 import { fetchDailySnowReports } from './services/nws.ts';
 import { fetchAvalancheReport } from './services/avalanche.ts';
@@ -91,9 +92,9 @@ function parsePoint(query: Request['query']): { lat: number; lon: number } | nul
 
 app.get('/api/custom-forecast', async (req, res) => {
   const point = parsePoint(req.query);
-  const name = String(req.query.name ?? 'Custom Mountain Location');
-  const state = String(req.query.state ?? '');
-  const country = String(req.query.country ?? 'US').toUpperCase();
+  const name = String(req.query.name ?? 'Custom Mountain Location').slice(0, 80);
+  const state = String(req.query.state ?? '').slice(0, 80);
+  const country = String(req.query.country ?? '').toUpperCase();
   if (!point) {
     res.status(400).json({ error: 'Valid lat and lon are required' });
     return;
@@ -112,12 +113,14 @@ app.get('/api/custom-forecast', async (req, res) => {
   }
   elevationFt = Math.max(0, Math.min(20000, elevationFt));
 
+  const profile = getModelProfileForLocation({ lat, lon });
   const customResort: Resort = {
     id: `custom-${lat.toFixed(3)}-${lon.toFixed(3)}`,
     name,
-    state: state || 'Custom',
+    state,
     country,
-    region: 'colorado',
+    // Only Europe and Japan matter to a pin: they decide which weather service it points to.
+    region: profile === 'north-america' ? 'colorado' : profile,
     regionLabel: 'Custom Pin',
     pass: 'Independent',
     lat,

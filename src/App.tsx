@@ -113,7 +113,7 @@ function parseRoute(pathname: string, search = ''): ParsedRoute {
     if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
       const name = sp.get('name') || `Pin ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
       const elev = parseFloat(sp.get('elev') ?? '');
-      const countryCode = (sp.get('country') || 'US').toUpperCase();
+      const countryCode = (sp.get('country') ?? '').toUpperCase();
       const admin1 = sp.get('state') || undefined;
       return {
         tab: 'forecasts',
@@ -154,7 +154,8 @@ function routePathFor(
       lon: String(Math.round(custom.lon * 10000) / 10000),
       name: custom.name,
       ...(custom.elevationFt === null ? {} : { elev: String(Math.round(custom.elevationFt)) }),
-      country: custom.countryCode || 'US',
+      // A pin dropped on the map has no country.
+      ...(custom.countryCode ? { country: custom.countryCode } : {}),
       ...(custom.admin1 ? { state: custom.admin1 } : {}),
     });
     return `/custom?${q.toString()}`;

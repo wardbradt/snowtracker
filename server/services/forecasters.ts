@@ -1,3 +1,4 @@
+import { getModelProfileForLocation } from './snowEngine.ts';
 import type {
   AvalancheFeedId,
   AvalancheForecasterBrief,
@@ -137,11 +138,16 @@ async function fetchAvalancheProduct(
   }
 }
 
-/** The feed that covers a resort, used to say so when it is down. */
-function feedIdFor(resort: Resort): AvalancheFeedId | null {
-  if (resort.eawsRegionId) return resort.eawsRegionId.startsWith('CH-') ? 'slf' : 'euregio';
-  if (resort.country === 'US') return 'us';
-  return resort.country === 'CA' ? 'canada' : null;
+/** The feeds that may cover a place, used to say so when one is down. */
+function feedIdsFor(resort: Resort): AvalancheFeedId[] {
+  if (resort.eawsRegionId) return [resort.eawsRegionId.startsWith('CH-') ? 'slf' : 'euregio'];
+  if (resort.isCustom) {
+    // The country of a map pin is not known.
+    const profile = getModelProfileForLocation(resort);
+    return profile === 'japan' ? [] : profile === 'europe' ? ['slf', 'euregio'] : ['us', 'canada'];
+  }
+  if (resort.country === 'US') return ['us'];
+  return resort.country === 'CA' ? ['canada'] : [];
 }
 
 export async function fetchAvalancheForecasterBrief(
@@ -179,8 +185,11 @@ export async function fetchAvalancheForecasterBrief(
     };
   }
 
-  const feed = AVALANCHE_FEEDS.find((f) => f.id === feedIdFor(resort));
-  if (feed && report?.feeds.find((f) => f.id === feed.id)?.state !== 'ok') {
+  const mayCover = feedIdsFor(resort);
+  const feed = AVALANCHE_FEEDS.find(
+    (f) => mayCover.includes(f.id) && report?.feeds.find((state) => state.id === f.id)?.state !== 'ok'
+  );
+  if (feed) {
     return {
       centerName: feed.name,
       zoneName: resort.regionLabel,

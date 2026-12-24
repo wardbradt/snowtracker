@@ -39,8 +39,9 @@ Reliability and speed
 10. ~~Main bundle is about 2 MB and nothing is compressed~~ done
 11. ~~"PWA Push Notifications" only fire while the app is open~~ now says so; real push is a proposal
 
-Found while reading, not yet confirmed
-- Server-written sentences use inches, °F and mph for metric users
+Found while reading
+- ~~Server-written sentences use inches, °F and mph for metric users~~ done
+- ~~Map pins look like resorts~~ done
 
 ## Done
 
@@ -126,6 +127,16 @@ Found while reading, not yet confirmed
 - **Backtest.** `npm run backtest` compares archived forecasts with 13 SNOTEL stations. Held-out error of the resort
   page blend one day ahead: 1.00" a day, best single model 1.15", plain average 1.13". Equal weights with the
   app's snow ratios tie. Results and limits: `docs/backtest.md`. Test: `tests/backtest.test.ts`.
+- **Map pins.** A pin showed "Base 7,500 ft → Summit 10,500 ft (3,000 ft vert)", lift wind holds and a webcam card,
+  all invented, and every pin was labeled US. Now it shows its own height, "1,500 ft lower" and "1,500 ft higher",
+  and no lift or webcam cards. A pin in the Alps links to MeteoAlarm. Where no avalanche bulletin applies, the page
+  says so and that this does not mean low danger; when a feed that may cover the pin is down, it says that.
+- **Pin names leaked between visitors.** The cached forecast kept the first visitor's name for a spot and showed it
+  to everyone who opened the same coordinates. The name is part of the cache key now.
+- **Morning briefing snow level.** The "Tomorrow 9:00 AM" card showed the snow level of the current hour (853 m at
+  Mt. Baker while its own text said 518 m). Both use 9 AM now.
+- **Metric sentences.** The forecaster briefing, powder and surface notes convert inches, °F, mph and feet. Quotes from
+  NWS forecasters stay as written. Tests: `tests/pins.test.ts`, `tests/units.test.ts`.
 
 ## Decisions
 

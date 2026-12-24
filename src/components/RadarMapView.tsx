@@ -440,7 +440,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
               id: `pin-${lat.toFixed(3)}-${lon.toFixed(3)}`,
               name: `Pin ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`,
               country: 'Custom',
-              countryCode: 'US',
+              countryCode: '',
               lat,
               lon,
               elevationFt: elevFt,

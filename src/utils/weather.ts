@@ -1,4 +1,4 @@
-import type { Confidence, UnitSystem } from '../../shared/types.ts';
+import type { Confidence, ElevationBand, Resort, UnitSystem } from '../../shared/types.ts';
 
 export const IN_TO_CM = 2.54;
 export const IN_TO_MM = 25.4;
@@ -99,6 +99,21 @@ export function formatElevation(ft: number | null, units: UnitSystem = 'imperial
   if (ft === null) return '—';
   if (units === 'metric') return `${Math.round(ft * FT_TO_M).toLocaleString()} m`;
   return `${Math.round(ft).toLocaleString()} ft`;
+}
+
+/**
+ * What to call an elevation band. A map pin has no base or summit, only heights below and above it.
+ */
+export function bandLabel(
+  resort: Pick<Resort, 'isCustom' | 'baseElevationFt' | 'midElevationFt' | 'summitElevationFt'>,
+  band: ElevationBand,
+  units: UnitSystem = 'imperial'
+): string {
+  if (!resort.isCustom) return { base: 'Base', mid: 'Mid-Mtn', summit: 'Summit' }[band];
+  if (band === 'mid') return 'Pin';
+  return band === 'base'
+    ? `${formatElevation(resort.midElevationFt - resort.baseElevationFt, units)} lower`
+    : `${formatElevation(resort.summitElevationFt - resort.midElevationFt, units)} higher`;
 }
 
 export function formatElevationShort(ft: number | null, units: UnitSystem = 'imperial'): string {
@@ -205,4 +220,18 @@ export function confidenceBadgeClass(c: Confidence): string {
   if (c === 'High') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
   if (c === 'Medium') return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
   return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+}
+
+/** Converts the amounts in a sentence written by our server, which always writes inches, °F, mph and feet. */
+export function textInUnits(text: string, units: UnitSystem): string {
+  // Quotes from NWS forecasters stay as they were written.
+  if (units !== 'metric' || text.startsWith('NWS ')) return text;
+  return text
+    .replace(/(-?\d+)°–(-?\d+)°F/g, (_, a, b) => `${convertTemp(Number(a), units)}°–${formatTemp(Number(b), units)}`)
+    .replace(/(-?\d[\d,]*(?:\.\d+)?)("|°F| mph| ft\b)/g, (_, digits: string, unit: string) => {
+      const n = Number(digits.replaceAll(',', ''));
+      if (unit === '"') return formatSnow(n, units);
+      if (unit === '°F') return formatTemp(n, units);
+      return unit === ' mph' ? formatWind(n, units) : formatElevation(n, units);
+    });
 }

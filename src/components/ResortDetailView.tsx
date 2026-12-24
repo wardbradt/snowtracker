@@ -52,6 +52,7 @@ import type {
 } from '../../shared/types.ts';
 import { getCustomForecast, getResortDetail } from '../api.ts';
 import {
+  bandLabel,
   confidenceBadgeClass,
   convertElevation,
   convertSnow,
@@ -70,13 +71,14 @@ import {
   formatTemp,
   formatWind,
   formatWindShort,
+  MI_TO_KM,
   snowHeatColor,
   snowTextClass,
   snowUnitSuffix,
+  textInUnits,
   weatherCodeLabel,
   windDirectionLabel,
   windUnitSuffix,
-  MI_TO_KM,
 } from '../utils/weather.ts';
 import { currentRating } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
@@ -152,7 +154,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               lon: customLocation.lon,
               name: customLocation.name,
               state: customLocation.admin1 ?? customLocation.countryCode,
-              country: customLocation.countryCode || 'US',
+              country: customLocation.countryCode,
               elevationFt: customLocation.elevationFt,
               band,
             })
@@ -320,7 +322,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               {resort.name}
             </h1>
             <span className="text-sm font-medium text-slate-400">
-              {resort.state} · {resort.regionLabel}
+              {[resort.state, resort.regionLabel].filter(Boolean).join(' · ')}
             </span>
             {!resort.isCustom && (
               <span className="text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">
@@ -396,11 +398,12 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </div>
           <p className="text-xs text-slate-400 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
-              Base {formatElevation(resort.baseElevationFt, units)} → Summit{' '}
-              {formatElevation(resort.summitElevationFt, units)} ({formatElevation(resort.verticalFt, units)} vert)
+              {resort.isCustom
+                ? `Pin at ${formatElevation(resort.midElevationFt, units)}`
+                : `Base ${formatElevation(resort.baseElevationFt, units)} → Summit ${formatElevation(resort.summitElevationFt, units)} (${formatElevation(resort.verticalFt, units)} vert)`}
             </span>
             <span className="text-cyan-300 font-medium">
-              Forecasting at {formatElevation(data.queriedElevationFt, units)} ({data.elevationBand}) · Local {data.localTimeIso.slice(11, 16)}
+              Forecasting at {formatElevation(data.queriedElevationFt, units)} ({bandLabel(resort, data.elevationBand, units)}) · Local {data.localTimeIso.slice(11, 16)}
             </span>
             <DataAge at={data.generatedAt} />
           </p>
@@ -410,9 +413,9 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
         <div className="w-full lg:w-auto grid grid-cols-3 lg:flex items-center gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
           {(
             [
-              { id: 'base', label: 'Base', ft: resort.baseElevationFt },
-              { id: 'mid', label: 'Mid-Mtn', ft: resort.midElevationFt },
-              { id: 'summit', label: 'Summit', ft: resort.summitElevationFt },
+              { id: 'base', ft: resort.baseElevationFt },
+              { id: 'mid', ft: resort.midElevationFt },
+              { id: 'summit', ft: resort.summitElevationFt },
             ] as const
           ).map((b) => {
             const active = data.elevationBand === b.id;
@@ -430,7 +433,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 border border-transparent'
                 }`}
               >
-                <div className="text-xs font-semibold leading-tight">{b.label}</div>
+                <div className="text-xs font-semibold leading-tight">{bandLabel(resort, b.id, units)}</div>
                 <div className="text-[11px] font-mono-num text-slate-400 mt-0.5">
                   {formatElevation(b.ft, units)}
                 </div>
@@ -445,7 +448,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           <span>
             {band === data.elevationBand
               ? 'This forecast could not be refreshed. '
-              : `The ${band} forecast could not be loaded, so this is still the ${data.elevationBand} forecast. `}
+              : `The forecast for ${bandLabel(resort, band, units)} could not be loaded, so this is still ${bandLabel(resort, data.elevationBand, units)}. `}
             <DataAge at={data.generatedAt} staleAfterMinutes={0} />
           </span>
           <button
@@ -541,7 +544,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           <div>
             <div className="text-[9.5px] sm:text-[10px] text-slate-500 uppercase">Snow Level</div>
             <div className="text-xs sm:text-sm font-bold text-sky-300">
-              {formatElevation(current.snowLevelFt, units)}
+              {formatElevation(firstChair.firstChairSnowLevelFt, units)}
             </div>
           </div>
         </div>
@@ -648,7 +651,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-400 mt-1 line-clamp-2">{data.powderQuality5d.summary}</p>
+              <p className="text-xs text-slate-400 mt-1 line-clamp-2">{textInUnits(data.powderQuality5d.summary, units)}</p>
             </>
           ) : (
             <p className="text-xs text-slate-400 mt-1.5">Not available without a full 5-day forecast.</p>
@@ -712,7 +715,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-white">{eb.label}</span>
+                        <span className="text-xs font-bold text-white">{bandLabel(resort, eb.band, units)}</span>
                         <span className="text-[11px] font-mono-num text-slate-400">
                           {formatElevation(eb.elevationFt, units)}
                         </span>
@@ -962,7 +965,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 Wet-Bulb Snow Level vs Elevations (72h)
               </h3>
               <p className="text-xs text-slate-400 mb-3">
-                Base ({formatElevation(resort.baseElevationFt, units)}) · Summit ({formatElevation(resort.summitElevationFt, units)})
+                {bandLabel(resort, 'base', units)} ({formatElevation(resort.baseElevationFt, units)}) ·{' '}
+                {bandLabel(resort, 'summit', units)} ({formatElevation(resort.summitElevationFt, units)})
               </p>
               <div className="h-56 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -986,8 +990,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }}
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <ReferenceLine yAxisId="elev" y={baseElevDisp} stroke="#34d399" strokeDasharray="4 4" label={{ value: 'Base', fill: '#34d399', fontSize: 10, position: 'insideBottomLeft' }} />
-                    <ReferenceLine yAxisId="elev" y={summitElevDisp} stroke="#a78bfa" strokeDasharray="4 4" label={{ value: 'Summit', fill: '#a78bfa', fontSize: 10, position: 'insideTopLeft' }} />
+                    <ReferenceLine yAxisId="elev" y={baseElevDisp} stroke="#34d399" strokeDasharray="4 4" label={{ value: bandLabel(resort, 'base', units), fill: '#34d399', fontSize: 10, position: 'insideBottomLeft' }} />
+                    <ReferenceLine yAxisId="elev" y={summitElevDisp} stroke="#a78bfa" strokeDasharray="4 4" label={{ value: bandLabel(resort, 'summit', units), fill: '#a78bfa', fontSize: 10, position: 'insideTopLeft' }} />
                     <Area yAxisId="elev" type="monotone" dataKey="snowLevelDisp" name={`Snow Level (${units === 'metric' ? 'm' : 'ft'})`} stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.12} strokeWidth={2} />
                     <Line yAxisId="temp" type="monotone" dataKey="wetBulbDisp" name={`Wet-Bulb (${units === 'metric' ? '°C' : '°F'})`} stroke="#22d3ee" dot={false} strokeWidth={1.8} />
                     <Line yAxisId="temp" type="monotone" dataKey="tempDisp" name={`Air Temp (${units === 'metric' ? '°C' : '°F'})`} stroke="#fb7185" dot={false} strokeWidth={1.3} strokeDasharray="3 3" />
@@ -1009,48 +1013,52 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
       {/* TAB 2: LIVE OPS, WEBCAMS, WIND HOLDS, ROADS & ASPECT GUIDANCE */}
       {subTab === 'ops' && (
         <div className="space-y-6">
-          <LiveOpsAndWebcamsCard
-            liveReport={liveReport}
-            localTimeIso={data.localTimeIso}
-            webcams={webcams}
-            resortName={resort.name}
-            webcamFallbackUrl={resort.webcamUrl}
-          />
+          {!resort.isCustom && (
+            <LiveOpsAndWebcamsCard
+              liveReport={liveReport}
+              localTimeIso={data.localTimeIso}
+              webcams={webcams}
+              resortName={resort.name}
+              webcamFallbackUrl={resort.webcamUrl}
+            />
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Lift Zone Wind Holds */}
-            <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
-              <div>
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <Wind className="w-4 h-4 text-indigo-400" /> Zone-by-Zone Lift Wind Hold Predictor
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Estimated from elevation-scaled ridge gusts over the next 12–24 hours
-                </p>
-              </div>
-              <div className="space-y-3">
-                {windHolds.map((z) => (
-                  <div
-                    key={z.zoneName}
-                    className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-bold text-white">{z.zoneName}</div>
-                        <div className="text-xs text-slate-400">{z.lifts}</div>
+            {/* Lift Zone Wind Holds. A map pin has no lifts. */}
+            {windHolds.length > 0 && (
+              <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+                <div>
+                  <h2 className="text-base font-bold text-white flex items-center gap-2">
+                    <Wind className="w-4 h-4 text-indigo-400" /> Zone-by-Zone Lift Wind Hold Predictor
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Estimated from elevation-scaled ridge gusts over the next 12–24 hours
+                  </p>
+                </div>
+                <div className="space-y-3">
+                  {windHolds.map((z) => (
+                    <div
+                      key={z.zoneName}
+                      className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-bold text-white">{z.zoneName}</div>
+                          <div className="text-xs text-slate-400">{z.lifts}</div>
+                        </div>
+                        <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${riskPill(z.next12hRisk)}`}>
+                          {z.next12hRisk}
+                        </span>
                       </div>
-                      <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${riskPill(z.next12hRisk)}`}>
-                        {z.next12hRisk}
-                      </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num text-slate-400 pt-1 border-t border-slate-800/70">
+                        <span>24h Peak Gust: <strong className="text-slate-200">{formatWind(z.peakGust24hMph, units)}</strong> (hold ~{formatWind(z.holdThresholdMph, units)})</span>
+                        <span className="text-sky-300 font-sans">{z.clearingWindow}</span>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num text-slate-400 pt-1 border-t border-slate-800/70">
-                      <span>24h Peak Gust: <strong className="text-slate-200">{formatWind(z.peakGust24hMph, units)}</strong> (hold ~{formatWind(z.holdThresholdMph, units)})</span>
-                      <span className="text-sky-300 font-sans">{z.clearingWindow}</span>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Road & Canyon Access + Aspect Guide */}
             <div className="space-y-6">
@@ -1113,7 +1121,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <Car className="w-4 h-4 text-slate-400" /> Highway Access
                   </h2>
                   <p className="text-xs text-slate-400 mt-1">
-                    Road status is not available for this resort. Live chain controls cover Palisades Tahoe, Heavenly, Kirkwood and Mammoth. Snowbird and Alta have a forecast-based risk estimate.
+                    Road status is not available for this {resort.isCustom ? 'place' : 'resort'}. Live chain controls cover Palisades Tahoe, Heavenly, Kirkwood and Mammoth. Snowbird and Alta have a forecast-based risk estimate.
                   </p>
                 </div>
               )}
@@ -1138,7 +1146,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <div className="text-base font-bold text-amber-300 mt-0.5">{aspectGuidance.scouredAspects}</div>
                   </div>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed">{aspectGuidance.surfaceNote}</p>
+                <p className="text-xs text-slate-300 leading-relaxed">{textInUnits(aspectGuidance.surfaceNote, units)}</p>
               </div>
               )}
             </div>
@@ -1157,7 +1165,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={wUnit} />
                   <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <ReferenceLine y={windHoldRefLine} stroke="#f59e0b" strokeDasharray="3 3" label={{ value: 'Wind Hold Zone', fill: '#f59e0b', fontSize: 10, position: 'insideTopRight' }} />
+                  <ReferenceLine y={windHoldRefLine} stroke="#f59e0b" strokeDasharray="3 3" label={{ value: resort.isCustom ? 'Strong wind' : 'Wind Hold Zone', fill: '#f59e0b', fontSize: 10, position: 'insideTopRight' }} />
                   <Line type="monotone" dataKey="windDisp" name={`Sustained (${units === 'metric' ? 'km/h' : 'mph'})`} stroke="#818cf8" dot={false} strokeWidth={2} />
                   <Line type="monotone" dataKey="gustDisp" name={`Gusts (${units === 'metric' ? 'km/h' : 'mph'})`} stroke="#f59e0b" dot={false} strokeWidth={1.5} strokeDasharray="4 2" />
                 </LineChart>
@@ -1178,13 +1186,13 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               </span>
             </div>
             <h2 className="text-lg font-extrabold text-white">
-              {localForecasters.apexSynthesis.headline}
+              {textInUnits(localForecasters.apexSynthesis.headline, units)}
             </h2>
             <ul className="space-y-2">
               {localForecasters.apexSynthesis.bullets.map((b, i) => (
                 <li key={i} className="text-sm text-slate-200 leading-relaxed flex items-start gap-2">
                   <span className="text-cyan-400 mt-0.5">•</span>
-                  <span>{b}</span>
+                  <span>{textInUnits(b, units)}</span>
                 </li>
               ))}
             </ul>
@@ -1192,6 +1200,24 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Avalanche Center Named Forecaster Brief */}
+            {!avyBrief && (
+              <div className="rounded-2xl bg-slate-900/85 border border-slate-800 p-5">
+                <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-amber-400" /> No avalanche rating for this place
+                </h3>
+                <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                  None of the bulletins this app reads covers it. That does not mean the danger is low.{' '}
+                  <a
+                    href={resort.region === 'europe' ? 'https://www.avalanches.org/' : 'https://avalanche.org/'}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-sky-300 underline"
+                  >
+                    Look for a local bulletin
+                  </a>
+                </p>
+              </div>
+            )}
             {avyBrief && avyRating && (
               <div className="rounded-2xl bg-slate-900/85 border border-slate-800 p-5 space-y-3">
                 <div className="flex items-start justify-between gap-3">

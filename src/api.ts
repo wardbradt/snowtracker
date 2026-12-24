@@ -68,7 +68,7 @@ export async function getCustomForecast(params: {
     lon: String(params.lon),
     name: params.name,
     state: params.state ?? '',
-    country: params.country ?? 'US',
+    country: params.country ?? '',
     ...(params.elevationFt === null ? {} : { elevationFt: String(params.elevationFt) }),
     band: params.band ?? 'mid',
   });
