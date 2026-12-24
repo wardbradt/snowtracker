@@ -385,10 +385,14 @@ export function computeConfidence(values: number[]): Confidence | null {
   return 'Low';
 }
 
-/** The lowest and highest model. One model alone has no spread to show. */
-export function modelRange(totals: number[]): { min: number | null; max: number | null } {
+/**
+ * The lowest and highest forecast. One model alone has no spread to show. The blend counts too: it also
+ * uses models that end within the period, so it can lie outside the models that cover all of it.
+ */
+export function modelRange(totals: number[], blend: number | null): { min: number | null; max: number | null } {
   if (totals.length < 2) return { min: null, max: null };
-  return { min: round1(Math.min(...totals)), max: round1(Math.max(...totals)) };
+  const all = blend === null ? totals : [...totals, blend];
+  return { min: round1(Math.min(...all)), max: round1(Math.max(...all)) };
 }
 
 export function round1(n: number): number {
@@ -724,7 +728,7 @@ export function buildApexForecast(params: {
         ? tempSnowWeighted / slrWeightTotal
         : (tempHighF + tempLowF) / 2;
 
-    const range = modelRange(validModelTotals);
+    const range = modelRange(validModelTotals, snowIn);
 
     return {
       date,

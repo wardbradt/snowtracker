@@ -271,6 +271,14 @@ Found while reading
   0.29" for the blend. The Snow reports table and the 24h report alert use these figures. One more past day is
   requested, so the 15-day report is also there between midnight and 6 AM.
 
+- **Comparing resorts a day apart, and typing alert limits.** Between Colorado and Japan the default dates covered a day
+  that each resort lacks, so every total was a dash. They now start with the shared days (Snowbird 35", Niseko 59").
+  Per-resort alert limits applied their minimum on each key, so typing 12 gave 22. They are now saved on leaving the
+  field, which also stops the 2 of "20" from sending alerts. Checked with typed keys in Chrome, in inches and cm.
+- **A total inside its own range.** Alpine models end after two to five days and count in the blend only that long, so
+  six pages showed a 5-day total below every full model (Andermatt 6.5" beside 8.8"–10.8"). The range now includes the
+  blend.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

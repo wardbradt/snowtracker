@@ -673,7 +673,7 @@ export async function fetchResortDetail(
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = getExtendedModelsParamForProfile(profile);
   // The answer contains the name, and for a pin the visitor chose it.
-  const cacheKey = `resort-detail:v16:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v17:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   // Alerts and roads change quickly and have their own short limits on old answers. They are not part
   // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.
@@ -863,7 +863,7 @@ export async function fetchResortDetail(
       .filter((m) => m.id !== 'apex')
       .map((m) => m.total5dIn)
       .filter((v): v is number => v !== null);
-    const { min: next5dMinIn, max: next5dMaxIn } = modelRange(model5dTotals);
+    const { min: next5dMinIn, max: next5dMaxIn } = modelRange(model5dTotals, next5dIn);
 
     const first5Days = daysAhead.slice(0, todayLeft ? 5 : 4);
     const totalRain5d = first5Days.reduce((a, d) => a + d.rainIn, 0);
@@ -1155,8 +1155,6 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
         )
       )
       .filter((v) => v !== null);
-    const { min: snow5dMinIn, max: snow5dMaxIn } = modelRange(validModelSums);
-
     const hourlySnow = payload.hourly
       ? spreadDailySnowOverHours(
           payload.hourly,
@@ -1172,6 +1170,7 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
     const midSnow = timeline.next15.map((d) => d.snowIn);
     const summitSnow = timeline.next15.map((d) => d.summitSnowIn);
     const snow5dIn = sumDaysAhead(midSnow, 5, todayLeftShare);
+    const { min: snow5dMinIn, max: snow5dMaxIn } = modelRange(validModelSums, snow5dIn);
     const past15dSnow = sumDays(timeline.past15.map((d) => d.snowIn), 15);
     const seasonSnowIn = snotelEntry?.seasonSnowIn ?? null;
 
@@ -1251,7 +1250,7 @@ export async function fetchLeaderboard(wait = false): Promise<Snapshot<ResortLea
   const { freshMs } = LEADERBOARD_LIMITS;
   const [list, alertsByResort] = await Promise.all([
     persistentCache.getOrRefresh(
-      'leaderboard-v16.json',
+      'leaderboard-v17.json',
       wait ? { freshMs, maxStaleMs: freshMs, maxFallbackMs: freshMs } : LEADERBOARD_LIMITS,
       computeLeaderboardLive
     ),

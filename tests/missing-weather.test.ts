@@ -6,7 +6,7 @@ import {
   fetchResortDetail,
   spreadDailySnowOverHours,
 } from '../server/services/openMeteo.ts';
-import { buildApexForecast } from '../server/services/snowEngine.ts';
+import { buildApexForecast, modelRange } from '../server/services/snowEngine.ts';
 import { computeFirstChairBrief } from '../server/services/mountainOps.ts';
 import { evaluateResortAlert } from '../src/components/PowderAlertModal.tsx';
 import { hours, json, resort, withFetch } from './helpers.ts';
@@ -169,4 +169,9 @@ test('the 15-day total for the base does not count mid-mountain snow on days 11 
   const late = detail.totals.next15dIn! - detail.totals.next10dIn!;
   const lateAtMid = detail.timeline.next15.slice(10).reduce((a, d) => a + d.snowIn!, 0);
   assert.ok(late > 0 && late < lateAtMid * 0.95, `${late} at the base, ${lateAtMid} at mid-mountain`);
+});
+
+test('a range contains the forecast that it belongs to', () => {
+  assert.deepEqual(modelRange([8.8, 10.8], 6.5), { min: 6.5, max: 10.8 });
+  assert.deepEqual(modelRange([8.8], 6.5), { min: null, max: null });
 });
