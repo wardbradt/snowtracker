@@ -1,3 +1,4 @@
+import { completeSum } from '../../shared/weatherExplorer.ts';
 import type {
   DailyForecastPoint,
   HourlyForecastPoint,
@@ -148,7 +149,7 @@ const JAPAN_WEATHER_MODELS: WeatherModelConfig[] = [
 ];
 
 export function getModelProfileForLocation(
-  resort: Pick<Resort, 'region' | 'lat' | 'lon'>
+  resort: Pick<Resort, 'lat' | 'lon'> & Partial<Pick<Resort, 'region'>>
 ): ModelProfile {
   if (
     resort.region === 'europe' ||
@@ -662,16 +663,7 @@ export function buildApexForecast(params: {
       if (h.weatherCode > worstCode) worstCode = h.weatherCode;
     }
 
-    const modelSnow: Record<WeatherModelId, number> = {
-      ncep_nbm_conus: 0,
-      ecmwf_ifs025: 0,
-      gfs_seamless: 0,
-      gem_seamless: 0,
-      icon_seamless: 0,
-      meteoswiss_icon_seamless: 0,
-      meteofrance_seamless: 0,
-      jma_seamless: 0,
-    };
+    const modelSnow: DailyForecastPoint['modelSnow'] = {};
     const validModelTotals: number[] = [];
 
     for (const m of profileModels) {
@@ -684,12 +676,10 @@ export function buildApexForecast(params: {
           count++;
         }
       }
-      if (count >= 6) {
+      if (count === indices.length) {
         const rounded = round1(sum);
         modelSnow[m.id] = rounded;
         validModelTotals.push(rounded);
-      } else {
-        modelSnow[m.id] = round1(snowIn);
       }
     }
 
@@ -737,8 +727,10 @@ export function buildApexForecast(params: {
     });
   }
 
-  const sumRange = (arr: number[], days: number) =>
-    round1(arr.slice(0, days).reduce((a, b) => a + b, 0));
+  const sumRange = (arr: (number | null)[], days: number) => {
+    const sum = completeSum(arr.slice(0, days), days);
+    return sum == null ? null : round1(sum);
+  };
 
   const activeModels = profileModels.filter((m) =>
     modelHourlySnow[m.id].some((v) => Number.isFinite(v))
@@ -781,7 +773,7 @@ export function buildApexForecast(params: {
       dailySnow: apexDaily,
     },
     ...(activeModels.length > 0 ? activeModels : profileModels).map((m) => {
-      const dailySnow = dailyPoints.map((d) => d.modelSnow[m.id]);
+      const dailySnow = dailyPoints.map((d) => d.modelSnow[m.id] ?? null);
       return {
         id: m.id,
         name: m.name,

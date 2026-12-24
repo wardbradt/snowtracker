@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   GitCompareArrows,
@@ -60,20 +60,24 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  const chartData = useMemo(() => {
-    if (items.length === 0) return [];
-    const days = items[0].timeline?.next15?.slice(0, 10) ?? [];
-    return days.map((d, idx) => {
-      const row: Record<string, string | number> = {
-        date: formatShortDate(d.date),
-      };
-      for (const item of items) {
-        const val = item.timeline?.next15?.[idx]?.snowIn ?? 0;
-        row[item.resort.id] = convertSnow(val, units);
-      }
-      return row;
-    });
-  }, [items, units]);
+  const [period, setPeriod] = useState<'past15' | 'next15'>('next15');
+  const [summit, setSummit] = useState(false);
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  // Align by local calendar date, even if Japan is a day ahead of North America.
+  const dates = useMemo(() => [...new Set(items.flatMap(i =>
+    i.timeline[period].map(day => day.date)))].sort(), [items, period]);
+  const start = dates.includes(from) ? from : dates[0];
+  const end = dates.includes(until) && until >= start ? until : dates.at(-1)!;
+  const selected = dates.filter(date => date >= start && date <= end);
+  const chartData = selected.map(date => {
+    const row: Record<string, string | number> = { date: formatShortDate(date) };
+    for (const item of items) {
+      const day = item.timeline[period].find(d => d.date === date);
+      if (day) row[item.resort.id] = convertSnow(summit ? day.summitSnowIn : day.snowIn, units);
+    }
+    return row;
+  });
 
   if (!open || items.length === 0) return null;
 
@@ -102,7 +106,7 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                 Side-by-Side Resort Comparison ({items.length})
               </h2>
               <p className="text-xs text-slate-400">
-                Compare 10-day daily storm timing, totals, powder quality, snowpack &amp; snow lines
+                Compare daily snowfall, storm totals, snowpack and snow levels
               </p>
             </div>
           </div>
@@ -116,12 +120,30 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
         </div>
 
         <div className="p-4 sm:p-6 space-y-5 overflow-y-auto scroll-touch">
-          {/* 10-Day Side-by-Side Grouped Daily Snowfall Chart */}
+          <div className="flex flex-wrap gap-3 items-center text-xs text-slate-300 [&_select]:bg-slate-800 [&_select]:rounded-lg [&_select]:p-2">
+            <select aria-label="Comparison period" value={period} onChange={e => {
+              setPeriod(e.target.value as typeof period);
+              setFrom('');
+              setUntil('');
+            }}>
+              <option value="past15">Past 15 days</option>
+              <option value="next15">Next 15 days</option>
+            </select>
+            <select aria-label="Comparison elevation" value={summit ? 'summit':'mid'} onChange={e=>setSummit(e.target.value==='summit')}>
+              <option value="mid">Mid-mountain</option><option value="summit">Summit estimate</option>
+            </select>
+            <label>From <select value={start} onChange={e=>setFrom(e.target.value)}>
+              {dates.map(d=><option key={d}>{d}</option>)}
+            </select></label>
+            <label>Through <select value={end} onChange={e=>setUntil(e.target.value)}>
+              {dates.filter(d=>d>=start).map(d=><option key={d}>{d}</option>)}
+            </select></label>
+          </div>
           {chartData.length > 0 && (
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 p-4">
               <div className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5 mb-3">
                 <Snowflake className="w-3.5 h-3.5" />
-                Next 10 Days — Daily Snowfall Comparison ({units === 'metric' ? 'cm' : 'in'})
+                Daily snowfall · Resort local dates ({units === 'metric' ? 'cm' : 'in'})
               </div>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
@@ -191,6 +213,22 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70 font-mono-num">
+                <tr className="bg-sky-950/40 text-sky-200 font-bold">
+                  <td className="p-3 font-sans">Selected dates · {summit ? 'Summit' : 'Mid'}</td>
+                  {items.map(i => {
+                    const days = i.timeline[period].filter(d => selected.includes(d.date));
+                    const total = days.length && days.length === selected.length
+                      ? days.reduce((n,d)=>n + (summit ? d.summitSnowIn : d.snowIn),0) : null;
+                    return <td className="p-3" key={i.resort.id}>{formatSnow(total,units)}</td>;
+                  })}
+                </tr>
+                <tr>
+                  <td className="p-3 font-sans text-slate-400">Reported 24h / 7d</td>
+                  {items.map(i => <td key={i.resort.id} className="p-3">
+                    {formatSnow(i.timeline.report?.totals[1],units)} / {formatSnow(i.timeline.report?.totals[7],units)}
+                    <div className="text-slate-400 text-xs">{i.timeline.report?.source} · {i.timeline.last24hTimestamp}</div>
+                  </td>)}
+                </tr>
                 <tr>
                   <td className="py-2.5 px-3.5 font-sans text-slate-400 font-semibold">Next 24h / 48h</td>
                   {items.map((i) => (
@@ -287,9 +325,7 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                         )}
                       </div>
                       <div className="text-[11px] text-indigo-300">
-                        {i.seasonSnowIn !== null
-                          ? `Season: ${formatSnowInt(i.seasonSnowIn, units)}`
-                          : `Past 15d: ${formatSnowInt(i.past15dSnowIn ?? 0, units)}`}
+                        Season: {formatSnowInt(i.seasonSnowIn, units)}
                       </div>
                     </td>
                   ))}

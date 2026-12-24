@@ -9,11 +9,16 @@ An open-data mountain snow forecasting web application built for near feature pa
   - Computes a **Kuchera-inspired dynamic Snow-to-Liquid Ratio (SLR)** based on hourly elevation temperature and wind compaction instead of naive 10:1 ratios.
   - Produces **min–max model ranges**, **model agreement confidence** (`High` / `Medium` / `Low`), **AM / PM / Night splits**, and **Powder Quality scores** (*Blower Pow*, *Cold Dry Powder*, *Creamy Powder*, *Dense / Sierra Cement*, *Wind-Affected*, *Wet / Mixed*).
 - **Storm Chase Dashboard**:
-  - 35 North American ski resorts across Utah, Colorado, Tahoe/Sierra, Northern Rockies, PNW, Southwest, Northeast, and Canada/Alaska.
+  - 83 ski destinations in North America, Europe and Japan.
+  - **Snow reports** ranks resorts by 24-hour, 48-hour, 72-hour, 7-day or 15-day totals. Current SNOTEL daily estimates use the midnight boundary. Other reports average complete Open-Meteo snowfall windows ending at the most recent local 6 AM. Missing totals display a dash. Season totals remain separate.
+  - **Compare** aligns resort-local calendar dates across up to four locations. Choose past or future dates and mid-mountain or estimated summit snow.
   - Region, Pass (`Ikon` / `Epic` / `Indy` / `Independent`), and Favorites filters; sortable by 24h, 5-day, 10-day, SNOTEL base depth, % of normal snowpack, and powder quality.
   - **Custom Backcountry / Any Peak Search**: Search any global peak or town via Open-Meteo Geocoding for an instant elevation-adjusted APEX forecast.
   - **Configurable Powder Alerts**: Persisted favorites + customizable 48h and 5-day storm alert thresholds.
-- **Resort Detail View**:
+- **Resort Detail View**
+  - **History** displays daily weather and expandable hourly rows for the past 15 complete days or a completed month since January 2000. These are modeled estimates from [Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api).
+  - **Compare models** shows 12-hour, daily and selected storm totals for snowfall or liquid precipitation. [Previous forecast data](https://open-meteo.com/en/docs/previous-runs-api) compares additional 24- and 48-hour lead times. Model coverage varies. Incomplete periods are marked with a dash.
+  - **Hourly** covers the remaining hours of the 10-day forecast. Liquid equivalent includes rain and melted snow.
   - **Base / Mid-Mountain / Summit** elevation switcher that re-queries forecasts at exact mountain elevations.
   - **10-Day Forecast Strip** + **72-Hour Interactive Charts** (hourly snow & cumulative storm total, snow level vs. resort base/summit elevation lines, ridge wind & gusts).
   - **Compare Models**: Side-by-side 10-day model matrix and cumulative spaghetti chart across APEX, Euro, GFS, HRRR/Best Match, GEM, and ICON.
@@ -40,6 +45,9 @@ An open-data mountain snow forecasting web application built for near feature pa
 
 ```bash
 npm install
+
+# Regression tests
+npm test
 
 # Development (API on :3001 + Vite HMR on :5173)
 npm run dev

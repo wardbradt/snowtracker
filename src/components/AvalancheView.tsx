@@ -21,7 +21,7 @@ const DANGER_LABELS: Record<number, { label: string; color: string }> = {
 };
 
 export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) => {
-  const [continentFilter, setContinentFilter] = useState<'ALL' | 'US' | 'Europe'>('ALL');
+  const [continentFilter, setContinentFilter] = useState<'ALL' | 'US' | 'Canada' | 'Europe'>('ALL');
   const [stateFilter, setStateFilter] = useState<string>('ALL');
   const [minDanger, setMinDanger] = useState<number>(-1);
 
@@ -58,6 +58,7 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
   }, [continentZones, stateFilter, minDanger]);
 
   const usCount = useMemo(() => zones.filter((z) => (z.continent ?? 'US') === 'US').length, [zones]);
+  const caCount = useMemo(() => zones.filter((z) => z.continent === 'Canada').length, [zones]);
   const euCount = useMemo(() => zones.filter((z) => z.continent === 'Europe').length, [zones]);
 
   if (loading && zones.length === 0) {
@@ -77,13 +78,13 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-amber-400 mb-1">
-            <ShieldAlert className="w-3.5 h-3.5" /> Backcountry Safety · Avalanche.org (NAC) · SLF &amp; EAWS
+            <ShieldAlert className="w-3.5 h-3.5" /> Backcountry Safety · Avalanche.org · Avalanche Canada · SLF &amp; EAWS
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-            US &amp; European Avalanche Forecast Zones
+            North American &amp; European Avalanche Zones
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Official North American &amp; European (EAWS) 5-level Avalanche Danger Scale ratings from USFS, SLF Switzerland &amp; Avalanche.report. Always read the full bulletin before entering backcountry terrain.
+            Official US (NAC), Canadian (Avalanche Canada), and European (EAWS) 5-level Avalanche Danger ratings. Always read the full bulletin before entering backcountry terrain.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
@@ -94,6 +95,14 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-sky-300 hover:border-sky-400"
           >
             Avalanche.org <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+          <a
+            href="https://avalanche.ca/map"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-sky-300 hover:border-sky-400"
+          >
+            Avalanche.ca <ExternalLink className="w-3.5 h-3.5" />
           </a>
           <a
             href="https://www.avalanches.org/"
@@ -148,6 +157,7 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
               [
                 { id: 'ALL', label: `All (${zones.length})` },
                 { id: 'US', label: `US (${usCount})` },
+                { id: 'Canada', label: `Canada (${caCount})` },
                 { id: 'Europe', label: `Europe (${euCount})` },
               ] as const
             ).map((c) => (

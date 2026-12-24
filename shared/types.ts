@@ -51,6 +51,7 @@ export interface SnotelStationRef {
 export interface Resort {
   id: string;
   name: string;
+  searchAliases?: string[];
   state: string;
   country: CountryCode;
   region: RegionId;
@@ -176,7 +177,7 @@ export interface DailyForecastPoint {
   powderQuality: PowderQuality;
   confidence: 'High' | 'Medium' | 'Low';
   weatherCode: number;
-  modelSnow: Record<WeatherModelId, number>;
+  modelSnow: Partial<Record<WeatherModelId, number>>;
 }
 
 export interface ModelSummary {
@@ -185,11 +186,11 @@ export interface ModelSummary {
   shortName: string;
   description: string;
   color: string;
-  total24hIn: number;
-  total72hIn: number;
-  total5dIn: number;
-  total10dIn: number;
-  dailySnow: number[];
+  total24hIn: number | null;
+  total72hIn: number | null;
+  total5dIn: number | null;
+  total10dIn: number | null;
+  dailySnow: (number | null)[];
 }
 
 export interface NwsAlert {
@@ -344,10 +345,17 @@ export interface SnowTimelineDay {
   summitSnowIn: number; // Summit snowfall (elevation-adjusted)
 }
 
+export interface SnowReport {
+  cutoff: string;
+  source: 'SNOTEL' | 'Modeled';
+  totals: Record<1 | 2 | 3 | 7 | 15, number | null>;
+}
+
 export interface SnowTimeline30d {
+  report: SnowReport;
   past15: SnowTimelineDay[]; // 15 days oldest -> most recent (today/yesterday)
   next15: SnowTimelineDay[]; // 15 days starting today -> +14 days
-  last24hIn: number;
+  last24hIn: number | null;
   last24hSource: 'SNOTEL' | 'Modeled';
   last24hTimestamp: string;
   midElevationFt: number;
@@ -383,6 +391,36 @@ export interface ResortLeaderboardItem {
   snotelPctNormal: number | null;
   activeAlertCount: number;
   topAlertEvent: string | null;
+}
+
+export interface MountainWebcam {
+  id: string;
+  name: string;
+  imageUrl: string;
+  source: string;
+  category: 'snow-stake' | 'mountain' | 'highway';
+  updatedAt?: string;
+}
+
+export interface LiveResortReport {
+  source: 'SkiUtah' | 'SnoCountry' | 'SNOTEL' | 'Modeled';
+  isOfficial: boolean;
+  operatingStatus: 'Open' | 'Closed' | 'Early Season' | 'Unknown';
+  updatedAt: string | null;
+  overnightIn: number | null;
+  snow24hIn: number | null;
+  snow48hIn: number | null;
+  baseDepthIn: number | null;
+  seasonTotalIn: number | null;
+  liftsOpen: number | null;
+  liftsTotal: number | null;
+  trailsOpen: number | null;
+  trailsTotal: number | null;
+  acresOpen: number | null;
+  acresTotal: number | null;
+  openPct: number | null;
+  surfaceCondition: string | null;
+  resortComments: string | null;
 }
 
 export interface ResortDetailResponse {
@@ -425,6 +463,8 @@ export interface ResortDetailResponse {
   ensembleDaily: EnsembleDayProbability[];
   ensembleSummary: EnsembleSummary | null;
   elevationComparison: ElevationBandSummary[];
+  liveReport: LiveResortReport | null;
+  webcams: MountainWebcam[];
   snotel: SnotelData | null;
   multiStations: StationSnapshot[];
   alerts: NwsAlert[];
@@ -453,7 +493,7 @@ export interface AvalancheZone {
   center: string;
   centerId: string;
   state: string;
-  continent?: 'US' | 'Europe';
+  continent?: 'US' | 'Canada' | 'Europe';
   danger: string;
   dangerLevel: number;
   color: string;

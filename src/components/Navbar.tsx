@@ -47,16 +47,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   const mobileSearchRef = useRef<HTMLDivElement>(null);
   const mobileInputRef = useRef<HTMLInputElement>(null);
 
-  const matchingResorts: Resort[] =
-    query.trim().length > 0
-      ? RESORTS.filter(
-          (r) =>
-            r.name.toLowerCase().includes(query.toLowerCase()) ||
-            r.state.toLowerCase().includes(query.toLowerCase()) ||
-            r.country.toLowerCase().includes(query.toLowerCase()) ||
-            r.regionLabel.toLowerCase().includes(query.toLowerCase())
-        ).slice(0, 8)
-      : [];
+  const term = query.trim().toLowerCase();
+  const matchingResorts: Resort[] = term
+    ? RESORTS.filter((r) =>
+        [r.name, r.state, r.country, r.regionLabel, ...(r.searchAliases ?? [])].some((value) =>
+          value.toLowerCase().includes(term)
+        )
+      )
+    : [];
+  const showAllMatches = matchingResorts.some(
+    (r) => r.regionLabel.toLowerCase() === term || r.country.toLowerCase() === term
+  );
+  const visibleResorts = showAllMatches ? matchingResorts : matchingResorts.slice(0, 8);
 
   useEffect(() => {
     const q = query.trim();
@@ -148,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Ski Resorts
           </div>
-          {matchingResorts.map((r) => (
+          {visibleResorts.map((r) => (
             <button
               key={r.id}
               onClick={() => {

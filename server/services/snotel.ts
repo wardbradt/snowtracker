@@ -20,6 +20,9 @@ export function computeSnotelDailyNewSnowMap(
   for (let i = 1; i < history.length; i++) {
     const prev = history[i - 1];
     const cur = history[i];
+    if (Date.parse(cur.date) - Date.parse(prev.date) !== 86400000) continue;
+    if ((cur.sweIn == null || prev.sweIn == null) &&
+        (cur.snowDepthIn == null || prev.snowDepthIn == null)) continue;
     const sweDelta =
       cur.sweIn !== null && prev.sweIn !== null
         ? Math.max(0, cur.sweIn - prev.sweIn)

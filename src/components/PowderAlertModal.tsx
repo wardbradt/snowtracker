@@ -1,12 +1,70 @@
-import React, { useEffect } from 'react';
-import { Bell, Snowflake, Star, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Bell,
+  BellOff,
+  BellRing,
+  Check,
+  SlidersHorizontal,
+  Snowflake,
+  Star,
+  X,
+} from 'lucide-react';
 import type { ResortLeaderboardItem } from '../../shared/types.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { formatSnow, formatSnowInt } from '../utils/weather.ts';
 
+export interface PerResortAlertRule {
+  enabled: boolean;
+  min48hInches: number;
+  min5dInches: number;
+}
+
 export interface PowderAlertConfig {
   min48hInches: number;
   min5dInches: number;
+  minReportInches?: number;
+  alertOnNwsWarning?: boolean;
+  browserNotificationsEnabled?: boolean;
+  perResort?: Record<string, PerResortAlertRule>;
+}
+
+export function getEffectiveRule(
+  resortId: string,
+  config: PowderAlertConfig
+): PerResortAlertRule {
+  const custom = config.perResort?.[resortId];
+  if (custom) return custom;
+  return {
+    enabled: true,
+    min48hInches: config.min48hInches,
+    min5dInches: config.min5dInches,
+  };
+}
+
+export function evaluateResortAlert(
+  item: ResortLeaderboardItem,
+  config: PowderAlertConfig
+): { triggered: boolean; reasons: string[] } {
+  const rule = getEffectiveRule(item.resort.id, config);
+  if (!rule.enabled) return { triggered: false, reasons: [] };
+
+  const reasons: string[] = [];
+  const report = item.timeline.report;
+  const recent = report?.totals[1];
+  if (config.minReportInches && recent != null && recent >= config.minReportInches) {
+    reasons.push(report.source + ' 24h report ' + recent + '"');
+  }
+  if (item.snow48hIn >= rule.min48hInches) {
+    reasons.push(`48h ≥ ${rule.min48hInches}"`);
+  }
+  if (item.snow5dIn >= rule.min5dInches) {
+    reasons.push(`5d ≥ ${rule.min5dInches}"`);
+  }
+  if (config.alertOnNwsWarning !== false && item.topAlertEvent) {
+    reasons.push(`NWS ${item.topAlertEvent}`);
+  }
+  return { triggered: reasons.length > 0, reasons };
 }
 
 interface PowderAlertModalProps {
@@ -28,8 +86,20 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
   leaderboard,
   onSelectResort,
 }) => {
+  const { units } = useUnits();
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window
+      ? Notification.permission
+      : 'unsupported'
+  );
+  const [testSent, setTestSent] = useState(false);
+  const [showPerResort, setShowPerResort] = useState(false);
+
   useEffect(() => {
     if (!open) return;
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotifPerm(Notification.permission);
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -37,13 +107,53 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  const { units } = useUnits();
   if (!open) return null;
 
   const favItems = leaderboard.filter((i) => favorites.includes(i.resort.id));
-  const triggered = favItems.filter(
-    (i) => i.snow48hIn >= config.min48hInches || i.snow5dIn >= config.min5dInches
-  );
+  const triggeredEntries = favItems
+    .map((item) => ({ item, evalRes: evaluateResortAlert(item, config) }))
+    .filter((x) => x.evalRes.triggered);
+
+  const handleEnableBrowserNotifs = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      onChangeConfig({
+        ...config,
+        browserNotificationsEnabled: !config.browserNotificationsEnabled,
+      });
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    setNotifPerm(perm);
+    if (perm === 'granted') {
+      onChangeConfig({ ...config, browserNotificationsEnabled: true });
+    }
+  };
+
+  const handleSendTest = () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    new Notification('❄️ WardSnow Powder Alert Test', {
+      body: 'Desktop & PWA powder alerts are active for your starred resorts.',
+      icon: '/icon.svg',
+    });
+    setTestSent(true);
+    setTimeout(() => setTestSent(false), 2500);
+  };
+
+  const updatePerResortRule = (
+    resortId: string,
+    patch: Partial<PerResortAlertRule>
+  ) => {
+    const current = getEffectiveRule(resortId, config);
+    onChangeConfig({
+      ...config,
+      perResort: {
+        ...(config.perResort ?? {}),
+        [resortId]: { ...current, ...patch },
+      },
+    });
+  };
 
   return (
     <div
@@ -52,7 +162,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-slate-900 border-t sm:border border-slate-700 shadow-2xl overflow-hidden max-h-[88dvh] flex flex-col pb-safe"
+        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-slate-900 border-t sm:border border-slate-700 shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col pb-safe"
       >
         {/* Mobile Sheet Drag Handle */}
         <div className="sm:hidden flex justify-center pt-2.5 pb-0.5">
@@ -65,9 +175,9 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
               <Bell className="w-4 h-4 text-cyan-300" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Powder Alerts</h2>
+              <h2 className="text-base font-bold text-white">Powder Alerts &amp; Notifications</h2>
               <p className="text-xs text-slate-400">
-                Triggered automatically for your starred favorites
+                Global &amp; per-resort snow triggers + NWS storm alerts
               </p>
             </div>
           </div>
@@ -80,13 +190,70 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-4 sm:space-y-5 overflow-y-auto scroll-touch">
-          {/* Threshold controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto scroll-touch">
+          {/* Browser / PWA Push Notification Banner */}
+          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              {config.browserNotificationsEnabled && notifPerm === 'granted' ? (
+                <BellRing className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+              ) : (
+                <BellOff className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
+              )}
+              <div>
+                <div className="text-xs font-bold text-white">
+                  Browser &amp; PWA Push Notifications
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {notifPerm === 'unsupported'
+                    ? 'Not supported in this browser.'
+                    : notifPerm === 'denied'
+                    ? 'Notifications blocked in browser settings.'
+                    : config.browserNotificationsEnabled && notifPerm === 'granted'
+                    ? 'Active — notifies automatically when watched resorts hit your snow thresholds.'
+                    : 'Get instant desktop/mobile alerts when storms hit your favorites.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {notifPerm === 'granted' && config.browserNotificationsEnabled && (
+                <button
+                  type="button"
+                  onClick={handleSendTest}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 hover:border-sky-400 cursor-pointer"
+                >
+                  {testSent ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-300">
+                      <Check className="w-3 h-3" /> Sent
+                    </span>
+                  ) : (
+                    'Test'
+                  )}
+                </button>
+              )}
+              {notifPerm !== 'unsupported' && notifPerm !== 'denied' && (
+                <button
+                  type="button"
+                  onClick={handleEnableBrowserNotifs}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    config.browserNotificationsEnabled && notifPerm === 'granted'
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-sky-500 text-slate-950 hover:bg-sky-400'
+                  }`}
+                >
+                  {config.browserNotificationsEnabled && notifPerm === 'granted'
+                    ? 'Enabled'
+                    : 'Enable Alerts'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Global Default Threshold controls */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-medium text-slate-300">
-                  48-Hour Storm Alert
+                  Default 48h Alert
                 </span>
                 <span className="font-mono-num text-sm font-bold text-cyan-300">
                   ≥ {formatSnowInt(config.min48hInches, units)}
@@ -108,7 +275,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
             <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-medium text-slate-300">
-                  5-Day Cycle Alert
+                  Default 5-Day Alert
                 </span>
                 <span className="font-mono-num text-sm font-bold text-sky-300">
                   ≥ {formatSnowInt(config.min5dInches, units)}
@@ -128,11 +295,114 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
             </div>
           </div>
 
+          <label className="flex items-center justify-between gap-3 text-sm text-slate-200">
+            <span>24-hour snow report
+              <small className="block text-slate-400">Includes estimated snowfall for watched resorts.</small>
+            </span>
+            <select className="bg-slate-800 rounded-lg p-2" value={config.minReportInches ?? 0}
+              onChange={e => onChangeConfig({...config,minReportInches:Number(e.target.value)})}>
+              <option value={0}>Off</option>
+              {[1,2,3,4,6,8,10,12,18,24].map(v=><option key={v} value={v}>{formatSnowInt(v,units)}+</option>)}
+            </select>
+          </label>
+
+          {/* NWS Winter Warning Toggle + Per-Resort Rules Expander */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={config.alertOnNwsWarning !== false}
+                onChange={(e) =>
+                  onChangeConfig({ ...config, alertOnNwsWarning: e.target.checked })
+                }
+                className="accent-amber-400 rounded"
+              />
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+              Trigger on active NWS Winter Storm / Blizzard Warnings
+            </label>
+
+            {favItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowPerResort((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300 hover:text-sky-200 cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                {showPerResort ? 'Hide Per-Resort Rules' : `Customize Per Resort (${favItems.length})`}
+              </button>
+            )}
+          </div>
+
+          {/* Per-Resort Custom Rules Panel */}
+          {showPerResort && favItems.length > 0 && (
+            <div className="space-y-2 p-3 rounded-xl bg-slate-950/75 border border-slate-800 max-h-56 overflow-y-auto">
+              {favItems.map((item) => {
+                const rule = getEffectiveRule(item.resort.id, config);
+                return (
+                  <div
+                    key={item.resort.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/90 border border-slate-800"
+                  >
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={rule.enabled}
+                        onChange={(e) =>
+                          updatePerResortRule(item.resort.id, { enabled: e.target.checked })
+                        }
+                        className="accent-cyan-400"
+                      />
+                      <span>
+                        {item.resort.name}, <span className="text-slate-400">{item.resort.state}</span>
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-3 text-[11px] font-mono-num text-slate-300">
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-500">48h≥</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={36}
+                          value={rule.min48hInches}
+                          disabled={!rule.enabled}
+                          onChange={(e) =>
+                            updatePerResortRule(item.resort.id, {
+                              min48hInches: Math.max(1, Number(e.target.value) || 1),
+                            })
+                          }
+                          className="w-12 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-cyan-300 text-center"
+                        />
+                        <span>&quot;</span>
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-500">5d≥</span>
+                        <input
+                          type="number"
+                          min={2}
+                          max={60}
+                          value={rule.min5dInches}
+                          disabled={!rule.enabled}
+                          onChange={(e) =>
+                            updatePerResortRule(item.resort.id, {
+                              min5dInches: Math.max(2, Number(e.target.value) || 2),
+                            })
+                          }
+                          className="w-12 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-sky-300 text-center"
+                        />
+                        <span>&quot;</span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {/* Active alerts list */}
           <div>
             <div className="flex items-center justify-between mb-2.5">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Active Triggers ({triggered.length} of {favItems.length} favorites)
+                Active Triggers ({triggeredEntries.length} of {favItems.length} favorites)
               </h3>
             </div>
 
@@ -141,13 +411,13 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                 <Star className="w-5 h-5 text-amber-400 mx-auto mb-1.5" />
                 Star any resorts on the dashboard to monitor them for powder alerts.
               </div>
-            ) : triggered.length === 0 ? (
+            ) : triggeredEntries.length === 0 ? (
               <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-center text-sm text-slate-400">
                 No favorites meet your current thresholds yet. Lower the sliders or check the leaderboard for storm leaders.
               </div>
             ) : (
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                {triggered.map((item) => (
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {triggeredEntries.map(({ item, evalRes }) => (
                   <button
                     key={item.resort.id}
                     onClick={() => {
@@ -163,7 +433,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                           {item.resort.name}, {item.resort.state}
                         </div>
                         <div className="text-xs text-cyan-200/80 truncate">
-                          {item.powderQuality.label} · {item.powderQuality.avgSlr}:1 SLR
+                          {evalRes.reasons.join(' · ')}
                         </div>
                       </div>
                     </div>

@@ -260,7 +260,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
     summitElevationFt,
   } = timeline;
 
-  // On narrow screens, auto-frame "Last 24 Hours + Next 1-10 Days" immediately on mount
+  // On narrow screens, auto-frame "24h Report + Next 1-10 Days" immediately on mount
   // so mobile users never land 2 weeks in the past!
   const scrollToSegment = useCallback((seg: 'past' | 'now' | 'future', smooth = true) => {
     const el = scrollRef.current;
@@ -272,7 +272,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
     if (seg === 'past') {
       left = 0;
     } else if (seg === 'now') {
-      // Frame the "Last 24 Hours" card right at the left edge so Next 1-10 Days fill the viewport
+      // Frame the "24h Report" card right at the left edge so Next 1-10 Days fill the viewport
       left = Math.max(0, center.offsetLeft - 4);
     } else {
       left = el.scrollWidth - el.clientWidth;
@@ -321,7 +321,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
   const maxVal = Math.max(10, ...allVals);
   const barHeight = compact ? 42 : 56;
 
-  const last24Rounded = Math.round(last24hIn);
+  const last24Rounded = Math.round(last24hIn ?? 0);
   const last24Color =
     last24Rounded >= 6
       ? '#eb8327'
@@ -419,6 +419,9 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 </span>
               </div>
 
+              {past15.length !== 15 ? (
+                <p className="m-auto text-sm text-slate-400">Snow history unavailable</p>
+              ) : <>
               <div className="grid grid-cols-3 gap-1 mb-1 relative z-10">
                 <BracketHeader
                   label="Prev 11-15 Days"
@@ -454,6 +457,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 onSelectDay={!compact ? setSelectedDay : undefined}
                 units={units}
               />
+              </>}
             </div>
 
             {/* CENTER ANCHOR: LAST 24 HOURS + MID/SUMMIT KEY */}
@@ -462,7 +466,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
               className="bg-[#050608] border-x border-slate-800/90 px-2 sm:px-2.5 py-2 sm:py-2.5 flex flex-col items-center justify-between text-center"
             >
               <div className="text-[10px] sm:text-xs font-bold text-slate-100 tracking-tight whitespace-nowrap">
-                Last 24 Hours
+                24h Report
               </div>
 
               <div className="w-full my-1 py-1.5 sm:py-2 rounded-lg bg-[#161920] border border-slate-800/80 flex items-center justify-center">
@@ -480,7 +484,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 </div>
                 <div className="inline-flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-medium text-slate-300">
                   <span className="underline decoration-slate-500 underline-offset-2">
-                    {last24hSource === 'SNOTEL' ? 'SNOTEL' : 'Estimated'}
+                    {last24hIn == null ? 'Unavailable' : last24hSource === 'SNOTEL' ? 'SNOTEL' : 'Estimated'}
                   </span>
                   <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-300" />
                 </div>

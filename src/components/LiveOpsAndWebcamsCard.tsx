@@ -1,0 +1,314 @@
+import React, { useState } from 'react';
+import {
+  Camera,
+  CheckCircle2,
+  ExternalLink,
+  Info,
+  RefreshCw,
+  Snowflake,
+  X,
+} from 'lucide-react';
+import type { LiveResortReport, MountainWebcam } from '../../shared/types.ts';
+import { useUnits } from '../context/UnitsContext.tsx';
+import { formatSnow, formatSnowInt } from '../utils/weather.ts';
+
+interface LiveOpsAndWebcamsCardProps {
+  liveReport: LiveResortReport | null;
+  webcams: MountainWebcam[];
+  resortName: string;
+  webcamFallbackUrl?: string;
+}
+
+export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
+  liveReport,
+  webcams,
+  resortName,
+  webcamFallbackUrl,
+}) => {
+  const { units } = useUnits();
+  const [refreshSeed, setRefreshSeed] = useState(0);
+  const [brokenIds, setBrokenIds] = useState<Set<string>>(new Set());
+  const [lightboxCam, setLightboxCam] = useState<MountainWebcam | null>(null);
+
+  const visibleCams = webcams.filter((c) => !brokenIds.has(c.id));
+
+  const cacheBust = (url: string) => {
+    if (refreshSeed === 0) return url;
+    return `${url}${url.includes('?') ? '&' : '?'}_r=${refreshSeed}`;
+  };
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      {/* Live Official vs Estimated Snow Report & Lifts/Trails Open */}
+      {liveReport && (
+        <div className="rounded-2xl bg-slate-900/85 border border-slate-800 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {liveReport.isOfficial ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Official Resort Report ({liveReport.source})
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-slate-800 text-sky-300 border border-slate-700">
+                  <Info className="w-3.5 h-3.5" /> Estimated ({liveReport.source})
+                </span>
+              )}
+
+              {liveReport.operatingStatus !== 'Unknown' && (
+                <span
+                  className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
+                    liveReport.operatingStatus === 'Open'
+                      ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35'
+                      : liveReport.operatingStatus === 'Closed'
+                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                  }`}
+                >
+                  {liveReport.operatingStatus}
+                </span>
+              )}
+
+              {liveReport.surfaceCondition && (
+                <span className="text-xs text-slate-300 font-medium">
+                  Surface: <strong className="text-white">{liveReport.surfaceCondition}</strong>
+                </span>
+              )}
+            </div>
+
+            {liveReport.updatedAt && (
+              <span className="text-[11px] font-mono-num text-slate-500">
+                Updated {liveReport.updatedAt}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 font-mono-num">
+            <div className="p-3 rounded-xl bg-slate-950/75 border border-slate-800">
+              <div className="text-[10px] font-sans uppercase text-slate-500 font-semibold">
+                {liveReport.isOfficial ? 'Reported 24h' : 'Est. 24h'}
+              </div>
+              <div className="text-lg font-extrabold text-cyan-300 mt-0.5">
+                {formatSnow(liveReport.snow24hIn, units, true)}
+              </div>
+              {liveReport.overnightIn !== null && (
+                <div className="text-[10px] text-slate-500">
+                  Overnight: {formatSnow(liveReport.overnightIn, units, true)}
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950/75 border border-slate-800">
+              <div className="text-[10px] font-sans uppercase text-slate-500 font-semibold">
+                {liveReport.isOfficial ? 'Base Depth' : 'Station depth'}
+              </div>
+              <div className="text-lg font-extrabold text-white mt-0.5">
+                {formatSnowInt(liveReport.baseDepthIn, units)}
+              </div>
+              {liveReport.snow48hIn !== null && (
+                <div className="text-[10px] text-slate-500">
+                  48h: {formatSnow(liveReport.snow48hIn, units, true)}
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950/75 border border-slate-800">
+              <div className="text-[10px] font-sans uppercase text-slate-500 font-semibold">
+                {liveReport.isOfficial ? 'Season YTD' : 'SNOTEL season'}
+              </div>
+              <div className="text-lg font-extrabold text-indigo-300 mt-0.5">
+                {formatSnowInt(liveReport.seasonTotalIn, units)}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950/75 border border-slate-800">
+              <div className="text-[10px] font-sans uppercase text-slate-500 font-semibold">
+                Lifts Open
+              </div>
+              <div className="text-lg font-extrabold text-emerald-300 mt-0.5">
+                {liveReport.liftsOpen !== null
+                  ? `${liveReport.liftsOpen}${liveReport.liftsTotal ? `/${liveReport.liftsTotal}` : ''}`
+                  : '—'}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950/75 border border-slate-800">
+              <div className="text-[10px] font-sans uppercase text-slate-500 font-semibold">
+                Trails Open
+              </div>
+              <div className="text-lg font-extrabold text-sky-300 mt-0.5">
+                {liveReport.trailsOpen !== null
+                  ? `${liveReport.trailsOpen}${liveReport.trailsTotal ? `/${liveReport.trailsTotal}` : ''}`
+                  : '—'}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950/75 border border-slate-800">
+              <div className="text-[10px] font-sans uppercase text-slate-500 font-semibold">
+                Terrain Open
+              </div>
+              <div className="text-lg font-extrabold text-white mt-0.5">
+                {liveReport.openPct !== null ? `${liveReport.openPct}%` : '—'}
+              </div>
+              {liveReport.openPct !== null && (
+                <div className="w-full h-1.5 rounded-full bg-slate-800 mt-1.5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400"
+                    style={{ width: `${Math.min(100, Math.max(3, liveReport.openPct))}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {liveReport.resortComments && (
+            <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/90 text-xs text-slate-300 leading-relaxed">
+              <span className="font-bold text-slate-100 mr-1.5">{resortName} Report:</span>
+              {liveReport.resortComments}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Embedded Live Mountain, Snow-Stake & Highway Webcams */}
+      <div className="rounded-2xl bg-slate-900/85 border border-slate-800 p-4 sm:p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-1.5">
+              <Camera className="w-4 h-4 text-cyan-400" />
+              Live Mountain, Snow-Stake &amp; Pass Webcams
+            </h3>
+            <p className="text-xs text-slate-400">
+              {visibleCams.length > 0
+                ? `${visibleCams.length} live embedded feeds · Tap any camera to inspect full-screen`
+                : 'Direct link to official resort mountain cameras'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {visibleCams.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setRefreshSeed((s) => s + 1)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 border border-slate-700 text-slate-200 hover:border-sky-400 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Refresh Cams
+              </button>
+            )}
+            {webcamFallbackUrl && (
+              <a
+                href={webcamFallbackUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/15 border border-sky-500/35 text-sky-300 hover:bg-sky-500/25"
+              >
+                All Resort Cams <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+          </div>
+        </div>
+
+        {visibleCams.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {visibleCams.map((cam) => (
+              <button
+                key={cam.id}
+                type="button"
+                onClick={() => setLightboxCam(cam)}
+                className="group text-left rounded-xl overflow-hidden bg-slate-950 border border-slate-800 hover:border-sky-500/50 transition cursor-pointer"
+              >
+                <div className="relative aspect-video bg-slate-900 overflow-hidden">
+                  <img
+                    src={cacheBust(cam.imageUrl)}
+                    alt={cam.name}
+                    loading="lazy"
+                    onError={() =>
+                      setBrokenIds((prev) => new Set([...prev, cam.id]))
+                    }
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300"
+                  />
+                  <span
+                    className={`absolute top-2 left-2 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md backdrop-blur-md border ${
+                      cam.category === 'snow-stake'
+                        ? 'bg-cyan-500/80 text-slate-950 border-cyan-300'
+                        : cam.category === 'highway'
+                        ? 'bg-amber-500/80 text-slate-950 border-amber-300'
+                        : 'bg-slate-950/75 text-sky-300 border-slate-700'
+                    }`}
+                  >
+                    {cam.category === 'snow-stake'
+                      ? 'Snow Stake'
+                      : cam.category === 'highway'
+                      ? 'Highway Cam'
+                      : 'Mountain Cam'}
+                  </span>
+                </div>
+                <div className="p-2.5">
+                  <div className="text-xs font-bold text-white truncate">{cam.name}</div>
+                  <div className="flex items-center justify-between text-[10.5px] text-slate-500 mt-0.5">
+                    <span>{cam.source}</span>
+                    {cam.updatedAt && <span className="font-mono-num">{cam.updatedAt}</span>}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-slate-400">
+              <Snowflake className="w-4 h-4 text-sky-400 shrink-0" />
+              <span>
+                Embedded snow-stake &amp; pass webcams are live for Utah (SkiUtah) and Tahoe/Sierra (Caltrans). Use the official link for {resortName} cameras.
+              </span>
+            </div>
+            {webcamFallbackUrl && (
+              <a
+                href={webcamFallbackUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-sky-500 text-slate-950 hover:bg-sky-400 shrink-0"
+              >
+                Open {resortName} Webcams <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Fullscreen Webcam Lightbox */}
+      {lightboxCam && (
+        <div
+          onClick={() => setLightboxCam(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl rounded-2xl bg-slate-900 border border-slate-700 overflow-hidden shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+              <div>
+                <div className="text-sm font-bold text-white">{lightboxCam.name}</div>
+                <div className="text-xs text-slate-400">
+                  {lightboxCam.source}
+                  {lightboxCam.updatedAt ? ` · ${lightboxCam.updatedAt}` : ''}
+                </div>
+              </div>
+              <button
+                onClick={() => setLightboxCam(null)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="bg-black flex items-center justify-center max-h-[78dvh]">
+              <img
+                src={cacheBust(lightboxCam.imageUrl)}
+                alt={lightboxCam.name}
+                className="max-h-[78dvh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

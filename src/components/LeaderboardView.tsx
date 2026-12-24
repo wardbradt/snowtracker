@@ -1,15 +1,14 @@
+import { ReportTable } from './SnowReports.tsx';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
-  BarChart3,
   Check,
   ChevronRight,
   Compass,
   Flame,
   Gauge,
   GitCompareArrows,
-  LayoutList,
   Mountain,
   RefreshCw,
   Snowflake,
@@ -41,7 +40,7 @@ import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
 
 type SortKey = 'snow5d' | 'snow24h' | 'snow10d' | 'snow15d' | 'seasonSnow' | 'snotelDepth' | 'pctNormal' | 'quality';
-type ViewMode = 'timeline' | 'table';
+type ViewMode = 'timeline' | 'table' | 'reports';
 
 interface LeaderboardViewProps {
   items: ResortLeaderboardItem[];
@@ -97,14 +96,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     () => [...items].sort((a, b) => b.snow24hIn - a.snow24hIn)[0],
     [items]
   );
-  const deepestBase = useMemo(
-    () =>
-      [...items]
-        .filter((i) => i.snotelDepthIn !== null)
-        .sort((a, b) => (b.snotelDepthIn ?? 0) - (a.snotelDepthIn ?? 0))[0],
-    [items]
-  );
-
   const seasonLeader = useMemo(
     () =>
       [...items]
@@ -260,9 +251,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </button>
         )}
 
-        {(seasonLeader ?? deepestBase) && (
+        {seasonLeader && (
           <button
-            onClick={() => onSelectResort((seasonLeader ?? deepestBase).resort.id)}
+            onClick={() => onSelectResort(seasonLeader.resort.id)}
             className="w-[82vw] max-w-[300px] sm:w-auto sm:max-w-none shrink-0 snap-start group text-left p-3.5 sm:p-4 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-slate-600 active:scale-[0.99] transition cursor-pointer"
           >
             <div className="flex items-center justify-between text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-300 mb-1">
@@ -273,17 +264,17 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <div className="text-base sm:text-lg font-bold text-white truncate">
-                {(seasonLeader ?? deepestBase).resort.name}, {(seasonLeader ?? deepestBase).resort.state}
+                {seasonLeader.resort.name}, {seasonLeader.resort.state}
               </div>
               <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-indigo-300 shrink-0">
-                {formatSnow((seasonLeader ?? deepestBase).seasonSnowIn, units, true)}
+                {formatSnow(seasonLeader.seasonSnowIn, units, true)}
               </div>
             </div>
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between gap-2">
-              <span className="truncate">Base {formatSnow((seasonLeader ?? deepestBase).snotelDepthIn, units, true)} (Oct 1+)</span>
-              {(seasonLeader ?? deepestBase).snotelPctNormal !== null && (
+              <span className="truncate">Base {formatSnow(seasonLeader.snotelDepthIn, units, true)} (Oct 1+)</span>
+              {seasonLeader.snotelPctNormal !== null && (
                 <span className="font-mono-num text-emerald-300 shrink-0">
-                  {(seasonLeader ?? deepestBase).snotelPctNormal}% norm
+                  {seasonLeader.snotelPctNormal}% norm
                 </span>
               )}
             </div>
@@ -308,7 +299,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               30-Day Snow Timelines · Wet-Bulb SLR
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Past 15d + Last 24h SNOTEL + Next 15d 5-Model Blend at mid-mountain elevation.
+              Past 15 days · 24h snow report · Next 15 days at mid-mountain.
             </p>
           </div>
           {generatedAt && (
@@ -361,9 +352,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       )}
 
       {/* Filters & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 bg-slate-900/70 p-2.5 sm:p-3.5 rounded-2xl border border-slate-800/90">
+      <div className="flex flex-col gap-2.5 sm:gap-3 bg-slate-900/70 p-2.5 sm:p-3.5 rounded-2xl border border-slate-800/90">
         {/* Regions */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-touch">
+        <div className="flex flex-wrap items-center gap-1.5">
           {REGIONS.map((r) => (
             <button
               key={r.id}
@@ -417,54 +408,38 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <option value="Independent">Independent</option>
           </select>
 
-          <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-xl px-2.5 py-2 sm:py-1.5">
-            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-              aria-label="Sort resorts"
-              className="w-full bg-transparent text-sm sm:text-xs font-medium text-slate-200 focus:outline-none"
-            >
-              <option value="snow5d">Sort: 5-Day Snow</option>
-              <option value="snow24h">Sort: Next 24h</option>
-              <option value="snow10d">Sort: 10-Day Snow</option>
-              <option value="snow15d">Sort: 15-Day Snow</option>
-              <option value="seasonSnow">Sort: Season Total</option>
-              <option value="snotelDepth">Sort: SNOTEL Depth</option>
-              <option value="pctNormal">Sort: % of Normal</option>
-              <option value="quality">Sort: Powder Quality</option>
-            </select>
-          </div>
-
-          <div className="hidden md:flex items-center bg-slate-950/80 border border-slate-700 rounded-xl p-0.5">
-            <button
-              onClick={() => setViewMode('timeline')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
-                viewMode === 'timeline'
-                  ? 'bg-sky-500/20 text-sky-300'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-              title="30-Day Snow Timeline Cards"
-            >
-              <BarChart3 className="w-3.5 h-3.5" /> Timelines
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
-                viewMode === 'table'
-                  ? 'bg-sky-500/20 text-sky-300'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-              title="Compact Table View"
-            >
-              <LayoutList className="w-3.5 h-3.5" /> Table
-            </button>
+          {viewMode !== 'reports' && (
+            <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-xl px-2.5 py-2 sm:py-1.5">
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                aria-label="Sort resorts"
+                className="w-full bg-transparent text-sm sm:text-xs font-medium text-slate-200 focus:outline-none"
+              >
+                <option value="snow5d">Sort: 5-Day Snow</option>
+                <option value="snow24h">Sort: Next 24h</option>
+                <option value="snow10d">Sort: 10-Day Snow</option>
+                <option value="snow15d">Sort: 15-Day Snow</option>
+                <option value="seasonSnow">Sort: Season Total</option>
+                <option value="snotelDepth">Sort: SNOTEL Depth</option>
+                <option value="pctNormal">Sort: % of Normal</option>
+                <option value="quality">Sort: Powder Quality</option>
+              </select>
+            </div>
+          )}
+          <div className="col-span-2 flex items-center bg-slate-950/80 border border-slate-700 rounded-xl p-0.5">
+            {([['timeline', 'Timelines'], ['reports','Snow reports'], ['table','Table']] as const).map(([mode, title]) =>
+              <button key={mode} aria-pressed={viewMode === mode} onClick={() => setViewMode(mode)}
+                className="flex-1 whitespace-nowrap px-2.5 py-2 rounded-lg text-xs font-medium cursor-pointer text-slate-400 aria-pressed:bg-sky-500/20 aria-pressed:text-sky-300">
+                {title}
+              </button>)}
           </div>
         </div>
       </div>
 
       {/* DEFAULT VIEW: 30-DAY SNOW TIMELINE CARDS FOR EVERY RESORT */}
-      {viewMode === 'timeline' ? (
+      {viewMode === 'reports' ? <ReportTable items={filtered} onSelect={onSelectResort}/> : viewMode === 'timeline' ? (
         <div className="space-y-3.5 sm:space-y-4">
           {filtered.length === 0 ? (
             <div className="p-10 sm:p-12 rounded-2xl bg-slate-900/80 border border-slate-800 text-center text-sm text-slate-400">
@@ -570,23 +545,18 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           title={
                             item.seasonSnowIn !== null
                               ? 'Cumulative Season-to-Date snowfall since Oct 1 (SNOTEL SWE)'
-                              : 'Modeled snowfall over the Past 15 Days (no SNOTEL station in this region)'
+                              : 'Season snowfall unavailable'
                           }
                         >
                           <div className="text-[9px] text-slate-500 uppercase font-sans font-semibold">
-                            {item.seasonSnowIn !== null ? 'Season' : '15d Past'}
+                            Season
                           </div>
                           <div
                             className={`text-xs sm:text-sm font-extrabold leading-tight mt-0.5 ${
                               item.seasonSnowIn !== null ? 'text-indigo-300' : 'text-slate-300'
                             }`}
                           >
-                            {formatSnowInt(
-                              item.seasonSnowIn !== null
-                                ? item.seasonSnowIn
-                                : item.past15dSnowIn ?? 0,
-                              units
-                            )}
+                            {formatSnowInt(item.seasonSnowIn, units)}
                           </div>
                         </div>
                         <div className="px-1 sm:px-2.5 py-1.5 text-center" title="Current SNOTEL Base Depth & % of 30-Year Median">

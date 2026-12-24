@@ -22,6 +22,7 @@ import { DailySnowView } from './components/DailySnowView.tsx';
 import { RadarMapView } from './components/RadarMapView.tsx';
 import { AvalancheView } from './components/AvalancheView.tsx';
 import {
+  evaluateResortAlert,
   PowderAlertModal,
   type PowderAlertConfig,
 } from './components/PowderAlertModal.tsx';
@@ -29,8 +30,15 @@ import { CompareResortsModal } from './components/CompareResortsModal.tsx';
 import { UnitsProvider } from './context/UnitsContext.tsx';
 
 const DEFAULT_FAVORITES = ['snowbird', 'palisades-tahoe', 'alta', 'vail'];
-const DEFAULT_ALERTS: PowderAlertConfig = { min48hInches: 6, min5dInches: 12 };
+const DEFAULT_ALERTS: PowderAlertConfig = {
+  min48hInches: 6,
+  min5dInches: 12,
+  alertOnNwsWarning: true,
+  browserNotificationsEnabled: false,
+  perResort: {},
+};
 const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const NOTIF_DEDUPE_MS = 6 * 60 * 60 * 1000;
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -151,10 +159,24 @@ export const App: React.FC = () => {
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   // Data stores — hydrated immediately from browser cache for 0ms instant paint!
   const cachedBoard = useMemo(
-    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v9'),
+    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v11'),
     []
   );
 
@@ -223,7 +245,7 @@ export const App: React.FC = () => {
       const res = await getLeaderboard();
       setLeaderboard(res.items);
       setLeaderboardUpdated(res.generatedAt);
-      writeTimedCache('wadesnow:cache:leaderboard:v9', res.items, res.generatedAt);
+      writeTimedCache('wadesnow:cache:leaderboard:v11', res.items, res.generatedAt);
     } catch (err) {
       setBoardError(err instanceof Error ? err.message : 'Failed to fetch leaderboard');
     } finally {
@@ -285,15 +307,52 @@ export const App: React.FC = () => {
   const alertResortIds = useMemo(() => {
     const ids = new Set<string>();
     for (const item of leaderboard) {
-      if (
-        favorites.includes(item.resort.id) &&
-        (item.snow48hIn >= alertConfig.min48hInches ||
-          item.snow5dIn >= alertConfig.min5dInches)
-      ) {
+      if (favorites.includes(item.resort.id) && evaluateResortAlert(item, alertConfig).triggered) {
         ids.add(item.resort.id);
       }
     }
     return ids;
+  }, [leaderboard, favorites, alertConfig]);
+
+  // Trigger deduplicated browser/PWA notifications when watched favorites cross thresholds
+  useEffect(() => {
+    if (
+      !alertConfig.browserNotificationsEnabled ||
+      typeof window === 'undefined' ||
+      !('Notification' in window) ||
+      Notification.permission !== 'granted' ||
+      leaderboard.length === 0
+    ) {
+      return;
+    }
+
+    const notifiedMap = readStorage<Record<string, number>>('snowtracker:notified-map', {});
+    const now = Date.now();
+    let changed = false;
+
+    for (const item of leaderboard) {
+      if (!favorites.includes(item.resort.id)) continue;
+      const evalRes = evaluateResortAlert(item, alertConfig);
+      if (!evalRes.triggered) continue;
+
+      const lastSent = notifiedMap[item.resort.id] ?? 0;
+      if (now - lastSent < NOTIF_DEDUPE_MS) continue;
+
+      new Notification(`❄️ Powder Alert: ${item.resort.name}`, {
+        body: `${item.snow48hIn}" / 48h · ${item.snow5dIn}" / 5d (${evalRes.reasons.join(', ')})`,
+        icon: '/icon.svg',
+      });
+      notifiedMap[item.resort.id] = now;
+      changed = true;
+    }
+
+    if (changed) {
+      try {
+        localStorage.setItem('snowtracker:notified-map', JSON.stringify(notifiedMap));
+      } catch {
+        // ignore quota errors
+      }
+    }
   }, [leaderboard, favorites, alertConfig]);
 
   const handleSelectTab = useCallback((tab: ActiveTab) => navigate(tab, null), [navigate]);
@@ -384,9 +443,17 @@ export const App: React.FC = () => {
         onOpenAlerts={() => setAlertsModalOpen(true)}
       />
 
+      {isOffline && (
+        <div className="bg-amber-500/15 border-b border-amber-500/35 px-4 py-2 text-center text-xs font-semibold text-amber-200">
+          Offline Mode — Viewing cached mountain forecasts &amp; timelines. Live updates will resume when signal returns.
+        </div>
+      )}
+
       <main className="flex-1">
         {selectedResortId || customLocation ? (
           <ResortDetailView
+            key={selectedResortId ?? customLocation?.id}
+            boardItem={leaderboard.find(item => item.resort.id === selectedResortId)}
             resortId={selectedResortId ?? undefined}
             customLocation={customLocation ?? undefined}
             isFavorite={selectedResortId ? favorites.includes(selectedResortId) : false}

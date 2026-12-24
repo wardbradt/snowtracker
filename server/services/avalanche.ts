@@ -1,4 +1,5 @@
 import type { AvalancheZone } from '../../shared/types.ts';
+import { cache } from './cache.ts';
 import { persistentCache } from './persistentCache.ts';
 
 const USER_AGENT = { 'User-Agent': 'SnowTracker/1.0 (open-source prototype)' };
@@ -202,12 +203,50 @@ async function fetchSlfSwitzerlandZones(): Promise<AvalancheZone[]> {
   }
 }
 
+interface EuregioRegionFeature {
+  properties?: { id?: string; end_date?: string | null };
+  geometry?: unknown;
+}
+
+async function fetchEuregioGeometries(): Promise<Map<string, unknown>> {
+  return cache.getOrSet('eaws:euregio-geoms:v1', 24 * 60 * 60 * 1000, async () => {
+    const map = new Map<string, unknown>();
+    const urls = [
+      'https://gitlab.com/eaws/eaws-regions/-/raw/master/public/micro-regions/AT-07_micro-regions.geojson.json',
+      'https://gitlab.com/eaws/eaws-regions/-/raw/master/public/micro-regions/IT-32-BZ_micro-regions.geojson.json',
+    ];
+    await Promise.all(
+      urls.map(async (url) => {
+        try {
+          const res = await fetch(url, { headers: USER_AGENT, signal: AbortSignal.timeout(10000) });
+          if (!res.ok) return;
+          const json = (await res.json()) as { features?: EuregioRegionFeature[] };
+          for (const f of json.features ?? []) {
+            const id = f.properties?.id;
+            if (!id || !f.geometry) continue;
+            // Prefer active (end_date === null) geometry if multiple versions exist
+            if (!map.has(id) || f.properties?.end_date === null) {
+              map.set(id, f.geometry);
+            }
+          }
+        } catch {
+          // Non-fatal
+        }
+      })
+    );
+    return map;
+  });
+}
+
 async function fetchEuregioZones(): Promise<AvalancheZone[]> {
   try {
-    const res = await fetch(
-      'https://static.avalanche.report/bulletins/latest/EUREGIO_en_CAAMLv6.json',
-      { headers: USER_AGENT, signal: AbortSignal.timeout(10000) }
-    );
+    const [res, geomMap] = await Promise.all([
+      fetch('https://static.avalanche.report/bulletins/latest/EUREGIO_en_CAAMLv6.json', {
+        headers: USER_AGENT,
+        signal: AbortSignal.timeout(10000),
+      }),
+      fetchEuregioGeometries(),
+    ]);
     if (!res.ok) return [];
     const data = (await res.json()) as { bulletins?: EuregioBulletin[] };
     const zones: AvalancheZone[] = [];
@@ -245,7 +284,137 @@ async function fetchEuregioZones(): Promise<AvalancheZone[]> {
         endDate: b.validTime?.endTime ?? null,
         offSeason: dangerLevel < 1,
         hasWarning: dangerLevel >= 4,
-        geometry: null,
+        geometry: geomMap.get(target.id) ?? null,
+      });
+    }
+    return zones;
+  } catch {
+    return [];
+  }
+}
+
+interface AvyCanadaProduct {
+  id: string;
+  url?: string;
+  area?: { id?: string; name?: string };
+  owner?: string;
+  report?: {
+    title?: string;
+    dateIssued?: string;
+    validUntil?: string;
+    highlights?: string;
+    dangerRatings?: {
+      ratings?: {
+        alp?: { rating?: { value?: string; display?: string } };
+        tln?: { rating?: { value?: string; display?: string } };
+        btl?: { rating?: { value?: string; display?: string } };
+      };
+    }[];
+  };
+}
+
+interface AvyCanadaAreaCollection {
+  features?: {
+    id?: string;
+    properties?: { id?: string; centroid?: [number, number] };
+    geometry?: unknown;
+  }[];
+}
+
+function mapCanadaDanger(
+  ratingsObj?: NonNullable<NonNullable<AvyCanadaProduct['report']>['dangerRatings']>[number]['ratings']
+): { danger: string; dangerLevel: number; color: string } {
+  const rankMap: Record<string, { level: number; label: string; color: string }> = {
+    low: { level: 1, label: 'low', color: '#22c55e' },
+    moderate: { level: 2, label: 'moderate', color: '#facc15' },
+    considerable: { level: 3, label: 'considerable', color: '#f97316' },
+    high: { level: 4, label: 'high', color: '#ef4444' },
+    extreme: { level: 5, label: 'extreme', color: '#111827' },
+  };
+  let best = { level: -1, label: 'no rating', color: '#94a3b8' };
+  const vals = [
+    ratingsObj?.alp?.rating?.value,
+    ratingsObj?.tln?.rating?.value,
+    ratingsObj?.btl?.rating?.value,
+  ];
+  for (const v of vals) {
+    const mapped = v ? rankMap[v.toLowerCase()] : undefined;
+    if (mapped && mapped.level > best.level) {
+      best = mapped;
+    }
+  }
+  return { danger: best.label, dangerLevel: best.level, color: best.color };
+}
+
+function inferCanadaProvince(title: string, centroid?: [number, number]): string {
+  if (/chic-chocs/i.test(title)) return 'QC';
+  if (/newfoundland|gros morne/i.test(title)) return 'NL';
+  if (/yukon/i.test(title)) return 'YT';
+  if (/banff|yoho|kootenay|kananaskis|jasper|waterton|little yoho/i.test(title)) return 'AB / BC';
+  if (centroid && centroid[0] > -75) return 'QC';
+  if (centroid && centroid[1] > 60) return 'YT';
+  return 'BC';
+}
+
+async function fetchCanadaAvalancheZones(): Promise<AvalancheZone[]> {
+  try {
+    const [prodRes, areasRes] = await Promise.all([
+      fetch('https://api.avalanche.ca/forecasts/en/products', {
+        headers: USER_AGENT,
+        signal: AbortSignal.timeout(12000),
+      }),
+      fetch('https://api.avalanche.ca/forecasts/en/areas', {
+        headers: USER_AGENT,
+        signal: AbortSignal.timeout(12000),
+      }),
+    ]);
+    if (!prodRes.ok) return [];
+    const products = (await prodRes.json()) as AvyCanadaProduct[];
+    const areasJson = areasRes.ok
+      ? ((await areasRes.json()) as AvyCanadaAreaCollection)
+      : { features: [] };
+
+    const areaById = new Map<string, { geometry: unknown; centroid?: [number, number] }>();
+    for (const f of areasJson.features ?? []) {
+      const id = f.id ?? f.properties?.id;
+      if (id && f.geometry) {
+        areaById.set(id, { geometry: f.geometry, centroid: f.properties?.centroid });
+      }
+    }
+
+    const zones: AvalancheZone[] = [];
+    const seen = new Set<string>();
+
+    for (const p of products) {
+      const areaId = p.area?.id;
+      const title = p.report?.title;
+      if (!areaId || !title || seen.has(areaId)) continue;
+      seen.add(areaId);
+
+      const areaMeta = areaById.get(areaId);
+      const { danger, dangerLevel, color } = mapCanadaDanger(
+        p.report?.dangerRatings?.[0]?.ratings
+      );
+      const highlights = stripHtmlBasic(p.report?.highlights);
+
+      zones.push({
+        id: `ca-${areaId.slice(0, 12)}`,
+        name: title,
+        center: 'Avalanche Canada',
+        centerId: 'AvCan',
+        state: inferCanadaProvince(title, areaMeta?.centroid),
+        continent: 'Canada',
+        danger,
+        dangerLevel,
+        color,
+        travelAdvice: highlights || 'Check official Avalanche Canada forecast before heading into backcountry terrain.',
+        link: p.url ?? 'https://avalanche.ca/map',
+        centerLink: 'https://avalanche.ca/',
+        startDate: p.report?.dateIssued ?? null,
+        endDate: p.report?.validUntil ?? null,
+        offSeason: dangerLevel < 1,
+        hasWarning: dangerLevel >= 4,
+        geometry: areaMeta?.geometry ?? null,
       });
     }
     return zones;
@@ -256,12 +425,13 @@ async function fetchEuregioZones(): Promise<AvalancheZone[]> {
 
 export async function fetchAvalancheZones(force = false): Promise<AvalancheZone[]> {
   const loader = async (): Promise<AvalancheZone[]> => {
-    const [usZones, slfZones, euregioZones] = await Promise.all([
+    const [usZones, canadaZones, slfZones, euregioZones] = await Promise.all([
       fetchUsAvalancheZones(),
+      fetchCanadaAvalancheZones(),
       fetchSlfSwitzerlandZones(),
       fetchEuregioZones(),
     ]);
-    const combined = [...usZones, ...slfZones, ...euregioZones];
+    const combined = [...usZones, ...canadaZones, ...slfZones, ...euregioZones];
     if (combined.length === 0) {
       throw new Error('Failed to load avalanche zones from upstream feeds');
     }
@@ -270,10 +440,10 @@ export async function fetchAvalancheZones(force = false): Promise<AvalancheZone[
 
   try {
     if (force) {
-      return await persistentCache.forceRefresh('avalanche-v2.json', loader);
+      return await persistentCache.forceRefresh('avalanche-v3.json', loader);
     }
     return await persistentCache.getOrRefresh(
-      'avalanche-v2.json',
+      'avalanche-v3.json',
       25 * 60 * 1000,
       24 * 60 * 60 * 1000,
       loader

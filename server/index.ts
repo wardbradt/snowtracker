@@ -1,3 +1,4 @@
+import { weatherExplorer } from './services/weatherExplorer.ts';
 import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
@@ -24,6 +25,8 @@ app.use(cors());
 app.use(express.json());
 
 const API_CACHE_HEADER = 'public, max-age=180, stale-while-revalidate=900';
+
+app.get('/api/weather-explorer', weatherExplorer);
 
 app.get('/api/health', (_req, res) => {
   res.json({

@@ -1,3 +1,4 @@
+import { buildSnowReport } from './snowReports.ts';
 import type {
   CustomLocationResult,
   DailyForecastPoint,
@@ -50,6 +51,7 @@ import {
   computeLiftWindHolds,
   fetchRoadAccessForResort,
 } from './mountainOps.ts';
+import { fetchLiveResortOpsAndWebcams } from './resortOps.ts';
 
 const FT_TO_M = 0.3048;
 const M_TO_FT = 3.28084;
@@ -114,6 +116,7 @@ interface OpenMeteoResponse {
 }
 
 interface OpenMeteoDailyExtendedResponse {
+  hourly?: OpenMeteoResponse['hourly'];
   utc_offset_seconds?: number;
   current?: {
     time?: string;
@@ -470,7 +473,7 @@ function buildTimeline30d(params: {
   apexDaily?: DailyForecastPoint[];
   ensembleMeanByDate?: Map<string, number>;
   snotelDailyNewSnow?: Map<string, number>;
-  snotelSwe24hIn?: number | null;
+  reportHourly?: OpenMeteoResponse['hourly'];
   localTimeIso: string;
   allFiveModels?: boolean;
   profile?: ModelProfile;
@@ -482,7 +485,7 @@ function buildTimeline30d(params: {
     apexDaily = [],
     ensembleMeanByDate,
     snotelDailyNewSnow,
-    snotelSwe24hIn = null,
+    reportHourly,
     localTimeIso,
     allFiveModels = false,
     profile = getModelProfileForLocation(resort),
@@ -496,7 +499,7 @@ function buildTimeline30d(params: {
   const summitMult = 1 + Math.min(0.28, (summitDeltaFromMid / 1000) * 0.14);
 
   let todayIdx = times.indexOf(todayStr);
-  if (todayIdx < 0) todayIdx = Math.min(14, Math.max(0, times.length - 15));
+  if (todayIdx < 0) todayIdx = Math.min(15, Math.max(0, times.length - 15));
 
   const apexByDate = new Map(apexDaily.map((d) => [d.date, d]));
 
@@ -518,10 +521,10 @@ function buildTimeline30d(params: {
 
   // Past 15 days: anchor to compaction-free SNOTEL SWE daily snowfall when available!
   const past15: SnowTimelineDay[] = [];
-  const startPast = Math.max(0, todayIdx - 14);
-  for (let i = startPast; i <= todayIdx && i < times.length; i++) {
+  const startPast = Math.max(0, todayIdx - 15);
+  for (let i = startPast; i < todayIdx && i < times.length; i++) {
     const date = times[i];
-    const snotelVal = snotelDailyNewSnow?.get(date);
+    const snotelVal = snotelDailyNewSnow?.get(times[i + 1]);
     if (snotelVal !== undefined) {
       past15.push({
         date,
@@ -548,26 +551,7 @@ function buildTimeline30d(params: {
     }
   }
 
-  // Last 24h anchor: compaction-free SNOTEL SWE gain (or modeled fallback)
-  const modeledYesterday = past15.length >= 2 ? past15[past15.length - 2].snowIn : 0;
-  const modeledTodaySoFar = past15.length >= 1 ? past15[past15.length - 1].snowIn : 0;
-  const modeledLast24h = round1(Math.max(modeledYesterday, modeledTodaySoFar));
-
-  let last24hIn = modeledLast24h;
-  let last24hSource: 'SNOTEL' | 'Modeled' = 'Modeled';
-
-  if (snotelSwe24hIn !== null) {
-    last24hIn = round1(Math.max(0, snotelSwe24hIn));
-    last24hSource = 'SNOTEL';
-  }
-
-  if (past15.length > 0) {
-    past15[past15.length - 1] = {
-      date: past15[past15.length - 1].date,
-      snowIn: last24hIn,
-      summitSnowIn: round1(last24hIn * summitMult),
-    };
-  }
+  const report = buildSnowReport(localTimeIso, reportHourly, snotelDailyNewSnow);
 
   // Next 15 days:
   // - Days 1-10: Regional High-Res + Global Multi-Model (APEX Blend)
@@ -639,18 +623,6 @@ function buildTimeline30d(params: {
     return dt.toISOString().slice(0, 10);
   };
 
-  if (past15.length < 15) {
-    past15.length = 0;
-    for (let offset = -14; offset <= 0; offset++) {
-      const v = offset === 0 ? last24hIn : 0;
-      past15.push({
-        date: addDaysIso(todayStr, offset),
-        snowIn: v,
-        summitSnowIn: round1(v * summitMult),
-      });
-    }
-  }
-
   if (next15.length < 15) {
     const existing = new Map(next15.map((d) => [d.date, d]));
     next15.length = 0;
@@ -673,9 +645,10 @@ function buildTimeline30d(params: {
   return {
     past15,
     next15,
-    last24hIn,
-    last24hSource,
-    last24hTimestamp: formatLocalTimestampLabel(localTimeIso),
+    report,
+    last24hIn: report.totals[1],
+    last24hSource: report.source,
+    last24hTimestamp: formatLocalTimestampLabel(report.cutoff),
     midElevationFt: resort.midElevationFt,
     summitElevationFt: resort.summitElevationFt,
   };
@@ -693,7 +666,7 @@ export async function fetchResortDetail(
   const profile = getModelProfileForLocation(resort);
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = getExtendedModelsParamForProfile(profile);
-  const cacheKey = `resort-detail:v8:${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v9:${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   return cache.getOrSet(cacheKey, 15 * 60 * 1000, async () => {
     const hourlyUrl =
@@ -708,7 +681,7 @@ export async function fetchResortDetail(
       `?latitude=${resort.lat}&longitude=${resort.lon}&elevation=${elevM}` +
       `&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min` +
       `&temperature_unit=fahrenheit&precipitation_unit=inch` +
-      `&timezone=auto&past_days=14&forecast_days=15&models=${extendedModelsParam}`;
+      `&timezone=auto&hourly=snowfall&past_hours=384&forecast_hours=72&past_days=15&forecast_days=15&models=${extendedModelsParam}`;
 
     const ensembleUrl =
       `https://ensemble-api.open-meteo.com/v1/ensemble` +
@@ -762,12 +735,6 @@ export async function fetchResortDetail(
     const snotelDailyNewSnow = snotel
       ? computeSnotelDailyNewSnowMap(snotel.history)
       : undefined;
-    const latestSnotelDate = snotel?.history[snotel.history.length - 1]?.date;
-    const snotelSwe24hIn =
-      latestSnotelDate && snotelDailyNewSnow
-        ? (snotelDailyNewSnow.get(latestSnotelDate) ?? null)
-        : null;
-
     // Estimate local orographic scaling between high-res APEX 10d and raw ensemble 10d
     const rawEnsAnalytics = parseEnsembleAnalytics(ensemblePayload, 1.0);
     const ens10dRawSum = rawEnsAnalytics.daily
@@ -787,7 +754,7 @@ export async function fetchResortDetail(
       apexDaily: dailyPoints,
       ensembleMeanByDate: rawEnsAnalytics.meanByDate,
       snotelDailyNewSnow,
-      snotelSwe24hIn,
+      reportHourly: extendedPayload?.hourly,
       localTimeIso,
       profile,
     });
@@ -798,7 +765,7 @@ export async function fetchResortDetail(
     const extTimes = extendedPayload?.daily?.time ?? [];
     const todayStr = localTimeIso.slice(0, 10);
     let extTodayIdx = extTimes.indexOf(todayStr);
-    if (extTodayIdx < 0) extTodayIdx = Math.min(14, Math.max(0, extTimes.length - 15));
+    if (extTodayIdx < 0) extTodayIdx = Math.min(15, Math.max(0, extTimes.length - 15));
 
     const computeBandSummary = (
       b: ElevationBand,
@@ -890,7 +857,8 @@ export async function fetchResortDetail(
 
     const model5dTotals = modelSummaries
       .filter((m) => m.id !== 'apex')
-      .map((m) => m.total5dIn);
+      .map((m) => m.total5dIn)
+      .filter((v): v is number => v !== null);
 
     const next5dMinIn =
       model5dTotals.length > 0 ? Math.min(...model5dTotals) : round1(next5dIn * 0.75);
@@ -953,16 +921,21 @@ export async function fetchResortDetail(
       next5dMaxIn,
     };
 
-    const localForecasters = await buildLocalForecasterHub({
-      resort,
-      totals,
-      firstChair,
-      powderQuality: powderQuality5d,
-      confidence: confidence5d,
-      daily: dailyPoints,
-      windHolds,
-      snotel,
-    });
+    const [localForecasters, liveOps] = await Promise.all([
+      buildLocalForecasterHub({
+        resort,
+        totals,
+        firstChair,
+        powderQuality: powderQuality5d,
+        confidence: confidence5d,
+        daily: dailyPoints,
+        windHolds,
+        snotel,
+      }),
+      resort.isCustom
+        ? Promise.resolve({ liveReport: null, webcams: [] })
+        : fetchLiveResortOpsAndWebcams({ resort, snotel, timeline }),
+    ]);
 
     const roadAccess = await fetchRoadAccessForResort({
       resort,
@@ -998,11 +971,13 @@ export async function fetchResortDetail(
       confidence5d,
       timeline,
       daily: dailyPoints,
-      hourly: hourlyPoints.slice(nowIdx, nowIdx + 96),
+      hourly: hourlyPoints.slice(nowIdx),
       models: modelSummaries,
       ensembleDaily: ensAnalytics.daily,
       ensembleSummary: ensAnalytics.summary,
       elevationComparison,
+      liveReport: liveOps.liveReport,
+      webcams: liveOps.webcams,
       snotel,
       multiStations,
       alerts,
@@ -1050,7 +1025,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
       `&current=temperature_2m,relative_humidity_2m,wind_speed_10m` +
       `&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_speed_10m_max` +
       `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch` +
-      `&timezone=auto&past_days=14&forecast_days=15&models=${modelsParam}`;
+      `&timezone=auto&hourly=snowfall&past_hours=384&forecast_hours=72&past_days=15&forecast_days=15&models=${modelsParam}`;
     const res = await fetchOpenMeteoWithRetry(url, 22000);
     if (!res.ok) {
       throw new Error(`Open-Meteo daily batch failed (${res.status})`);
@@ -1067,7 +1042,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
     const lats = chunk.resorts.map((r) => r.lat).join(',');
     const lons = chunk.resorts.map((r) => r.lon).join(',');
     const elevs = chunk.resorts.map((r) => Math.round(r.midElevationFt * FT_TO_M)).join(',');
-    // Use 31-member GEFS ensemble for the 78-resort leaderboard to stay well inside Open-Meteo's
+    // Use 31-member GEFS ensemble for the leaderboard to stay well inside Open-Meteo's
     // per-minute budget (individual Resort Detail still queries full 82-member ECMWF+GEFS).
     const url =
       `https://ensemble-api.open-meteo.com/v1/ensemble` +
@@ -1129,7 +1104,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
     const todayStr = localTimeIso.slice(0, 10);
     const times = payload.daily.time ?? [];
     let todayIdx = times.indexOf(todayStr);
-    if (todayIdx < 0) todayIdx = Math.min(14, Math.max(0, times.length - 15));
+    if (todayIdx < 0) todayIdx = Math.min(15, Math.max(0, times.length - 15));
 
     const snotelEntry = snotelSummaries.get(resort.id);
 
@@ -1139,7 +1114,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
       extendedDaily: payload.daily,
       ensembleMeanByDate: parseEnsembleMeanByDate(ensById.get(resort.id)),
       snotelDailyNewSnow: snotelEntry?.dailyNewSnowByDate,
-      snotelSwe24hIn: snotelEntry?.sweNewSnow24hIn ?? null,
+      reportHourly: payload.hourly,
       localTimeIso,
       allFiveModels: false,
       profile,
@@ -1189,7 +1164,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
     );
 
     const validModelSums = Array.from(model5dSums.entries())
-      .filter(([mId, v]) => (model5dCounts.get(mId) ?? 0) >= 3 && Number.isFinite(v))
+      .filter(([mId, v]) => (model5dCounts.get(mId) ?? 0) === 5 && Number.isFinite(v))
       .map(([, v]) => v);
     const snow5dMinIn =
       validModelSums.length > 0 ? round1(Math.min(...validModelSums)) : round1(snow5dIn * 0.75);
@@ -1252,10 +1227,10 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
 
 export async function fetchLeaderboard(force = false): Promise<ResortLeaderboardItem[]> {
   if (force) {
-    return persistentCache.forceRefresh('leaderboard-v9.json', computeLeaderboardLive);
+    return persistentCache.forceRefresh('leaderboard-v11.json', computeLeaderboardLive);
   }
   return persistentCache.getOrRefresh(
-    'leaderboard-v9.json',
+    'leaderboard-v11.json',
     25 * 60 * 1000,
     24 * 60 * 60 * 1000,
     computeLeaderboardLive
