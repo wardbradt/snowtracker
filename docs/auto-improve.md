@@ -36,7 +36,7 @@ Accuracy
 
 Reliability and speed
 9. ~~`/api/cron/refresh` is unauthenticated~~ done in code, see Questions and actions
-10. Main bundle size; uncompressed API responses
+10. ~~Main bundle is about 2 MB and nothing is compressed~~ done
 11. ~~"PWA Push Notifications" only fire while the app is open~~ now says so; real push is a proposal
 
 Found while reading, not yet confirmed
@@ -102,6 +102,13 @@ Found while reading, not yet confirmed
   phone wakes up, and the setting says it only works while the app is open. Alert text and per-resort limits
   follow the metric setting. A failed refresh or elevation switch keeps the last forecast on screen, labeled
   with its own elevation. Tests: `tests/notifications.test.ts`, `tests/sw.test.ts`.
+- **First load on a slow phone connection.** 1.6 Mbit/s with 150 ms latency, 390 px, warm server: the resort
+  list appears in 2.9 s, before 13.5 s (two runs each). The server compressed nothing, so the 2,053 kB script
+  went out whole. Now the first script is 352 kB, 103 kB on the wire, and `/api/leaderboard` is 30 kB instead
+  of 254 kB. The map library (1,110 kB) loads only with a map. The other pages are fetched in the background
+  once the list is up, so they open at once and work offline (checked). A page whose code cannot be loaded, or
+  that crashes, shows a message with Reload instead of a blank screen. A missing script answers 404; before it
+  got the home page with status 200. Test: `tests/server.test.ts`.
 
 ## Decisions
 
@@ -119,6 +126,8 @@ Found while reading, not yet confirmed
 - SnoCountry runs on its public example key, which returns only the first three resorts of each state. A free or
   paid key would cover more, but that is an account for the owner to create.
 - `npm` in the default shell is a broken lazy-load function, so checks call Node 26 directly.
+- **New dependency: `compression`** (Express's own middleware). The alternative is hand-written code for
+  encodings, `Vary`, ETags and content types, which is easy to get subtly wrong.
 
 ## Proposals
 

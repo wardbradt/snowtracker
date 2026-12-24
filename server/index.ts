@@ -1,5 +1,6 @@
 import { weatherExplorer } from './services/weatherExplorer.ts';
 import express, { type Request } from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
 
+app.use(compression());
 app.use(cors());
 app.use(express.json());
 
@@ -238,11 +240,16 @@ if (process.env.NODE_ENV === 'production') {
       },
     })
   );
+  // A missing file must not get the page below, or a browser would keep HTML as a script.
+  app.get('/assets/{*path}', (_req, res) => {
+    res.status(404).type('text').send('Not found');
+  });
   app.get('/{*path}', (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }
 
-app.listen(PORT, '0.0.0.0', () => {
+/** Exported so that tests can stop it. */
+export const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`❄️  WardSnow API running on http://0.0.0.0:${PORT}`);
 });

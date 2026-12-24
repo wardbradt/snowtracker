@@ -2,7 +2,7 @@ import { withReportSnapshot } from '../utils/reportSnapshot.ts';
 import { completeSum } from '../../shared/weatherExplorer.ts';
 import { WeatherArchive, RunComparison } from './WeatherExplorer.tsx';
 import { ReportSummary } from './SnowReports.tsx';
-import React, { useEffect, useState } from 'react';
+import React, { lazy, useEffect, useState } from 'react';
 import {
   AlarmClock,
   AlertTriangle,
@@ -83,11 +83,13 @@ import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
 import { HourlyForecastTable } from './HourlyForecastTable.tsx';
 import { EnsembleProbabilityCard } from './EnsembleProbabilityCard.tsx';
-import { ResortTrailMapCard } from './ResortTrailMapCard.tsx';
+import { PageBoundary } from './PageBoundary.tsx';
 import { LiveOpsAndWebcamsCard } from './LiveOpsAndWebcamsCard.tsx';
 import { useAutoRefresh } from '../utils/useAutoRefresh.ts';
 import { AlertCoverageNotice } from './AlertCoverageNotice.tsx';
 import { DataAge } from './DataAge.tsx';
+
+const ResortTrailMapCard = lazy(() => import('./ResortTrailMapCard.tsx').then((m) => ({ default: m.ResortTrailMapCard })));
 
 type DetailSubTab = 'history' | 'forecast' | 'map' | 'ops' | 'forecasters' | 'models' | 'snotel';
 
@@ -998,7 +1000,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
       )}
 
       {/* TAB: 3D TRAILS, SATELLITE & SLOPE ANGLE MAP */}
-      {subTab === 'map' && <ResortTrailMapCard resort={resort} />}
+      {subTab === 'map' && (
+        <PageBoundary>
+          <ResortTrailMapCard resort={resort} />
+        </PageBoundary>
+      )}
 
       {/* TAB 2: LIVE OPS, WEBCAMS, WIND HOLDS, ROADS & ASPECT GUIDANCE */}
       {subTab === 'ops' && (

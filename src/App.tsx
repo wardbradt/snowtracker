@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AvalancheReport,
   CustomLocationResult,
@@ -20,21 +20,29 @@ import { describeFeedProblem } from './utils/avalanche.ts';
 import { formatSnow } from './utils/weather.ts';
 import { Navbar, type ActiveTab } from './components/Navbar.tsx';
 import { LeaderboardView } from './components/LeaderboardView.tsx';
-import { ResortDetailView } from './components/ResortDetailView.tsx';
-import { DailySnowView } from './components/DailySnowView.tsx';
-import { RadarMapView } from './components/RadarMapView.tsx';
-import { AvalancheView } from './components/AvalancheView.tsx';
+import { PageBoundary } from './components/PageBoundary.tsx';
 import {
   evaluateResortAlert,
   PowderAlertModal,
   type PowderAlertConfig,
 } from './components/PowderAlertModal.tsx';
-import { CompareResortsModal } from './components/CompareResortsModal.tsx';
 import { useUnits } from './context/UnitsContext.tsx';
 import { notify } from './utils/notify.ts';
 import { useAutoRefresh } from './utils/useAutoRefresh.ts';
 
 const DEFAULT_FAVORITES = ['snowbird', 'palisades-tahoe', 'alta', 'vail'];
+
+// Loaded when first needed, so that the resort list opens fast on a slow connection.
+const loadDetail = () => import('./components/ResortDetailView.tsx');
+const loadDaily = () => import('./components/DailySnowView.tsx');
+const loadAvalancheView = () => import('./components/AvalancheView.tsx');
+const loadCompare = () => import('./components/CompareResortsModal.tsx');
+const ResortDetailView = lazy(() => loadDetail().then((m) => ({ default: m.ResortDetailView })));
+const DailySnowView = lazy(() => loadDaily().then((m) => ({ default: m.DailySnowView })));
+const AvalancheView = lazy(() => loadAvalancheView().then((m) => ({ default: m.AvalancheView })));
+const CompareResortsModal = lazy(() => loadCompare().then((m) => ({ default: m.CompareResortsModal })));
+const RadarMapView = lazy(() => import('./components/RadarMapView.tsx').then((m) => ({ default: m.RadarMapView })));
+
 const DEFAULT_ALERTS: PowderAlertConfig = {
   min48hInches: 6,
   min5dInches: 12,
@@ -290,6 +298,17 @@ export const App: React.FC = () => {
     loadLeaderboard();
   }, [loadLeaderboard]);
 
+  // Fetch the other pages once the board is up, so they open at once and also work offline. The map is
+  // left out because it is large and needs a connection anyway.
+  const boardReady = leaderboard.length > 0 && !loadingBoard;
+  useEffect(() => {
+    if (!boardReady) return;
+    const id = setTimeout(() => {
+      Promise.all([loadDetail(), loadCompare(), loadDaily(), loadAvalancheView()]).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(id);
+  }, [boardReady]);
+
   const loadDailySnow = useCallback(async () => {
     dailySnowRequestedRef.current = true;
     setLoadingDailySnow(true);
@@ -492,77 +511,79 @@ export const App: React.FC = () => {
       )}
 
       <main className="flex-1">
-        {selectedResortId || customLocation ? (
-          <ResortDetailView
-            key={selectedResortId ?? customLocation?.id}
-            boardItem={leaderboard.find(item => item.resort.id === selectedResortId)}
-            resortId={selectedResortId ?? undefined}
-            customLocation={customLocation ?? undefined}
-            isFavorite={selectedResortId ? favorites.includes(selectedResortId) : false}
-            onToggleFavorite={
-              selectedResortId ? () => toggleFavorite(selectedResortId) : undefined
-            }
-            isCustomSaved={isCurrentCustomSaved}
-            onToggleCustomSaved={
-              customLocation
-                ? () => toggleSaveCustomLocation(customLocation)
-                : undefined
-            }
-            onBack={() => navigate('forecasts', null)}
-          />
-        ) : activeTab === 'forecasts' ? (
-          <LeaderboardView
-            items={leaderboard}
-            loading={loadingBoard}
-            error={boardError}
-            generatedAt={leaderboardUpdated}
-            favorites={favorites}
-            onToggleFavorite={toggleFavorite}
-            onSelectResort={handleSelectResort}
-            onRefresh={loadLeaderboard}
-            alertResortIds={alertResortIds}
-            savedCustomLocations={savedCustomLocations}
-            onSelectCustomLocation={handleSelectCustom}
-            onRemoveCustomLocation={removeCustomLocation}
-            compareIds={compareIds}
-            onToggleCompare={toggleCompare}
-            onOpenCompare={() => setCompareModalOpen(true)}
-            onCompareFavorites={handleCompareFavorites}
-            onClearCompare={() => setCompareIds([])}
-          />
-        ) : activeTab === 'daily-snow' ? (
-          <DailySnowView
-            reports={dailySnow}
-            blogPosts={blogPosts}
-            loading={loadingDailySnow}
-            error={dailySnowError}
-            onRetry={loadDailySnow}
-            onSelectResort={handleSelectResort}
-          />
-        ) : activeTab === 'map' ? (
-          <RadarMapView
-            leaderboard={leaderboard}
-            avalancheZones={avalanche?.zones ?? NO_ZONES}
-            avalancheProblem={
-              avyError
-                ? 'Avalanche zones could not be loaded.'
-                : avalanche?.feeds.map(describeFeedProblem).filter(Boolean).join(' ') || null
-            }
-            radarFrames={radarFrames}
-            radarFailed={radarFailed}
-            onSelectResort={handleSelectResort}
-            onSelectCustomLocation={handleSelectCustom}
-          />
-        ) : (
-          <AvalancheView
-            zones={avalanche?.zones ?? NO_ZONES}
-            feeds={avalanche?.feeds ?? []}
-            updatedAt={avalanche?.generatedAt ?? null}
-            loading={loadingAvy || !(avalanche || avyError)}
-            error={avyError}
-            onRetry={loadAvalanche}
-          />
-        )}
+        <PageBoundary key={`${activeTab}/${selectedResortId ?? customLocation?.id ?? ''}`}>
+          {selectedResortId || customLocation ? (
+            <ResortDetailView
+              key={selectedResortId ?? customLocation?.id}
+              boardItem={leaderboard.find(item => item.resort.id === selectedResortId)}
+              resortId={selectedResortId ?? undefined}
+              customLocation={customLocation ?? undefined}
+              isFavorite={selectedResortId ? favorites.includes(selectedResortId) : false}
+              onToggleFavorite={
+                selectedResortId ? () => toggleFavorite(selectedResortId) : undefined
+              }
+              isCustomSaved={isCurrentCustomSaved}
+              onToggleCustomSaved={
+                customLocation
+                  ? () => toggleSaveCustomLocation(customLocation)
+                  : undefined
+              }
+              onBack={() => navigate('forecasts', null)}
+            />
+          ) : activeTab === 'forecasts' ? (
+            <LeaderboardView
+              items={leaderboard}
+              loading={loadingBoard}
+              error={boardError}
+              generatedAt={leaderboardUpdated}
+              favorites={favorites}
+              onToggleFavorite={toggleFavorite}
+              onSelectResort={handleSelectResort}
+              onRefresh={loadLeaderboard}
+              alertResortIds={alertResortIds}
+              savedCustomLocations={savedCustomLocations}
+              onSelectCustomLocation={handleSelectCustom}
+              onRemoveCustomLocation={removeCustomLocation}
+              compareIds={compareIds}
+              onToggleCompare={toggleCompare}
+              onOpenCompare={() => setCompareModalOpen(true)}
+              onCompareFavorites={handleCompareFavorites}
+              onClearCompare={() => setCompareIds([])}
+            />
+          ) : activeTab === 'daily-snow' ? (
+            <DailySnowView
+              reports={dailySnow}
+              blogPosts={blogPosts}
+              loading={loadingDailySnow}
+              error={dailySnowError}
+              onRetry={loadDailySnow}
+              onSelectResort={handleSelectResort}
+            />
+          ) : activeTab === 'map' ? (
+            <RadarMapView
+              leaderboard={leaderboard}
+              avalancheZones={avalanche?.zones ?? NO_ZONES}
+              avalancheProblem={
+                avyError
+                  ? 'Avalanche zones could not be loaded.'
+                  : avalanche?.feeds.map(describeFeedProblem).filter(Boolean).join(' ') || null
+              }
+              radarFrames={radarFrames}
+              radarFailed={radarFailed}
+              onSelectResort={handleSelectResort}
+              onSelectCustomLocation={handleSelectCustom}
+            />
+          ) : (
+            <AvalancheView
+              zones={avalanche?.zones ?? NO_ZONES}
+              feeds={avalanche?.feeds ?? []}
+              updatedAt={avalanche?.generatedAt ?? null}
+              loading={loadingAvy || !(avalanche || avyError)}
+              error={avyError}
+              onRetry={loadAvalanche}
+            />
+          )}
+        </PageBoundary>
       </main>
 
       <footer className="border-t border-slate-800/80 bg-[#050912] pt-5 pb-24 md:pb-5 px-4 text-center text-xs text-slate-500">
@@ -586,19 +607,23 @@ export const App: React.FC = () => {
         onSelectResort={handleSelectResort}
       />
 
-      <CompareResortsModal
-        open={compareModalOpen}
-        items={compareItems}
-        onClose={() => setCompareModalOpen(false)}
-        onRemove={(id) => {
-          setCompareIds((prev) => {
-            const next = prev.filter((x) => x !== id);
-            if (next.length < 2) setCompareModalOpen(false);
-            return next;
-          });
-        }}
-        onSelectResort={handleSelectResort}
-      />
+      {compareModalOpen && (
+        <PageBoundary onClose={() => setCompareModalOpen(false)}>
+          <CompareResortsModal
+            open
+            items={compareItems}
+            onClose={() => setCompareModalOpen(false)}
+            onRemove={(id) => {
+              setCompareIds((prev) => {
+                const next = prev.filter((x) => x !== id);
+                if (next.length < 2) setCompareModalOpen(false);
+                return next;
+              });
+            }}
+            onSelectResort={handleSelectResort}
+          />
+        </PageBoundary>
+      )}
     </div>
   );
 };
