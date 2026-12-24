@@ -358,18 +358,20 @@ export function computeLiftWindHolds(params: {
     const currentRisk = classify(curGust, z.holdThresholdMph);
     const next12hRisk = classify(max12, z.holdThresholdMph);
 
-    let clearingWindow = 'Winds favorable all day';
-    if (next12hRisk !== 'Low') {
-      const clearPt = next24.find(
-        (h, idx) => idx > 1 && h.windGustMph * scale < z.holdThresholdMph * 0.75
-      );
-      if (clearPt) {
-        const hr = Number(clearPt.time.slice(11, 13));
-        const label = hr === 0 ? '12 AM' : hr === 12 ? '12 PM' : hr > 12 ? `${hr - 12} PM` : `${hr} AM`;
-        clearingWindow = `Gusts ease below threshold around ${label}`;
-      } else {
-        clearingWindow = 'Elevated ridge gusts persist through next 24h';
-      }
+    const gusty = next24.map((h) => classify(Math.round(h.windGustMph * scale), z.holdThresholdMph) !== 'Low');
+    const first = gusty.indexOf(true);
+    const calmAgain = gusty.lastIndexOf(true) + 1;
+    const clock = (index: number) => {
+      const hr = Number(next24[index].time.slice(11, 13));
+      return `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`;
+    };
+    let clearingWindow: string;
+    if (first === -1) clearingWindow = 'Winds favorable all day';
+    else if (calmAgain === next24.length) {
+      clearingWindow =
+        first <= 1 ? 'Elevated ridge gusts persist through next 24h' : `Gusts pick up around ${clock(first)}`;
+    } else {
+      clearingWindow = `Gusts ${first <= 1 ? '' : `pick up around ${clock(first)} and `}ease around ${clock(calmAgain)}`;
     }
 
     return {

@@ -31,7 +31,7 @@ function parseAfdText(rawText: string): {
 } {
   const sections: { title: string; body: string }[] = [];
   const sectionRegex =
-    /^\.([A-Z0-9 /()-]{3,50})\.\.\.([\s\S]*?)(?=^\.[A-Z0-9 /()-]{3,50}\.\.\.|^&&|^\$\$|\Z)/gm;
+    /^\.([A-Z0-9 /()-]{3,50})\.\.\.([\s\S]*?)(?=^\.[A-Z0-9 /()-]{3,50}\.\.\.|^&&|^\$\$|$(?![\s\S]))/gm;
 
   let match: RegExpExecArray | null;
   while ((match = sectionRegex.exec(rawText)) !== null) {
@@ -144,11 +144,11 @@ export async function fetchDailySnowReports(force = false): Promise<Snapshot<Dai
   };
 
   if (force) {
-    return persistentCache.forceRefresh('daily-snow-v2.json', loader);
+    return persistentCache.forceRefresh('daily-snow-v3.json', loader);
   }
   const hour = 60 * 60 * 1000;
   return persistentCache.getOrRefresh(
-    'daily-snow-v2.json',
+    'daily-snow-v3.json',
     { freshMs: hour / 2, maxStaleMs: 12 * hour, maxFallbackMs: 48 * hour },
     loader
   );

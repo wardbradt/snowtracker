@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { computeLiftWindHolds } from '../server/services/mountainOps.ts';
+import { fetchDailySnowReports } from '../server/services/nws.ts';
+import { hours, json, resort, withFetch } from './helpers.ts';
+
+test('the wind card says when gusts start and end, never that they ease before they start', () => {
+  const snowbird = resort('snowbird');
+  const window = (gusty: (hour: number) => boolean) => {
+    const hourly = hours(30).map((h, i) => ({ ...h, windGustMph: gusty(i) ? 50 : 12 }));
+    return computeLiftWindHolds({ resort: snowbird, hourly, nowIndex: 0, queriedElevationFt: snowbird.midElevationFt })[0].clearingWindow;
+  };
+  assert.equal(window(() => false), 'Winds favorable all day');
+  assert.equal(window((h) => h >= 8 && h <= 16), 'Gusts pick up around 8 AM and ease around 5 PM');
+  assert.equal(window((h) => h <= 5), 'Gusts ease around 6 AM');
+  // A lull does not count as the end.
+  assert.equal(window((h) => h <= 3 || (h >= 10 && h <= 12)), 'Gusts ease around 1 PM');
+  // After the next 12 hours, but still within the day that the card covers.
+  assert.equal(window((h) => h >= 18), 'Gusts pick up around 6 PM');
+  assert.equal(window(() => true), 'Elevated ridge gusts persist through next 24h');
+});
+
+test('a forecast discussion is not cut at a capital Z', async () => {
+  const productText = [
+    '.SHORT TERM...Snow develops after 12Z Friday with 6 to 10 inches above the passes.',
+    'A second wave brings more snow and strong wind on Saturday night.',
+    '',
+    '.WATCHES/WARNINGS/ADVISORIES...',
+    'VT...Flood Watch through late Friday night for VTZ001.',
+    'NY...Winter Weather Advisory from 6 AM Friday.',
+    '',
+  ].join('\n');
+  const { data } = await withFetch(
+    [
+      [/products\/types\/AFD/, json({ '@graph': [{ id: 'x', issuingOffice: 'KBTV', issuanceTime: '2026-12-24T18:00:00Z' }] })],
+      [/products\/x/, json({ productText, issuanceTime: '2026-12-24T18:00:00Z' })],
+    ],
+    () => fetchDailySnowReports(true)
+  );
+  const [shortTerm, warnings] = data[0].sections;
+  assert.match(shortTerm.body, /Saturday night\.$/);
+  assert.match(warnings.body, /NY\.\.\.Winter Weather Advisory from 6 AM Friday\.$/);
+});
