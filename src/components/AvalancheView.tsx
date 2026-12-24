@@ -299,7 +299,7 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({
                 <p className="text-xs text-slate-300 mt-3 leading-relaxed">
                   {z.rating.expired
                     ? 'This bulletin has expired and no newer one was found. Check the full bulletin.'
-                    : z.travelAdvice || 'No active danger rating issued for this period.'}
+                    : z.travelAdvice || 'Read the full bulletin for travel advice.'}
                 </p>
               </div>
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resort } from './helpers.ts';
 import { readableOn } from '../src/utils/avalanche.ts';
-import { bandLabel, textInUnits } from '../src/utils/weather.ts';
+import { bandLabel, formatShortDate, textInUnits } from '../src/utils/weather.ts';
 
 test('server sentences follow the metric setting', () => {
   const metric = (text: string) => textInUnits(text, 'metric');
@@ -43,4 +43,9 @@ test('danger labels are readable on every danger color', () => {
     const [dark, light] = [luminance(color), luminance(readableOn(color))].sort((a, b) => a - b);
     assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, color);
   }
+});
+
+test('a short date can be taken from a date or a local time', () => {
+  assert.equal(formatShortDate('2026-12-24'), '12/24');
+  assert.equal(formatShortDate('2026-12-24T12:00'), '12/24');
 });

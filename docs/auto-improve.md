@@ -176,6 +176,14 @@ Found while reading
 - **Camera message.** When Ski Utah failed, Snowbird's page still said Utah cameras "are live". It now says no picture is
   available. Screens viewed with most side feeds down: table, comparison, resort page and conditions at 1440 px; alerts,
   avalanche, map, conditions and Daily Snow at 390 px; and a page whose script is gone after an update.
+- **Model comparison dates.** Its column headers read "12/NaN AM" because a time was passed where a date was expected (in
+  the code since before this branch). They now read "12/24 AM". Test in `tests/units.test.ts`.
+- **Avalanche text.** A rated zone without travel advice would have read "No active danger rating issued". No zone was
+  affected on Dec 24 (107 rated zones, all with advice). It now points to the full bulletin.
+- **Search for more, second round.** Every `catch` and default value was read again. Totals, ranges, dates and texts of all
+  83 resorts in the list and 12 full pages from every region were compared by script: no disagreements. Known limit:
+  Open-Meteo keeps today's clock offset for the whole forecast, so for up to two weeks before a clock change, hours after
+  the change are labeled one hour off. Every day still has 24 hours, so totals are not affected.
 
 ## Decisions
 

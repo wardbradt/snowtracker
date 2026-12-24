@@ -158,8 +158,9 @@ export function windUnitSuffix(units: UnitSystem): string {
   return units === 'metric' ? ' km/h' : ' mph';
 }
 
-export function formatShortDate(isoDate: string): string {
-  const [, m, d] = isoDate.split('-').map(Number);
+/** "12/24" from a date or from a local time such as "2026-12-24T00:00". */
+export function formatShortDate(iso: string): string {
+  const [, m, d] = iso.slice(0, 10).split('-').map(Number);
   return `${m}/${d}`;
 }
 
