@@ -44,6 +44,9 @@ interface CompareResortsModalProps {
   onSelectResort: (resortId: string) => void;
 }
 
+export const sharedDates = (lists: string[][]): string[] =>
+  (lists[0] ?? []).filter(date => lists.every(list => list.includes(date)));
+
 export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
   open,
   items,
@@ -62,8 +65,11 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
   // Align by local calendar date, even if Japan is a day ahead of North America.
   const dates = useMemo(() => [...new Set(items.flatMap(i =>
     i.timeline[period].map(day => day.date)))].sort(), [items, period]);
-  const start = dates.includes(from) ? from : dates[0];
-  const end = dates.includes(until) && until >= start ? until : dates.at(-1)!;
+  // Starts with the days that every resort has, or no resort would have a total.
+  const shared = sharedDates(items.map(i => i.timeline[period].map(day => day.date)));
+  const start = dates.includes(from) ? from : shared[0] ?? dates[0];
+  const last = shared.length > 0 && shared.at(-1)! >= start ? shared.at(-1)! : dates.at(-1)!;
+  const end = dates.includes(until) && until >= start ? until : last;
   const selected = dates.filter(date => date >= start && date <= end);
   const chartData = selected.map(date => {
     const row: Record<string, string | number | null> = { date: formatShortDate(date) };
@@ -215,7 +221,12 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-800/70 font-mono-num">
                 <tr className="bg-sky-950/40 text-sky-200 font-bold">
-                  <td className="p-3 font-sans">Selected dates · {summit ? 'Summit' : 'Mid'}</td>
+                  <td className="p-3 font-sans">
+                    Selected dates · {summit ? 'Summit' : 'Mid'}
+                    {selected.some(date => !shared.includes(date)) && (
+                      <div className="text-slate-400 text-xs font-normal">A dash: a date is missing there</div>
+                    )}
+                  </td>
                   {items.map(i => {
                     const days = i.timeline[period].filter(d => selected.includes(d.date));
                     const total = completeSum(days.map(d => summit ? d.summitSnowIn : d.snowIn), selected.length);

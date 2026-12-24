@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -81,6 +81,49 @@ interface PowderAlertModalProps {
   leaderboard: ResortLeaderboardItem[];
   onSelectResort: (resortId: string) => void;
 }
+
+/** The limit that a typed number stands for, or null when it is not a number. */
+export function limitFromText(text: string, units: UnitSystem, minIn: number, maxIn: number): number | null {
+  const n = Number(text);
+  return text.trim() === '' || !Number.isFinite(n) ? null : Math.min(maxIn, Math.max(minIn, snowToInches(n, units)));
+}
+
+/** Saves when the field is left, not on each key: the 2 of "20" would already send alerts. */
+const LimitInput: React.FC<{
+  valueIn: number;
+  minIn: number;
+  maxIn: number;
+  units: UnitSystem;
+  disabled: boolean;
+  className: string;
+  onSave: (inches: number) => void;
+}> = ({ valueIn, minIn, maxIn, units, disabled, className, onSave }) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const save = () => {
+    const limit = draft === null ? null : limitFromText(draft, units, minIn, maxIn);
+    setDraft(null);
+    if (limit !== null) onSave(limit);
+  };
+  const latest = useRef(save);
+  useEffect(() => {
+    latest.current = save;
+  });
+  // Closing the window with Escape removes the field without leaving it first.
+  useEffect(() => () => latest.current(), []);
+  return (
+    <input
+      type="number"
+      min={convertSnowInt(minIn, units)}
+      max={convertSnowInt(maxIn, units)}
+      value={draft ?? convertSnowInt(valueIn, units)}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => e.key === 'Enter' && save()}
+      className={`w-12 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-center ${className}`}
+    />
+  );
+};
 
 export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
   open,
@@ -362,35 +405,27 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                     <div className="flex items-center gap-3 text-[11px] font-mono-num text-slate-300">
                       <label className="flex items-center gap-1">
                         <span className="text-slate-400">48h≥</span>
-                        <input
-                          type="number"
-                          min={convertSnowInt(1, units)}
-                          max={convertSnowInt(36, units)}
-                          value={convertSnowInt(rule.min48hInches, units)}
+                        <LimitInput
+                          valueIn={rule.min48hInches}
+                          minIn={1}
+                          maxIn={36}
+                          units={units}
                           disabled={!rule.enabled}
-                          onChange={(e) =>
-                            updatePerResortRule(item.resort.id, {
-                              min48hInches: Math.max(1, snowToInches(Number(e.target.value) || 0, units)),
-                            })
-                          }
-                          className="w-12 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-cyan-300 text-center"
+                          onSave={(min48hInches) => updatePerResortRule(item.resort.id, { min48hInches })}
+                          className="text-cyan-300"
                         />
                         <span>{snowUnitSuffix(units)}</span>
                       </label>
                       <label className="flex items-center gap-1">
                         <span className="text-slate-400">5d≥</span>
-                        <input
-                          type="number"
-                          min={convertSnowInt(2, units)}
-                          max={convertSnowInt(60, units)}
-                          value={convertSnowInt(rule.min5dInches, units)}
+                        <LimitInput
+                          valueIn={rule.min5dInches}
+                          minIn={2}
+                          maxIn={60}
+                          units={units}
                           disabled={!rule.enabled}
-                          onChange={(e) =>
-                            updatePerResortRule(item.resort.id, {
-                              min5dInches: Math.max(2, snowToInches(Number(e.target.value) || 0, units)),
-                            })
-                          }
-                          className="w-12 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-sky-300 text-center"
+                          onSave={(min5dInches) => updatePerResortRule(item.resort.id, { min5dInches })}
+                          className="text-sky-300"
                         />
                         <span>{snowUnitSuffix(units)}</span>
                       </label>
