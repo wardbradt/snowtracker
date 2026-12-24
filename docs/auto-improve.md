@@ -236,6 +236,11 @@ Found while reading
 - **Smaller:** an hour with rain and snow shows both; the wind chart is titled with its elevation instead of "Ridge"; the
   tapped day follows a refresh or another elevation; metric bracket totals are no longer rounded to inches first.
   Four new tests were shown to fail on the old code. The map, table, title and tapped-day changes were checked in Chrome only.
+- **Briefing sentences checked against live answers of eight resorts.** The five-day headline named the best day of the whole week
+  (Mammoth: "17.5" over 5 days (peak on Wed)", where Wednesday was day 7). Rain at mid-mountain read "lower elevations may
+  see wet mix" even at Stowe with 47°F and the snow level above the summit; it now says how high the rain reaches. Blog
+  titles showed codes such as `&#8211;`. The units, ranges and time spans of the weather and SNOTEL answers were compared
+  with what the code assumes, and nothing else was off.
 
 ## Decisions
 

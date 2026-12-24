@@ -15,6 +15,7 @@ import type {
   SnotelData,
 } from '../../shared/types.ts';
 import { cache } from './cache.ts';
+import { decodeEntities } from './entities.ts';
 import { fetchDailySnowReports } from './nws.ts';
 import { AVALANCHE_FEEDS, fetchAvalancheReport, findAvalancheZone } from './avalanche.ts';
 
@@ -22,19 +23,13 @@ const HEADERS = { 'User-Agent': 'SnowTracker/1.0 (open-source prototype)' };
 
 function stripHtml(html: string | null | undefined): string {
   if (!html) return '';
-  return html
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n\n')
-    .replace(/<[^>]+>/g, '')
-    // Blog feeds escape their HTML twice.
-    .replace(/&(amp;)?nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&#x27;|&rsquo;/g, "'")
-    .replace(/&ldquo;|&rdquo;/g, '"')
+  return decodeEntities(
+    html
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/p>/gi, '\n\n')
+      .replace(/<[^>]+>/g, '')
+  )
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -254,6 +249,8 @@ export function buildApexSynthesis(params: {
   } = params;
 
   const bestDay = [...daily.slice(0, 7)].sort((a, b) => b.snowIn - a.snowIn)[0];
+  // The headline speaks about five days, and the best day of the week can come later.
+  const peakOf5 = [...daily.slice(0, 5)].sort((a, b) => b.snowIn - a.snowIn)[0];
   const upperHold = windHolds[0];
 
   let headline: string;
@@ -262,7 +259,7 @@ export function buildApexSynthesis(params: {
   } else if (totals.next5dIn >= 18) {
     headline = `Major storm cycle targeting ${resort.name}: ${totals.next5dIn}" projected over the next 5 days (${powderQuality.label}).`;
   } else if (totals.next5dIn >= 8) {
-    headline = `Active powder window ahead for ${resort.name} with ${totals.next5dIn}" expected over 5 days (peak on ${bestDay?.dayName ?? 'mid-week'}).`;
+    headline = `Active powder window ahead for ${resort.name} with ${totals.next5dIn}" expected over 5 days (peak on ${peakOf5.dayName}).`;
   } else if (totals.next5dIn >= 2) {
     headline = `Light refresher snowfall (${totals.next5dIn}" / 5d) for ${resort.name}; watch surface quality and wind transport.`;
   } else {
@@ -290,7 +287,13 @@ export function buildApexSynthesis(params: {
 
   // 2. Confidence & Snow Level
   const next5 = daily.slice(0, 5);
-  const rainDays = next5.filter((d) => d.rainIn >= 0.08);
+  const [wettest] = next5.filter((d) => d.rainIn >= 0.08).sort((a, b) => b.rainIn - a.rainIn);
+  const rainNote = (d: DailyForecastPoint) => {
+    const level = `${d.snowLevelAvgFt.toLocaleString()} ft`;
+    return d.snowLevelAvgFt <= resort.summitElevationFt
+      ? `Rain or wet snow is likely below about ${level} on ${d.dayName}.`
+      : `Rain is likely ${resort.isCustom ? '' : 'up to the summit '}on ${d.dayName}, with the snow level near ${level}.`;
+  };
   const warmest = [...next5].sort((a, b) => b.snowLevelAvgFt - a.snowLevelAvgFt)[0];
   const middle = resort.isCustom ? 'the pin' : 'mid-mountain';
   bullets.push(
@@ -299,8 +302,8 @@ export function buildApexSynthesis(params: {
         ? 'Too few models cover the next 5 days to compare them.'
         : `Model consensus is ${confidence} (${totals.next5dMinIn}"–${totals.next5dMaxIn}" 5-day spread).`
     } ${
-      rainDays.length > 0
-        ? `Watch wet-bulb snow levels near ${rainDays[0].snowLevelAvgFt.toLocaleString()} ft on ${rainDays[0].dayName} — lower elevations may see wet mix.`
+      wettest
+        ? rainNote(wettest)
         : !warmest
         ? ''
         : warmest.snowLevelAvgFt <= resort.midElevationFt
@@ -312,7 +315,11 @@ export function buildApexSynthesis(params: {
   // 3. Wind Hold & Ground Truth
   if (upperHold && upperHold.next12hRisk !== 'Low') {
     bullets.push(
-      `Wind watch: ${upperHold.zoneName} faces ${upperHold.next12hRisk.toLowerCase()} wind hold risk (peak gusts ${upperHold.peakGust24hMph} mph). ${upperHold.clearingWindow}.`
+      `Wind watch: ${
+        upperHold.next12hRisk === 'Likely Hold'
+          ? `wind holds are likely at ${upperHold.zoneName}`
+          : `${upperHold.zoneName} faces elevated wind hold risk`
+      } (peak gusts ${upperHold.peakGust24hMph} mph). ${upperHold.clearingWindow}.`
     );
   } else if (snotel?.currentSnowDepthIn !== null && snotel?.currentSnowDepthIn !== undefined) {
     bullets.push(

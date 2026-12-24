@@ -6,6 +6,7 @@ import type {
   SnowTimeline30d,
 } from '../../shared/types.ts';
 import { cache } from './cache.ts';
+import { decodeEntities } from './entities.ts';
 
 const HEADERS = { 'User-Agent': 'WardSnow/1.0 (open-data snow forecast)' };
 
@@ -49,15 +50,7 @@ function statusFromCounts(trailsOpen: number | null, liftsOpen: number | null): 
   return trailsOpen === null && liftsOpen === null ? 'Unknown' : 'Closed';
 }
 
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&rdquo;|&ldquo;|&quot;/g, '"')
-    .replace(/&rsquo;|&lsquo;|&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+const oneLine = (text: string) => decodeEntities(text).replace(/\s+/g, ' ').trim();
 
 async function fetchSkiUtahReportAndCams(
   resortId: string
@@ -83,7 +76,7 @@ async function fetchSkiUtahReportAndCams(
       const baseKey = imageUrl.split('?')[0];
       if (seenUrl.has(baseKey)) continue;
       seenUrl.add(baseKey);
-      const name = decodeEntities(m[2] || 'Mountain Cam');
+      const name = oneLine(m[2] || 'Mountain Cam');
       webcams.push({
         id: `skiutah-${webcams.length}`,
         name,
@@ -95,7 +88,7 @@ async function fetchSkiUtahReportAndCams(
     // Also catch reversed attribute order (alt before src)
     const imgRegexRev = /<img[^>]+alt="([^"]*)"[^>]*src="(https:\/\/www\.skiutah\.com\/files\/blob\/webcam\/[^"]+)"[^>]*>/gi;
     while ((m = imgRegexRev.exec(html)) !== null) {
-      const name = decodeEntities(m[1] || 'Mountain Cam');
+      const name = oneLine(m[1] || 'Mountain Cam');
       const imageUrl = m[2];
       const baseKey = imageUrl.split('?')[0];
       if (seenUrl.has(baseKey)) continue;
@@ -117,7 +110,7 @@ async function fetchSkiUtahReportAndCams(
       .slice(idx, idx + 20000)
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/<style[\s\S]*?<\/style>/gi, '');
-    const plain = decodeEntities(section.replace(/<[^>]+>/g, ' | '));
+    const plain = oneLine(section.replace(/<[^>]+>/g, ' | '));
 
     const grabNum = (pattern: RegExp): number | null => {
       const hit = plain.match(pattern);
@@ -270,7 +263,7 @@ async function fetchSnoCountryReport(resort: Resort): Promise<LiveResortReport |
     acresTotal,
     openPct,
     surfaceCondition: found.primarySurfaceCondition?.trim() || null,
-    resortComments: found.snowComments ? decodeEntities(found.snowComments).slice(0, 320) : null,
+    resortComments: found.snowComments ? oneLine(found.snowComments).slice(0, 320) : null,
   };
 }
 

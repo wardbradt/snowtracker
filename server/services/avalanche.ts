@@ -5,6 +5,7 @@ import type {
   AvalancheZone,
 } from '../../shared/types.ts';
 import { cache } from './cache.ts';
+import { decodeEntities } from './entities.ts';
 import { distanceToAreaKm } from './geo.ts';
 import { persistentCache, type Snapshot } from './persistentCache.ts';
 
@@ -81,17 +82,14 @@ function asUtc(time: string | null | undefined): string | null {
 
 function stripHtmlBasic(html: string | undefined | null): string {
   if (!html) return '';
-  return html
-    .replace(/<li[^>]*>/gi, '• ')
-    .replace(/<\/li>/gi, '\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|h2|h3|ul)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
+  return decodeEntities(
+    html
+      .replace(/<li[^>]*>/gi, '• ')
+      .replace(/<\/li>/gi, '\n')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|h2|h3|ul)>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+  )
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
