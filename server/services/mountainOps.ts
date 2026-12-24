@@ -79,7 +79,7 @@ export function computeFirstChairBrief(params: {
     verdictColor = '#38bdf8';
     summary = `Fresh ${overnightSnow}" soft surface overnight; ${visibilityLabel.toLowerCase()} with ${Math.round(fc.tempF)}°F at 9 AM.`;
   } else {
-    summary = `Dry overnight (${overnightSnow}"), ${visibilityLabel.toLowerCase()}, ${Math.round(fc.tempF)}°F and ${Math.round(fc.windMph)} mph winds at first chair.`;
+    summary = `${overnightSnow < 0.1 ? 'Dry overnight' : `${overnightSnow}" of snow overnight`}, ${visibilityLabel.toLowerCase()}, ${Math.round(fc.tempF)}°F and ${Math.round(fc.windMph)} mph winds at first chair.`;
   }
 
   return {
@@ -426,13 +426,13 @@ export function computeAspectGuidance(params: {
 
   let surfaceNote: string;
   if (snowyHours.length >= 4 && maxTemp <= 31) {
-    surfaceNote = `Cold storm winds from the ${prevailingWindDir} will fill in leeward ${loadedAspects}-facing bowls & chutes with soft drifts.`;
+    surfaceNote = `Cold storm winds from the ${prevailingWindDir} will drift snow onto ${loadedAspects}-facing slopes. It is softest there, and avalanches are more likely.`;
   } else if (maxTemp >= 36 && minTemp <= 28) {
     surfaceNote = `Diurnal freeze-thaw cycle (${Math.round(minTemp)}°–${Math.round(maxTemp)}°F): firm/crusty early on S/SE slopes; follow the sun mid-morning or stay on N-facing chalk.`;
   } else if (maxTemp >= 35) {
     surfaceNote = `Mild temps near ${Math.round(maxTemp)}°F — higher N/NE aspects preserve the driest snow.`;
   } else {
-    surfaceNote = `Cold winter snowpack holds well across all aspects; sheltered ${loadedAspects} trees stay softest.`;
+    surfaceNote = `Temperatures stay below ${Math.ceil(maxTemp + 0.01)}°F, so surfaces should change little. This says nothing about avalanche danger.`;
   }
 
   return {

@@ -338,7 +338,7 @@ export function computePowderQuality(params: {
       label: 'Blower Pow',
       color: '#38bdf8',
       avgSlr: Math.round(avgSlr * 10) / 10,
-      summary: `Ultra-light ${avgSlr.toFixed(1)}:1 crystal density with cold wet-bulb temps — snorkel conditions.`,
+      summary: `Ultra-light ${avgSlr.toFixed(1)}:1 crystal density with cold wet-bulb temps${snowIn >= 12 ? ' — snorkel conditions' : ''}.`,
     };
   }
 

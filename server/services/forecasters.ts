@@ -230,7 +230,7 @@ export async function fetchAvalancheForecasterBrief(
   return null;
 }
 
-function buildApexSynthesis(params: {
+export function buildApexSynthesis(params: {
   resort: Resort;
   totals: ResortDetailResponse['totals'];
   firstChair: FirstChairBrief | null;
@@ -269,7 +269,7 @@ function buildApexSynthesis(params: {
     headline = `Mostly dry pattern for ${resort.name} over the next 5 days (${totals.next5dIn}"); ${
       totals.next10dIn !== null && totals.next10dIn >= 6
         ? `longer-range models hint at ${totals.next10dIn}" by Day 10.`
-        : 'expect sunny cruiser & groomer conditions.'
+        : 'little new snow in sight.'
     }`;
   }
 
@@ -289,7 +289,10 @@ function buildApexSynthesis(params: {
   }
 
   // 2. Confidence & Snow Level
-  const rainDays = daily.slice(0, 5).filter((d) => d.rainIn >= 0.08);
+  const next5 = daily.slice(0, 5);
+  const rainDays = next5.filter((d) => d.rainIn >= 0.08);
+  const warmest = [...next5].sort((a, b) => b.snowLevelAvgFt - a.snowLevelAvgFt)[0];
+  const middle = resort.isCustom ? 'the pin' : 'mid-mountain';
   bullets.push(
     `${
       confidence === null
@@ -298,8 +301,12 @@ function buildApexSynthesis(params: {
     } ${
       rainDays.length > 0
         ? `Watch wet-bulb snow levels near ${rainDays[0].snowLevelAvgFt.toLocaleString()} ft on ${rainDays[0].dayName} — lower elevations may see wet mix.`
-        : `Wet-bulb snow levels stay comfortably cold for all-snow accumulation at upper/mid terrain.`
-    }`
+        : !warmest
+        ? ''
+        : warmest.snowLevelAvgFt <= resort.midElevationFt
+        ? `Snow levels stay below ${middle}.`
+        : `Snow levels rise to about ${warmest.snowLevelAvgFt.toLocaleString()} ft on ${warmest.dayName}, above ${middle}.`
+    }`.trim()
   );
 
   // 3. Wind Hold & Ground Truth

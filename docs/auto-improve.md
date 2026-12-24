@@ -154,6 +154,11 @@ Found while reading
   values as the old one. Actual use in production was not visible to me.
 - **My own mistake, fixed.** Commit db648cf renamed the saved list for the scheduled refresh only, so that refresh wrote
   a file that no page read. One function names the file now. Test: `tests/leaderboard.test.ts`.
+- **Summaries claimed more than the data shows.** The surface note "Cold winter snowpack holds well across all aspects"
+  came from temperature alone and reads like a stability rating; it now says it is not one. Wind-loaded slopes were
+  only praised for soft snow; the note now says avalanches are more likely there. "Expect sunny" ignored the cloud
+  forecast, "all-snow accumulation" was shown for a dry 80°F pin, and 1.6" overnight was called dry.
+  Tests: `tests/summaries.test.ts`.
 
 ## Decisions
 
@@ -197,6 +202,9 @@ Found while reading
 
 ## Questions and actions for the owner
 
+- **Files from someone else.** While I worked, a link preview feature appeared in this folder (`server/linkPreview.ts`,
+  its test, two lines in `server/index.ts`). I left those uncommitted. Its image `public/wardsnow-share.jpg` went into
+  my commit 0ddc497 by accident. I left it there, because removing it could break the feature.
 - **Before deploying: cron secret.** Without these steps the scheduled refresh stops. Pages still refresh on
   demand, but the first visitor after a quiet period waits a few seconds.
   1. Create a random value, for example with `openssl rand -hex 32`, and store it in Secret Manager.
