@@ -43,6 +43,14 @@ const AvalancheView = lazy(() => loadAvalancheView().then((m) => ({ default: m.A
 const CompareResortsModal = lazy(() => loadCompare().then((m) => ({ default: m.CompareResortsModal })));
 const RadarMapView = lazy(() => import('./components/RadarMapView.tsx').then((m) => ({ default: m.RadarMapView })));
 
+/** The endpoints under /api/ that each tab shows data from. */
+const SOURCES_BY_TAB: Record<ActiveTab, string[]> = {
+  forecasts: ['leaderboard'],
+  'daily-snow': ['daily-snow', 'forecaster-blogs'],
+  map: ['leaderboard', 'avalanche', 'radar'],
+  avalanche: ['avalanche'],
+};
+
 const DEFAULT_ALERTS: PowderAlertConfig = {
   min48hInches: 6,
   min5dInches: 12,
@@ -205,9 +213,15 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // True while the service worker is answering from its saved copies.
-  const [servedSaved, setServedSaved] = useState(false);
-  useEffect(() => watchDataSource(setServedSaved), []);
+  // Which endpoints the service worker last answered from its saved copies.
+  const [savedSources, setSavedSources] = useState<Record<string, boolean>>({});
+  useEffect(
+    () =>
+      watchDataSource((endpoint, saved) =>
+        setSavedSources((prev) => (Boolean(prev[endpoint]) === saved ? prev : { ...prev, [endpoint]: saved }))
+      ),
+    []
+  );
 
   // Data stores — hydrated immediately from browser cache for 0ms instant paint!
   const cachedBoard = useMemo(
@@ -227,6 +241,7 @@ export const App: React.FC = () => {
   const [dailySnow, setDailySnow] = useState<DailySnowReport[]>([]);
   const [blogPosts, setBlogPosts] = useState<MeteorologistPost[]>([]);
   const [loadingDailySnow, setLoadingDailySnow] = useState(false);
+  const [dailySnowUpdated, setDailySnowUpdated] = useState<string | null>(null);
   const [dailySnowError, setDailySnowError] = useState<string | null>(null);
   const dailySnowRequestedRef = useRef(false);
 
@@ -317,6 +332,7 @@ export const App: React.FC = () => {
     const [reports, blogs] = await Promise.allSettled([getDailySnowReports(), getForecasterBlogs()]);
     if (reports.status === 'fulfilled') {
       setDailySnow(reports.value.reports);
+      setDailySnowUpdated(reports.value.generatedAt);
     } else {
       setDailySnowError(reports.reason instanceof Error ? reports.reason.message : 'Failed to load discussions');
       dailySnowRequestedRef.current = false;
@@ -345,6 +361,11 @@ export const App: React.FC = () => {
     if (activeTab === 'daily-snow' && !dailySnowRequestedRef.current) loadDailySnow();
     if ((activeTab === 'avalanche' || activeTab === 'map') && !avyRequestedRef.current) loadAvalanche();
   }, [activeTab, loadDailySnow, loadAvalanche]);
+
+  // A page that stays open, or is opened again hours later, must not keep yesterday's ratings.
+  const showsAvalanche = activeTab === 'avalanche' || activeTab === 'map';
+  useAutoRefresh(showsAvalanche ? avalanche?.generatedAt ?? null : null, loadAvalanche);
+  useAutoRefresh(activeTab === 'daily-snow' ? dailySnowUpdated : null, loadDailySnow);
 
   // Radar goes out of date within minutes, so it reloads while the map is open.
   useEffect(() => {
@@ -492,6 +513,12 @@ export const App: React.FC = () => {
     }
   }, [favorites, leaderboard]);
 
+  const sourcesOnScreen = customLocation
+    ? ['custom-forecast']
+    : selectedResortId
+    ? ['resort']
+    : SOURCES_BY_TAB[activeTab];
+
   return (
     <div className="min-h-screen flex flex-col bg-[#060b16] text-slate-100">
       <Navbar
@@ -504,7 +531,7 @@ export const App: React.FC = () => {
         onOpenAlerts={() => setAlertsModalOpen(true)}
       />
 
-      {(isOffline || servedSaved) && (
+      {(isOffline || sourcesOnScreen.some((endpoint) => savedSources[endpoint])) && (
         <div role="status" className="bg-amber-500/15 border-b border-amber-500/35 px-4 py-2 text-center text-xs font-semibold text-amber-200">
           {isOffline ? 'You are offline.' : 'WardSnow could not be reached.'} Showing saved data, which may be out of
           date. Check the update times. Do not rely on saved road or avalanche information.
@@ -566,7 +593,7 @@ export const App: React.FC = () => {
               avalancheZones={avalanche?.zones ?? NO_ZONES}
               avalancheProblem={
                 avyError
-                  ? 'Avalanche zones could not be loaded.'
+                  ? `Avalanche zones could not be ${avalanche ? 'refreshed' : 'loaded'}.`
                   : avalanche?.feeds.map(describeFeedProblem).filter(Boolean).join(' ') || null
               }
               radarFrames={radarFrames}

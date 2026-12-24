@@ -7,19 +7,17 @@ import type {
 } from '../../shared/types.ts';
 import { RESORTS } from '../../shared/resorts.ts';
 import { cache } from './cache.ts';
+import { isNearResort } from '../../shared/stations.ts';
 import { computeDynamicSLR, round1 } from './snowEngine.ts';
 
 const nextDate = (date: string) => new Date(Date.parse(date) + 86_400_000).toISOString().slice(0, 10);
-
-/** Farther away, a station says little about the snow at the resort. */
-const MAX_SNOWFALL_STATION_MI = 10;
 
 /** Daily snowfall from the resort's station. Undefined when the station is too far away to stand in for it. */
 export function resortDailyNewSnow(
   station: SnotelStationRef,
   history: SnotelDayPoint[]
 ): Map<string, number> | undefined {
-  return station.distanceMi <= MAX_SNOWFALL_STATION_MI ? computeSnotelDailyNewSnowMap(history) : undefined;
+  return isNearResort(station) ? computeSnotelDailyNewSnowMap(history) : undefined;
 }
 
 /**
@@ -352,7 +350,7 @@ export interface SnotelSummaryMapEntry {
 export async function fetchAllSnotelSummaries(): Promise<Map<string, SnotelSummaryMapEntry>> {
   return cache.getOrSet('snotel:all-summaries:v3', 30 * 60 * 1000, async () => {
     const result = new Map<string, SnotelSummaryMapEntry>();
-    const resortsWithSnotel = RESORTS.filter((r) => r.snotel);
+    const resortsWithSnotel = RESORTS.filter((r) => r.snotel && isNearResort(r.snotel));
     const triplets = Array.from(new Set(resortsWithSnotel.map((r) => r.snotel!.triplet)));
     if (triplets.length === 0) return result;
 

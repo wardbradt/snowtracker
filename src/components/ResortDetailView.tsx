@@ -43,6 +43,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { isNearResort } from '../../shared/stations.ts';
 import type {
   CustomLocationResult,
   ElevationBand,
@@ -599,7 +600,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             </span>
           </div>
           <div className="text-xs text-indigo-300 mt-1 font-mono-num">
-            Season: {formatSnowInt(snotel?.seasonSnowIn ?? boardSeason, units)}
+            Season: {formatSnowInt((snotel && isNearResort(snotel.station) ? snotel.seasonSnowIn : null) ?? boardSeason, units)}
           </div>
         </div>
 

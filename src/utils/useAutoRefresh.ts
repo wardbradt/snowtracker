@@ -22,6 +22,7 @@ export function useAutoRefresh(updatedAt: string | null, reload: () => void, whi
       lastTryRef.current = Date.now();
       reloadRef.current();
     };
+    check();
     const id = setInterval(check, MINUTE);
     document.addEventListener('visibilitychange', check);
     window.addEventListener('online', check);

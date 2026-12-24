@@ -12,8 +12,9 @@ import type {
 /** Set by the service worker when it answers from its saved copy instead of the network. */
 export const SAVED_HEADER = 'X-WardSnow-Saved';
 
-let onSource: (saved: boolean) => void = () => {};
-export function watchDataSource(listener: (saved: boolean) => void): () => void {
+let onSource: (endpoint: string, saved: boolean) => void = () => {};
+/** Reports for every answer whether it was a saved copy. The endpoint is the part after /api/. */
+export function watchDataSource(listener: (endpoint: string, saved: boolean) => void): () => void {
   onSource = listener;
   return () => {
     onSource = () => {};
@@ -38,7 +39,7 @@ async function fetchJson<T>(url: string): Promise<T> {
     const body = await res.json().catch(() => null);
     throw new Error(body?.error ?? `The server returned an error (${res.status}).`);
   }
-  onSource(res.headers.has(SAVED_HEADER));
+  onSource(url.split(/[/?]/)[2], res.headers.has(SAVED_HEADER));
   // The time limit covers the body too.
   return res.json().catch((err) => {
     throw connectionError(err);

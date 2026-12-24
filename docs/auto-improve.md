@@ -208,6 +208,15 @@ Found while reading
   8 AM to 4 PM). It now names the start and the end, and no longer says "favorable all day" when gusts come after 12 hours.
 - **Cut-off NWS discussions.** Text stopped at the first capital Z, as in "12Z" or "VTZ001". On Dec 24 Burlington's page
   lost a Winter Weather Advisory for New York and Riverton 1,912 characters. Tests: `tests/wind-and-text.test.ts`.
+- **Avalanche ratings on a page left open.** The avalanche page and map loaded once per visit, so an open page kept a rating
+  past its expiry, and a page opened again later said no newer bulletin was found without having asked. Ratings now expire
+  while the page is open, and both pages and Daily Snow reload after 30 minutes and when the phone wakes up. Tried in Chrome
+  with the clock 30 hours ahead: 110 of 135 ratings became "Expired", with a notice when the reload failed.
+- **Saved-data banner.** Any live answer removed it, so on the map live radar hid that the avalanche zones were a saved copy.
+  It now follows the sources of the screen shown. Test: `tests/saved-data.test.ts`.
+- **Season and base from distant stations.** Mammoth (32 mi), Whitefish (20), Aspen Snowmass (14) and Mt. Bachelor (12) showed
+  another place's base depth and season total as their own in the list, comparison and summary. They show a dash now. The
+  station is still on the resort's SNOTEL tab, with its name and distance. Test: `tests/saved-data.test.ts`.
 
 ## Decisions
 

@@ -28,6 +28,7 @@ import { formatClock, formatElevation, formatSnow, snowHeatColor } from '../util
 import { currentRating } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
+import { useExpiredCount } from '../utils/useExpiredCount.ts';
 
 type MapMetric = 'report24h' | 'report7d' | 'snow24h' | 'snow5d' | 'snow10d' | 'snow15d' | 'snotelDepth';
 function pinAmount(item: ResortLeaderboardItem, metric: MapMetric) {
@@ -320,6 +321,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   }, [playing, radarFrames.length]);
 
   // Build Avalanche GeoJSON FeatureCollection
+  const expiredCount = useExpiredCount(avalancheZones);
   const avyGeoJson = useMemo<FeatureCollection>(() => {
     const features = avalancheZones
       .filter((z) => Boolean(z.geometry))
@@ -343,7 +345,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         };
       });
     return { type: 'FeatureCollection', features };
-  }, [avalancheZones]);
+  }, [avalancheZones, expiredCount]);
 
   // Build global Forecast Snow Heatmap points
   const heatmapGeoJson = useMemo(() => {

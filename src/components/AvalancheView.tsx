@@ -8,6 +8,7 @@ import {
 import type { AvalancheFeedStatus, AvalancheZone } from '../../shared/types.ts';
 import { currentRating, describeFeedProblem, warningLabel } from '../utils/avalanche.ts';
 import { formatClock } from '../utils/weather.ts';
+import { useExpiredCount } from '../utils/useExpiredCount.ts';
 import { DataAge } from './DataAge.tsx';
 
 interface AvalancheViewProps {
@@ -31,11 +32,13 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({
   const [stateFilter, setStateFilter] = useState<string>('ALL');
   const [minDanger, setMinDanger] = useState<number>(-1);
 
+  const expiredCount = useExpiredCount(allZones);
   const zones = useMemo(
     () => allZones.map((z) => ({ ...z, rating: currentRating(z, z.endDate) })),
-    [allZones]
+    [allZones, expiredCount]
   );
   const problems = feeds.map(describeFeedProblem).filter((p) => p !== null);
+  if (error) problems.unshift('The ratings could not be refreshed. Check the update time.');
 
   const continentZones = useMemo(() => {
     if (continentFilter === 'ALL') return zones;

@@ -16,6 +16,7 @@ import type {
   WeatherModelId,
 } from '../../shared/types.ts';
 import { RESORTS } from '../../shared/resorts.ts';
+import { isNearResort } from '../../shared/stations.ts';
 import { completeSum } from '../../shared/weatherExplorer.ts';
 import { cache } from './cache.ts';
 import { fetchOpenMeteo } from './openMeteoFetch.ts';
@@ -690,6 +691,7 @@ export async function fetchResortDetail(
       profile,
     });
 
+    const nearStation = snotel && isNearResort(snotel.station) ? snotel : null;
     const snotelDailyNewSnow = snotel
       ? resortDailyNewSnow(snotel.station, snotel.history)
       : undefined;
@@ -824,7 +826,7 @@ export async function fetchResortDetail(
       hourly: hourlyPoints,
       nowIndex: nowIdx,
       resort,
-      snotel,
+      snotel: nearStation,
     });
 
     // A map pin has no lifts.
@@ -863,11 +865,11 @@ export async function fetchResortDetail(
         confidence: confidence5d,
         daily: dailyPoints,
         windHolds,
-        snotel,
+        snotel: nearStation,
       }),
       resort.isCustom
         ? Promise.resolve({ liveReport: null, webcams: [] })
-        : fetchLiveResortOpsAndWebcams({ resort, snotel, timeline }),
+        : fetchLiveResortOpsAndWebcams({ resort, snotel: nearStation, timeline }),
     ]);
 
     return {
