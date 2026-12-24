@@ -1,50 +1,77 @@
-interface CacheEntry<T> {
-  value: T;
+interface CacheEntry {
+  value: unknown;
+  storedAt: number;
   expiresAt: number;
 }
 
-class TtlCache {
-  private store = new Map<string, CacheEntry<unknown>>();
-  private inflight = new Map<string, Promise<unknown>>();
+const HOUR = 60 * 60 * 1000;
+/** After a failure, wait this long before asking the upstream again. */
+const RETRY_DELAY_MS = 30 * 1000;
+const MAX_ENTRIES = 600;
 
+export class TtlCache {
+  private store = new Map<string, CacheEntry>();
+  private inflight = new Map<string, Promise<unknown>>();
+  private failures = new Map<string, { error: unknown; retryAt: number }>();
+
+  /**
+   * Loaders should throw when the upstream fails, so that a failure is never cached as an empty
+   * result. A failed refresh serves the previous value until it is `maxStaleMs` past expiry.
+   */
   async getOrSet<T>(
     key: string,
     ttlMs: number,
-    loader: () => Promise<T>
+    loader: () => Promise<T>,
+    maxStaleMs = 2 * HOUR
   ): Promise<T> {
     const now = Date.now();
     const existing = this.store.get(key);
-    if (existing && existing.expiresAt > now) {
-      return existing.value as T;
-    }
+    if (existing && existing.expiresAt > now) return existing.value as T;
 
     const pending = this.inflight.get(key);
-    if (pending) {
-      return pending as Promise<T>;
+    if (pending) return pending as Promise<T>;
+
+    const stale = existing && now - existing.expiresAt < maxStaleMs ? existing : undefined;
+    const failure = this.failures.get(key);
+    if (failure && failure.retryAt > now) {
+      if (stale) return stale.value as T;
+      throw failure.error;
     }
 
     const promise = loader()
       .then((value) => {
-        this.store.set(key, { value, expiresAt: Date.now() + ttlMs });
-        this.inflight.delete(key);
+        const storedAt = Date.now();
+        this.failures.delete(key);
+        this.store.delete(key);
+        this.store.set(key, { value, storedAt, expiresAt: storedAt + ttlMs });
+        this.trim();
         return value;
       })
-      .catch((err) => {
-        this.inflight.delete(key);
-        // Serve stale data on transient upstream error if available
-        if (existing) {
-          return existing.value as T;
-        }
-        throw err;
-      });
+      .catch((error) => {
+        this.failures.set(key, { error, retryAt: Date.now() + RETRY_DELAY_MS });
+        if (stale) return stale.value as T;
+        throw error;
+      })
+      .finally(() => this.inflight.delete(key));
 
     this.inflight.set(key, promise);
     return promise;
   }
 
+  // Custom pins create a key per location, so the oldest entries are dropped to bound memory.
+  private trim(): void {
+    for (const map of [this.store, this.failures]) {
+      for (const key of map.keys()) {
+        if (map.size <= MAX_ENTRIES) break;
+        map.delete(key);
+      }
+    }
+  }
+
   clear(): void {
     this.store.clear();
     this.inflight.clear();
+    this.failures.clear();
   }
 }
 

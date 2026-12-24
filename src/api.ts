@@ -9,12 +9,29 @@ import type {
   ResortLeaderboardItem,
 } from '../shared/types.ts';
 
+/** Set by the service worker when it answers from its saved copy instead of the network. */
+export const SAVED_HEADER = 'X-WardSnow-Saved';
+
+let onSource: (saved: boolean) => void = () => {};
+export function watchDataSource(listener: (saved: boolean) => void): () => void {
+  onSource = listener;
+  return () => {
+    onSource = () => {};
+  };
+}
+
 async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`API ${res.status}: ${text || res.statusText}`);
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch {
+    throw new Error('Could not reach WardSnow. Check your connection and try again.');
   }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error ?? `The server returned an error (${res.status}).`);
+  }
+  onSource(res.headers.has(SAVED_HEADER));
   return res.json() as Promise<T>;
 }
 

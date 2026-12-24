@@ -1,7 +1,7 @@
 import type { DailySnowReport, NwsAlert } from '../../shared/types.ts';
 import { DAILY_SNOW_OFFICES } from '../../shared/resorts.ts';
 import { cache } from './cache.ts';
-import { persistentCache } from './persistentCache.ts';
+import { persistentCache, type Snapshot } from './persistentCache.ts';
 
 const NWS_HEADERS = {
   'User-Agent': 'SnowTracker/1.0 (open-source snow forecast prototype)',
@@ -190,8 +190,8 @@ function parseAfdText(rawText: string): {
   };
 }
 
-export async function fetchDailySnowReports(force = false): Promise<DailySnowReport[]> {
-  const loader = async (): Promise<DailySnowReport[]> => {
+export async function fetchDailySnowReports(force = false): Promise<Snapshot<DailySnowReport[]>> {
+  const loader = async (previous: DailySnowReport[] | null): Promise<DailySnowReport[]> => {
     const results = await Promise.all(
       DAILY_SNOW_OFFICES.map(async (cfg): Promise<DailySnowReport | null> => {
         try {
@@ -238,16 +238,20 @@ export async function fetchDailySnowReports(force = false): Promise<DailySnowRep
       })
     );
 
-    return results.filter((r): r is DailySnowReport => r !== null);
+    if (results.every((r) => r === null)) throw new Error('No NWS forecast discussion could be loaded');
+    // Each discussion shows its own issue time, so the last one stands in when an office fails.
+    return DAILY_SNOW_OFFICES.map(
+      (cfg, i) => results[i] ?? previous?.find((r) => r.officeId === cfg.officeId) ?? null
+    ).filter((r): r is DailySnowReport => r !== null);
   };
 
   if (force) {
     return persistentCache.forceRefresh('daily-snow-v2.json', loader);
   }
+  const hour = 60 * 60 * 1000;
   return persistentCache.getOrRefresh(
     'daily-snow-v2.json',
-    30 * 60 * 1000,
-    24 * 60 * 60 * 1000,
+    { freshMs: hour / 2, maxStaleMs: 12 * hour, maxFallbackMs: 48 * hour },
     loader
   );
 }

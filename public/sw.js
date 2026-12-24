@@ -1,6 +1,11 @@
 const SHELL_CACHE = 'wardsnow-shell-v1';
 const API_CACHE = 'wardsnow-api-v1';
 
+// Slow mountain connections: after this long, show the saved copy if there is one.
+const API_TIMEOUT_MS = 8000;
+const MAX_API_ENTRIES = 80;
+const MAX_ASSET_ENTRIES = 60;
+
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -27,6 +32,40 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Oldest entries first. The shell files themselves are never trimmed.
+async function trimCache(name, max) {
+  const cache = await caches.open(name);
+  const keys = (await cache.keys()).filter((r) => !SHELL_ASSETS.includes(new URL(r.url).pathname));
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - max)).map((r) => cache.delete(r)));
+}
+
+// The app reads this header to tell people they are looking at saved data.
+async function asSaved(cached) {
+  const headers = new Headers(cached.headers);
+  headers.delete('Content-Encoding');
+  headers.delete('Content-Length');
+  headers.set('X-WardSnow-Saved', '1');
+  return new Response(await cached.blob(), { status: 200, headers });
+}
+
+async function answerApi(request, network) {
+  const cached = await caches.match(request);
+  try {
+    if (!cached) return await network;
+    const res = await Promise.race([
+      network,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), API_TIMEOUT_MS)),
+    ]);
+    return res.status >= 500 ? asSaved(cached) : res;
+  } catch {
+    if (cached) return asSaved(cached);
+    return new Response(
+      JSON.stringify({ error: 'You are offline and this page has not been saved yet.' }),
+      { status: 503, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -43,25 +82,19 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api/avalanche') ||
     url.pathname.startsWith('/api/elevation')
   ) {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(API_CACHE).then((c) => c.put(request, copy));
-          }
-          return res;
+    const network = fetch(request);
+    event.respondWith(answerApi(request, network));
+    event.waitUntil(
+      network
+        .then(async (res) => {
+          if (!res.ok) return;
+          const copy = res.clone();
+          const cache = await caches.open(API_CACHE);
+          await cache.delete(request);
+          await cache.put(request, copy);
+          await trimCache(API_CACHE, MAX_API_ENTRIES);
         })
-        .catch(() =>
-          caches.match(request).then(
-            (cached) =>
-              cached ||
-              new Response(JSON.stringify({ error: 'Offline and not yet cached' }), {
-                status: 503,
-                headers: { 'Content-Type': 'application/json' },
-              })
-          )
-        )
+        .catch(() => undefined)
     );
     return;
   }
@@ -90,7 +123,7 @@ self.addEventListener('fetch', (event) => {
           .then((res) => {
             if (res.ok) {
               const copy = res.clone();
-              caches.open(SHELL_CACHE).then((c) => c.put(request, copy));
+              caches.open(SHELL_CACHE).then((c) => c.put(request, copy)).then(() => trimCache(SHELL_CACHE, MAX_ASSET_ENTRIES));
             }
             return res;
           })

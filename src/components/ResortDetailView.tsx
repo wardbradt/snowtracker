@@ -82,6 +82,7 @@ import { HourlyForecastTable } from './HourlyForecastTable.tsx';
 import { EnsembleProbabilityCard } from './EnsembleProbabilityCard.tsx';
 import { ResortTrailMapCard } from './ResortTrailMapCard.tsx';
 import { LiveOpsAndWebcamsCard } from './LiveOpsAndWebcamsCard.tsx';
+import { DataAge } from './DataAge.tsx';
 
 type DetailSubTab = 'history' | 'forecast' | 'map' | 'ops' | 'forecasters' | 'models' | 'snotel';
 
@@ -128,6 +129,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,7 +161,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [resortId, customLocation, band]);
+  }, [resortId, customLocation, band, attempt]);
 
   const handleCopyLink = () => {
     navigator.clipboard?.writeText(window.location.href).then(() => {
@@ -190,7 +192,13 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   if (error || !response) {
     return (
       <div className="max-w-xl mx-auto px-4 py-12 text-center">
-        <p className="text-rose-300 mb-4">{error ?? 'No forecast data available.'}</p>
+        <p role="alert" className="text-rose-300 mb-4">{error ?? 'No forecast data available.'}</p>
+        <button
+          onClick={() => setAttempt((n) => n + 1)}
+          className="mr-2 px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-sm cursor-pointer"
+        >
+          Try again
+        </button>
         <button
           onClick={onBack}
           className="px-4 py-2 rounded-xl bg-slate-800 text-white text-sm cursor-pointer"
@@ -383,6 +391,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             <span className="text-cyan-300 font-medium">
               Forecasting at {formatElevation(data.queriedElevationFt, units)} ({band}) · Local {data.localTimeIso.slice(11, 16)}
             </span>
+            <DataAge at={data.generatedAt} />
           </p>
         </div>
 

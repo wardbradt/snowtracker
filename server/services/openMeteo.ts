@@ -16,7 +16,7 @@ import type {
 } from '../../shared/types.ts';
 import { RESORTS } from '../../shared/resorts.ts';
 import { cache } from './cache.ts';
-import { persistentCache } from './persistentCache.ts';
+import { persistentCache, type Snapshot } from './persistentCache.ts';
 import {
   buildApexForecast,
   computeConfidence,
@@ -1225,16 +1225,17 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
   return items.sort((a, b) => b.snow5dIn - a.snow5dIn);
 }
 
-export async function fetchLeaderboard(force = false): Promise<ResortLeaderboardItem[]> {
-  if (force) {
-    return persistentCache.forceRefresh('leaderboard-v11.json', computeLeaderboardLive);
-  }
-  return persistentCache.getOrRefresh(
-    'leaderboard-v11.json',
-    25 * 60 * 1000,
-    24 * 60 * 60 * 1000,
-    computeLeaderboardLive
-  );
+const MINUTE = 60 * 1000;
+const LEADERBOARD_LIMITS = {
+  freshMs: 25 * MINUTE,
+  // "Next 24 hours" stops being true as a snapshot ages, so wait for new data after three hours.
+  maxStaleMs: 3 * 60 * MINUTE,
+  maxFallbackMs: 24 * 60 * MINUTE,
+};
+
+export async function fetchLeaderboard(force = false): Promise<Snapshot<ResortLeaderboardItem[]>> {
+  if (force) return persistentCache.forceRefresh('leaderboard-v11.json', computeLeaderboardLive);
+  return persistentCache.getOrRefresh('leaderboard-v11.json', LEADERBOARD_LIMITS, computeLeaderboardLive);
 }
 
 export async function refreshAllSnapshots(): Promise<{
@@ -1248,9 +1249,9 @@ export async function refreshAllSnapshots(): Promise<{
     fetchAvalancheZones(true),
   ]);
   return {
-    leaderboardCount: lb.length,
-    dailySnowCount: ds.length,
-    avalancheCount: avy.length,
+    leaderboardCount: lb.data.length,
+    dailySnowCount: ds.data.length,
+    avalancheCount: avy.data.length,
   };
 }
 

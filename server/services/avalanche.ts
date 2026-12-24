@@ -1,6 +1,6 @@
 import type { AvalancheZone } from '../../shared/types.ts';
 import { cache } from './cache.ts';
-import { persistentCache } from './persistentCache.ts';
+import { persistentCache, type Snapshot } from './persistentCache.ts';
 
 const USER_AGENT = { 'User-Agent': 'SnowTracker/1.0 (open-source prototype)' };
 
@@ -423,7 +423,7 @@ async function fetchCanadaAvalancheZones(): Promise<AvalancheZone[]> {
   }
 }
 
-export async function fetchAvalancheZones(force = false): Promise<AvalancheZone[]> {
+export async function fetchAvalancheZones(force = false): Promise<Snapshot<AvalancheZone[]>> {
   const loader = async (): Promise<AvalancheZone[]> => {
     const [usZones, canadaZones, slfZones, euregioZones] = await Promise.all([
       fetchUsAvalancheZones(),
@@ -438,17 +438,11 @@ export async function fetchAvalancheZones(force = false): Promise<AvalancheZone[
     return combined;
   };
 
-  try {
-    if (force) {
-      return await persistentCache.forceRefresh('avalanche-v3.json', loader);
-    }
-    return await persistentCache.getOrRefresh(
-      'avalanche-v3.json',
-      25 * 60 * 1000,
-      24 * 60 * 60 * 1000,
-      loader
-    );
-  } catch {
-    return [];
-  }
+  if (force) return persistentCache.forceRefresh('avalanche-v3.json', loader);
+  const minute = 60 * 1000;
+  return persistentCache.getOrRefresh(
+    'avalanche-v3.json',
+    { freshMs: 25 * minute, maxStaleMs: 3 * 60 * minute, maxFallbackMs: 24 * 60 * minute },
+    loader
+  );
 }

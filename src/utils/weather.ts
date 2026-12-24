@@ -146,6 +146,12 @@ export function formatClock(iso: string): string {
     : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
 }
 
+export function describeAge(minutes: number): string {
+  if (minutes < 90) return `${Math.max(1, Math.round(minutes))} min`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours} hours` : `${Math.round(hours / 24)} days`;
+}
+
 export function formatHourLabel(isoTime: string): string {
   const hour = Number(isoTime.slice(11, 13));
   if (hour === 0) return '12a';

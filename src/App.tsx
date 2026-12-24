@@ -14,6 +14,7 @@ import {
   getForecasterBlogs,
   getLeaderboard,
   getRadarFrames,
+  watchDataSource,
 } from './api.ts';
 import { Navbar, type ActiveTab } from './components/Navbar.tsx';
 import { LeaderboardView } from './components/LeaderboardView.tsx';
@@ -38,6 +39,8 @@ const DEFAULT_ALERTS: PowderAlertConfig = {
   perResort: {},
 };
 const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const BOARD_CACHE_PREFIX = 'wadesnow:cache:leaderboard:';
+const BOARD_CACHE_KEY = BOARD_CACHE_PREFIX + 'v11';
 const NOTIF_DEDUPE_MS = 6 * 60 * 60 * 1000;
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -53,8 +56,8 @@ function readTimedCache<T>(key: string): { data: T; generatedAt: string } | null
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { savedAt: number; generatedAt: string; data: T };
-    if (Date.now() - parsed.savedAt > CACHE_MAX_AGE_MS) return null;
+    const parsed = JSON.parse(raw) as { generatedAt: string; data: T };
+    if (Date.now() - Date.parse(parsed.generatedAt) > CACHE_MAX_AGE_MS) return null;
     return { data: parsed.data, generatedAt: parsed.generatedAt };
   } catch {
     return null;
@@ -63,7 +66,11 @@ function readTimedCache<T>(key: string): { data: T; generatedAt: string } | null
 
 function writeTimedCache<T>(key: string, data: T, generatedAt: string): void {
   try {
-    localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), generatedAt, data }));
+    // Copies from earlier app versions are about 250 kB each and are never read again.
+    for (const old of Object.keys(localStorage)) {
+      if (old.startsWith(BOARD_CACHE_PREFIX) && old !== key) localStorage.removeItem(old);
+    }
+    localStorage.setItem(key, JSON.stringify({ generatedAt, data }));
   } catch {
     // Ignore storage quota errors
   }
@@ -174,9 +181,13 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  // True while the service worker is answering from its saved copies.
+  const [servedSaved, setServedSaved] = useState(false);
+  useEffect(() => watchDataSource(setServedSaved), []);
+
   // Data stores — hydrated immediately from browser cache for 0ms instant paint!
   const cachedBoard = useMemo(
-    () => readTimedCache<ResortLeaderboardItem[]>('wadesnow:cache:leaderboard:v11'),
+    () => readTimedCache<ResortLeaderboardItem[]>(BOARD_CACHE_KEY),
     []
   );
 
@@ -245,7 +256,7 @@ export const App: React.FC = () => {
       const res = await getLeaderboard();
       setLeaderboard(res.items);
       setLeaderboardUpdated(res.generatedAt);
-      writeTimedCache('wadesnow:cache:leaderboard:v11', res.items, res.generatedAt);
+      writeTimedCache(BOARD_CACHE_KEY, res.items, res.generatedAt);
     } catch (err) {
       setBoardError(err instanceof Error ? err.message : 'Failed to fetch leaderboard');
     } finally {
@@ -443,9 +454,10 @@ export const App: React.FC = () => {
         onOpenAlerts={() => setAlertsModalOpen(true)}
       />
 
-      {isOffline && (
-        <div className="bg-amber-500/15 border-b border-amber-500/35 px-4 py-2 text-center text-xs font-semibold text-amber-200">
-          Offline Mode — Viewing cached mountain forecasts &amp; timelines. Live updates will resume when signal returns.
+      {(isOffline || servedSaved) && (
+        <div role="status" className="bg-amber-500/15 border-b border-amber-500/35 px-4 py-2 text-center text-xs font-semibold text-amber-200">
+          {isOffline ? 'You are offline.' : 'WardSnow could not be reached.'} Showing saved data, which may be out of
+          date. Check the update times. Do not rely on saved road or avalanche information.
         </div>
       )}
 

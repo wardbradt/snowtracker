@@ -38,6 +38,7 @@ import {
 } from '../utils/weather.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
+import { DataAge } from './DataAge.tsx';
 
 type SortKey = 'snow5d' | 'snow24h' | 'snow10d' | 'snow15d' | 'seasonSnow' | 'snotelDepth' | 'pctNormal' | 'quality';
 type ViewMode = 'timeline' | 'table' | 'reports';
@@ -176,15 +177,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       {/* Mobile Compact Live Status Strip (replaces bulky 4th card on phones) */}
       <div className="flex sm:hidden items-center justify-between gap-2 px-1 text-[11px] text-slate-400">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-          <span className="truncate">
-            APEX 5-Model Blend
-            {generatedAt && (
-              <span className="font-mono-num text-slate-500">
-                {' '}· {new Date(generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </span>
-            )}
-          </span>
+          <DataAge at={generatedAt} className="truncate" />
         </div>
         <button
           onClick={onRefresh}
@@ -194,6 +187,17 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           Refresh
         </button>
       </div>
+
+      {error && !loading && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+          <span>
+            The forecast could not be refreshed. <DataAge at={generatedAt} staleAfterMinutes={0} />
+          </span>
+          <button onClick={onRefresh} className="rounded-lg border border-amber-500/40 px-2.5 py-1 font-semibold cursor-pointer">
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* Top Hero Storm Summary Cards (Horizontal snap-carousel on mobile, 4-col grid on desktop) */}
       <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory -mx-3.5 px-3.5 sm:mx-0 sm:px-0 no-scrollbar scroll-touch">
@@ -302,11 +306,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               Past 15 days · 24h snow report · Next 15 days at mid-mountain.
             </p>
           </div>
-          {generatedAt && (
-            <div className="text-[11px] text-slate-500 mt-2 font-mono-num">
-              Updated {new Date(generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </div>
-          )}
+          <DataAge at={generatedAt} className="text-[11px] text-slate-400 mt-2" />
         </div>
       </div>
 

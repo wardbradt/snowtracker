@@ -127,7 +127,7 @@ export async function fetchAvalancheForecasterBrief(
 ): Promise<AvalancheForecasterBrief | null> {
   // 1. Live European EAWS (SLF Switzerland / Avalanche.report EUREGIO)
   if (resort.eawsRegionId) {
-    const zones = await fetchAvalancheZones();
+    const zones = await fetchAvalancheZones().then((s) => s.data, () => []);
     const zone = zones.find((z) => z.id === resort.eawsRegionId);
     if (zone) {
       return {
@@ -151,7 +151,7 @@ export async function fetchAvalancheForecasterBrief(
     return cache.getOrSet(key, 20 * 60 * 1000, async () => {
       try {
         const [zones, forecastRes, weatherRes] = await Promise.all([
-          fetchAvalancheZones(),
+          fetchAvalancheZones().then((s) => s.data, () => []),
           fetch(
             `https://api.avalanche.org/v2/public/product?type=forecast&center_id=${resort.avyCenterId}&zone_id=${resort.avyZoneId}`,
             { headers: HEADERS, signal: AbortSignal.timeout(8000) }
@@ -335,7 +335,7 @@ export async function buildLocalForecasterHub(params: {
   snotel: SnotelData | null;
 }): Promise<LocalForecasterHub> {
   const [dailySnowReports, avyBrief, allBlogs] = await Promise.all([
-    fetchDailySnowReports(),
+    fetchDailySnowReports().then((s) => s.data, () => []),
     fetchAvalancheForecasterBrief(params.resort),
     fetchLocalMeteorologistBlogs(),
   ]);

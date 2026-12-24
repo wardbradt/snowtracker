@@ -39,9 +39,9 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/leaderboard', async (_req, res) => {
   try {
-    const items = await fetchLeaderboard();
+    const { data: items, updatedAt } = await fetchLeaderboard();
     res.setHeader('Cache-Control', API_CACHE_HEADER);
-    res.json({ items, generatedAt: new Date().toISOString() });
+    res.json({ items, generatedAt: new Date(updatedAt).toISOString() });
   } catch (err) {
     console.error('Leaderboard error:', err);
     res.status(500).json({ error: 'Failed to load snow forecast leaderboard' });
@@ -154,9 +154,9 @@ app.get('/api/elevation', async (req, res) => {
 
 app.get('/api/daily-snow', async (_req, res) => {
   try {
-    const reports = await fetchDailySnowReports();
+    const { data: reports, updatedAt } = await fetchDailySnowReports();
     res.setHeader('Cache-Control', API_CACHE_HEADER);
-    res.json({ reports, generatedAt: new Date().toISOString() });
+    res.json({ reports, generatedAt: new Date(updatedAt).toISOString() });
   } catch (err) {
     console.error('Daily snow error:', err);
     res.status(500).json({ error: 'Failed to load NWS Daily Snow discussions' });
@@ -165,12 +165,12 @@ app.get('/api/daily-snow', async (_req, res) => {
 
 app.get('/api/avalanche', async (_req, res) => {
   try {
-    const zones = await fetchAvalancheZones();
+    const { data: zones, updatedAt } = await fetchAvalancheZones();
     res.setHeader('Cache-Control', API_CACHE_HEADER);
-    res.json({ zones, generatedAt: new Date().toISOString() });
+    res.json({ zones, generatedAt: new Date(updatedAt).toISOString() });
   } catch (err) {
     console.error('Avalanche error:', err);
-    res.status(500).json({ error: 'Failed to load Avalanche.org data' });
+    res.status(500).json({ error: 'Failed to load avalanche forecasts' });
   }
 });
 
