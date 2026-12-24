@@ -41,6 +41,11 @@ class TtlCache {
     this.inflight.set(key, promise);
     return promise;
   }
+
+  clear(): void {
+    this.store.clear();
+    this.inflight.clear();
+  }
 }
 
 export const cache = new TtlCache();

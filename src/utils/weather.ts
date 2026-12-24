@@ -136,6 +136,16 @@ export function formatShortDate(isoDate: string): string {
   return `${m}/${d}`;
 }
 
+/** Clock time in the viewer's zone, with the day when it is not today. */
+export function formatClock(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  return d.toDateString() === new Date().toDateString()
+    ? time
+    : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+}
+
 export function formatHourLabel(isoTime: string): string {
   const hour = Number(isoTime.slice(11, 13));
   if (hour === 0) return '12a';

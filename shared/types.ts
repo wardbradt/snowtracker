@@ -281,20 +281,35 @@ export interface RoadCheckpoint {
   route: string;
   location: string;
   direction?: string;
-  status: string; // e.g. R-0, R-1, R-2, Traction Law, Open
+  status: string; // e.g. R-0, R-1, R-2, ROAD CLOSED, Unknown
   description: string;
-  severity: 'clear' | 'caution' | 'restricted';
+  severity: RoadSeverity;
 }
+
+/** 'unknown' means there is no current reading. It must never be shown as clear. */
+export type RoadSeverity = 'clear' | 'caution' | 'restricted' | 'unknown';
 
 export interface RoadAccessStatus {
   corridorName: string;
-  overallStatus: 'Clear / Normal' | 'Traction / Chain Controls' | 'High Closure / Delay Risk';
-  severity: 'clear' | 'caution' | 'restricted';
+  overallStatus:
+    | 'No chain controls'
+    | 'Chain controls possible'
+    | 'Chain controls active'
+    | 'Restricted or closed'
+    | 'Status unknown'
+    | 'Low forecast risk'
+    | 'Delays possible'
+    | 'High closure risk'
+    | 'Risk unknown';
+  severity: RoadSeverity;
+  isLive: boolean; // false when the card is a forecast estimate
   summary: string;
+  coverageNote: string | null;
+  forecast: { snow12hIn: number; peakSnowRateIn: number; peakGustMph: number } | null;
   checkpoints: RoadCheckpoint[];
   officialLinks: { label: string; url: string }[];
   sourceLabel: string;
-  updatedAt: string;
+  observedAt: string | null; // ISO time of the oldest reading shown
 }
 
 export interface AspectGuidance {

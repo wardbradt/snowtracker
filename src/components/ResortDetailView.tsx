@@ -48,6 +48,7 @@ import type {
   ElevationBand,
   ResortDetailResponse,
   ResortLeaderboardItem,
+  RoadSeverity,
 } from '../../shared/types.ts';
 import { getCustomForecast, getResortDetail } from '../api.ts';
 import {
@@ -56,6 +57,7 @@ import {
   convertSnow,
   convertTemp,
   convertWind,
+  formatClock,
   formatDistance,
   formatElevation,
   formatElevationShort,
@@ -100,9 +102,10 @@ function riskPill(risk: 'Low' | 'Elevated' | 'Likely Hold'): string {
   return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
 }
 
-function roadPill(sev: 'clear' | 'caution' | 'restricted'): string {
+function roadPill(sev: RoadSeverity): string {
   if (sev === 'restricted') return 'bg-rose-500/20 text-rose-300 border-rose-500/40';
   if (sev === 'caution') return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+  if (sev === 'unknown') return 'bg-slate-700/60 text-slate-200 border-slate-500';
   return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
 }
 
@@ -1002,13 +1005,25 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       <h2 className="text-base font-bold text-white flex items-center gap-2">
                         <Car className="w-4 h-4 text-sky-400" /> {roadAccess.corridorName}
                       </h2>
-                      <p className="text-[11px] text-slate-400">{roadAccess.sourceLabel} · {roadAccess.updatedAt}</p>
+                      <p className="text-[11px] text-slate-400">
+                        {roadAccess.sourceLabel}
+                        {roadAccess.observedAt && ` · read ${formatClock(roadAccess.observedAt)}`}
+                      </p>
                     </div>
                     <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${roadPill(roadAccess.severity)}`}>
                       {roadAccess.overallStatus}
                     </span>
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">{roadAccess.summary}</p>
+                  {roadAccess.forecast && (
+                    <p className="text-xs text-slate-400">
+                      Next 12 hours at {formatElevation(data.queriedElevationFt, units)}: {formatSnow(roadAccess.forecast.snow12hIn, units)} of snow, up to{' '}
+                      {formatSnow(roadAccess.forecast.peakSnowRateIn, units)} per hour, gusts to {formatWind(roadAccess.forecast.peakGustMph, units)}.
+                    </p>
+                  )}
+                  {roadAccess.coverageNote && (
+                    <p className="text-xs text-amber-200/90">{roadAccess.coverageNote}</p>
+                  )}
                   <div className="space-y-2">
                     {roadAccess.checkpoints.map((cp, idx) => (
                       <div key={idx} className="p-2.5 rounded-xl bg-slate-950/75 border border-slate-800 flex items-start justify-between gap-3">
@@ -1042,7 +1057,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <Car className="w-4 h-4 text-slate-400" /> Highway Access
                   </h2>
                   <p className="text-xs text-slate-400 mt-1">
-                    Live Caltrans / UDOT corridor monitoring is currently enabled for Snowbird (SR-210 LCC) and Tahoe resorts (I-80 / SR-89).
+                    Road status is not available for this resort. Live chain controls cover Palisades Tahoe, Heavenly, Kirkwood and Mammoth. Snowbird and Alta have a forecast-based risk estimate.
                   </p>
                 </div>
               )}

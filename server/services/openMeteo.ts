@@ -49,8 +49,8 @@ import {
   computeAspectGuidance,
   computeFirstChairBrief,
   computeLiftWindHolds,
-  fetchRoadAccessForResort,
 } from './mountainOps.ts';
+import { fetchRoadAccessForResort } from './roads.ts';
 import { fetchLiveResortOpsAndWebcams } from './resortOps.ts';
 
 const FT_TO_M = 0.3048;
