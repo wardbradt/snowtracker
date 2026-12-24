@@ -101,12 +101,10 @@ function canvasToArrayBuffer(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
   });
 }
 
-async function fetchImageBitmapSafe(
-  url: string,
-  signal?: AbortSignal
-): Promise<ImageBitmap | null> {
+/** Throws when a tile cannot be loaded. A blank tile instead would read as gentle terrain or dry weather. */
+async function fetchTileImage(url: string, signal?: AbortSignal): Promise<ImageBitmap> {
   const res = await fetch(url, { mode: 'cors', signal });
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error(`Map tile answered ${res.status}`);
   const blob = await res.blob();
   return createImageBitmap(blob);
 }
@@ -161,81 +159,73 @@ export function ensureMapProtocols(): void {
     }
 
     const demUrl = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${srcZ}/${wrappedX}/${srcY}.png`;
-    try {
-      const bmp = await fetchImageBitmapSafe(demUrl, abortController.signal);
-      if (!bmp) return { data: await getBlankTilePng() };
+    const bmp = await fetchTileImage(demUrl, abortController.signal);
 
-      const size = 256;
-      const scratch = document.createElement('canvas');
-      scratch.width = size;
-      scratch.height = size;
-      const sctx = scratch.getContext('2d', { willReadFrequently: true });
-      if (!sctx) {
-        bmp.close();
-        return { data: await getBlankTilePng() };
-      }
+    const size = 256;
+    const scratch = document.createElement('canvas');
+    scratch.width = size;
+    scratch.height = size;
+    const sctx = scratch.getContext('2d', { willReadFrequently: true });
+    if (!sctx) throw new Error('No canvas for map tiles');
 
-      const subW = bmp.width / scale;
-      const subH = bmp.height / scale;
-      const subX = (x - srcX * scale) * subW;
-      const subY = (y - srcY * scale) * subH;
-      sctx.drawImage(bmp, subX, subY, subW, subH, 0, 0, size, size);
-      bmp.close();
+    const subW = bmp.width / scale;
+    const subH = bmp.height / scale;
+    const subX = (x - srcX * scale) * subW;
+    const subY = (y - srcY * scale) * subH;
+    sctx.drawImage(bmp, subX, subY, subW, subH, 0, 0, size, size);
+    bmp.close();
 
-      const srcData = sctx.getImageData(0, 0, size, size).data;
-      const elev = new Float32Array(size * size);
-      for (let i = 0, p = 0; i < srcData.length; i += 4, p++) {
-        elev[p] = srcData[i] * 256 + srcData[i + 1] + srcData[i + 2] / 256 - 32768;
-      }
-
-      // Compute meters per pixel at tile center latitude
-      const n = Math.PI - (2 * Math.PI * (y + 0.5)) / Math.pow(2, z);
-      const latRad = Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-      const metersPerPixel = (156543.03392 * Math.cos(latRad)) / Math.pow(2, z);
-      const inv8Res = 1 / Math.max(0.5, 8 * metersPerPixel);
-      const radToDeg = 180 / Math.PI;
-
-      const out = sctx.createImageData(size, size);
-      const od = out.data;
-
-      for (let py = 0; py < size; py++) {
-        const y0 = py > 0 ? py - 1 : 0;
-        const y2 = py < size - 1 ? py + 1 : size - 1;
-        const row0 = y0 * size;
-        const row1 = py * size;
-        const row2 = y2 * size;
-
-        for (let px = 0; px < size; px++) {
-          const x0 = px > 0 ? px - 1 : 0;
-          const x2 = px < size - 1 ? px + 1 : size - 1;
-
-          const a = elev[row0 + x0];
-          const b = elev[row0 + px];
-          const c = elev[row0 + x2];
-          const d = elev[row1 + x0];
-          const f = elev[row1 + x2];
-          const g = elev[row2 + x0];
-          const h = elev[row2 + px];
-          const k = elev[row2 + x2];
-
-          const dzdx = (c + 2 * f + k - (a + 2 * d + g)) * inv8Res;
-          const dzdy = (g + 2 * h + k - (a + 2 * b + c)) * inv8Res;
-          const deg = Math.atan(Math.sqrt(dzdx * dzdx + dzdy * dzdy)) * radToDeg;
-
-          const [r, gr, bl, al] = slopeAngleRgba(deg);
-          const oIdx = (row1 + px) * 4;
-          od[oIdx] = r;
-          od[oIdx + 1] = gr;
-          od[oIdx + 2] = bl;
-          od[oIdx + 3] = al;
-        }
-      }
-
-      sctx.putImageData(out, 0, 0);
-      return { data: await canvasToArrayBuffer(scratch) };
-    } catch {
-      return { data: await getBlankTilePng() };
+    const srcData = sctx.getImageData(0, 0, size, size).data;
+    const elev = new Float32Array(size * size);
+    for (let i = 0, p = 0; i < srcData.length; i += 4, p++) {
+      elev[p] = srcData[i] * 256 + srcData[i + 1] + srcData[i + 2] / 256 - 32768;
     }
+
+    // Compute meters per pixel at tile center latitude
+    const n = Math.PI - (2 * Math.PI * (y + 0.5)) / Math.pow(2, z);
+    const latRad = Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+    const metersPerPixel = (156543.03392 * Math.cos(latRad)) / Math.pow(2, z);
+    const inv8Res = 1 / Math.max(0.5, 8 * metersPerPixel);
+    const radToDeg = 180 / Math.PI;
+
+    const out = sctx.createImageData(size, size);
+    const od = out.data;
+
+    for (let py = 0; py < size; py++) {
+      const y0 = py > 0 ? py - 1 : 0;
+      const y2 = py < size - 1 ? py + 1 : size - 1;
+      const row0 = y0 * size;
+      const row1 = py * size;
+      const row2 = y2 * size;
+
+      for (let px = 0; px < size; px++) {
+        const x0 = px > 0 ? px - 1 : 0;
+        const x2 = px < size - 1 ? px + 1 : size - 1;
+
+        const a = elev[row0 + x0];
+        const b = elev[row0 + px];
+        const c = elev[row0 + x2];
+        const d = elev[row1 + x0];
+        const f = elev[row1 + x2];
+        const g = elev[row2 + x0];
+        const h = elev[row2 + px];
+        const k = elev[row2 + x2];
+
+        const dzdx = (c + 2 * f + k - (a + 2 * d + g)) * inv8Res;
+        const dzdy = (g + 2 * h + k - (a + 2 * b + c)) * inv8Res;
+        const deg = Math.atan(Math.sqrt(dzdx * dzdx + dzdy * dzdy)) * radToDeg;
+
+        const [r, gr, bl, al] = slopeAngleRgba(deg);
+        const oIdx = (row1 + px) * 4;
+        od[oIdx] = r;
+        od[oIdx + 1] = gr;
+        od[oIdx + 2] = bl;
+        od[oIdx + 3] = al;
+      }
+    }
+
+    sctx.putImageData(out, 0, 0);
+    return { data: await canvasToArrayBuffer(scratch) };
   });
 
   // 2. Alpine Dark-Mode Recolored RainViewer Radar Protocol (upscales past z7)
@@ -265,57 +255,49 @@ export function ensureMapProtocols(): void {
       .replace('{x}', String(wrappedX))
       .replace('{y}', String(srcY));
 
-    try {
-      const bmp = await fetchImageBitmapSafe(url, abortController.signal);
-      if (!bmp) return { data: await getBlankTilePng() };
+    const bmp = await fetchTileImage(url, abortController.signal);
 
-      const size = 256;
-      const scratch = document.createElement('canvas');
-      scratch.width = size;
-      scratch.height = size;
-      const sctx = scratch.getContext('2d', { willReadFrequently: true });
-      if (!sctx) {
-        bmp.close();
-        return { data: await getBlankTilePng() };
+    const size = 256;
+    const scratch = document.createElement('canvas');
+    scratch.width = size;
+    scratch.height = size;
+    const sctx = scratch.getContext('2d', { willReadFrequently: true });
+    if (!sctx) throw new Error('No canvas for map tiles');
+
+    const subW = bmp.width / scale;
+    const subH = bmp.height / scale;
+    const subX = (x - srcX * scale) * subW;
+    const subY = (y - srcY * scale) * subH;
+    sctx.drawImage(bmp, subX, subY, subW, subH, 0, 0, size, size);
+    bmp.close();
+
+    const imgData = sctx.getImageData(0, 0, size, size);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3];
+      if (a < 12) {
+        d[i + 3] = 0;
+        continue;
       }
-
-      const subW = bmp.width / scale;
-      const subH = bmp.height / scale;
-      const subX = (x - srcX * scale) * subW;
-      const subY = (y - srcY * scale) * subH;
-      sctx.drawImage(bmp, subX, subY, subW, subH, 0, 0, size, size);
-      bmp.close();
-
-      const imgData = sctx.getImageData(0, 0, size, size);
-      const d = imgData.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const a = d[i + 3];
-        if (a < 12) {
-          d[i + 3] = 0;
-          continue;
-        }
-        const t = classifyRainViewerPixel(d[i], d[i + 1], d[i + 2]);
-        const [nr, ng, nb, na] = sampleAlpineRamp(t);
-        d[i] = nr;
-        d[i + 1] = ng;
-        d[i + 2] = nb;
-        d[i + 3] = Math.round(a * na);
-      }
-      sctx.putImageData(imgData, 0, 0);
-
-      const finalCanvas = document.createElement('canvas');
-      finalCanvas.width = size;
-      finalCanvas.height = size;
-      const fctx = finalCanvas.getContext('2d');
-      if (fctx) {
-        fctx.filter = 'blur(0.75px)';
-        fctx.drawImage(scratch, 0, 0);
-        fctx.filter = 'none';
-        return { data: await canvasToArrayBuffer(finalCanvas) };
-      }
-      return { data: await canvasToArrayBuffer(scratch) };
-    } catch {
-      return { data: await getBlankTilePng() };
+      const t = classifyRainViewerPixel(d[i], d[i + 1], d[i + 2]);
+      const [nr, ng, nb, na] = sampleAlpineRamp(t);
+      d[i] = nr;
+      d[i + 1] = ng;
+      d[i + 2] = nb;
+      d[i + 3] = Math.round(a * na);
     }
+    sctx.putImageData(imgData, 0, 0);
+
+    const finalCanvas = document.createElement('canvas');
+    finalCanvas.width = size;
+    finalCanvas.height = size;
+    const fctx = finalCanvas.getContext('2d');
+    if (fctx) {
+      fctx.filter = 'blur(0.75px)';
+      fctx.drawImage(scratch, 0, 0);
+      fctx.filter = 'none';
+      return { data: await canvasToArrayBuffer(finalCanvas) };
+    }
+    return { data: await canvasToArrayBuffer(scratch) };
   });
 }

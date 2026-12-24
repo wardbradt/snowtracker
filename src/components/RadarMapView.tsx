@@ -29,6 +29,7 @@ import { currentRating } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
 import { useExpiredCount } from '../utils/useExpiredCount.ts';
+import { MapLayerNotice, useFailedLayers } from './MapLayerNotice.tsx';
 
 type MapMetric = 'report24h' | 'report7d' | 'snow24h' | 'snow5d' | 'snow10d' | 'snow15d' | 'snotelDepth';
 function pinAmount(item: ResortLeaderboardItem, metric: MapMetric) {
@@ -780,6 +781,14 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     });
   };
 
+  const { failed, retry } = useFailedLayers(mapRef, mapReady);
+  const layersOn = {
+    'slope-angle': showSlopeAngle,
+    'radar-frame': showRadar,
+    'nohrsc-depth': showSnowDepth,
+    'wpc-snow': showForecastSnow && isForecast,
+  };
+
   const toggleSlopeWithZoomHint = () => {
     setShowSlopeAngle((prev) => {
       const next = !prev;
@@ -1008,6 +1017,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         </p>
       )}
 
+      <MapLayerNotice layers={failed.filter((id) => layersOn[id])} onRetry={retry} />
+
       {/* Interactive 3D WebGL Map Canvas */}
       <div
         className={`relative isolate z-0 rounded-2xl overflow-hidden border shadow-2xl ${
@@ -1038,6 +1049,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
               <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#a855f7]" />46–50°</span>
               <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#3b82f6]" />50°+</span>
             </div>
+            <div className="font-sans text-slate-400">No color: under 27°</div>
           </div>
         )}
 

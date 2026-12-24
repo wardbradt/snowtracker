@@ -4,6 +4,7 @@ import * as maplibregl from 'maplibre-gl';
 import { Box, Map as MapIcon, Triangle } from 'lucide-react';
 import type { Resort } from '../../shared/types.ts';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
+import { MapLayerNotice, useFailedLayers } from './MapLayerNotice.tsx';
 
 type TrailBasemap = 'satellite' | 'topo' | 'dark';
 
@@ -157,6 +158,8 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
     map.setLayoutProperty('layer-slope', 'visibility', showSlope ? 'visible' : 'none');
   }, [showPistes, showSlope, ready]);
 
+  const { failed, retry } = useFailedLayers(mapRef, ready);
+
   return (
     <div className="rounded-2xl bg-slate-900/85 border border-slate-800 overflow-hidden">
       <div className="p-3.5 sm:p-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -224,6 +227,12 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
         </div>
       </div>
 
+      {showSlope && (
+        <div className="px-4 pb-3 empty:hidden">
+          <MapLayerNotice layers={failed.filter((id) => id === 'slope-angle')} onRetry={retry} />
+        </div>
+      )}
+
       <div className="relative isolate">
         <div ref={containerRef} className="w-full h-[460px] sm:h-[560px]" />
 
@@ -239,6 +248,7 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
               <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#a855f7]" />46–50°</span>
               <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#3b82f6]" />50°+</span>
             </div>
+            <div className="font-sans text-slate-400">No color: under 27°</div>
           </div>
         )}
       </div>

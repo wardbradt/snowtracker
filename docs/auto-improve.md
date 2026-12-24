@@ -217,6 +217,10 @@ Found while reading
 - **Season and base from distant stations.** Mammoth (32 mi), Whitefish (20), Aspen Snowmass (14) and Mt. Bachelor (12) showed
   another place's base depth and season total as their own in the list, comparison and summary. They show a dash now. The
   station is still on the resort's SNOTEL tab, with its name and distance. Test: `tests/saved-data.test.ts`.
+- **Failed map tiles looked like safe terrain.** When an elevation tile failed, slope-angle shading drew nothing, the same as
+  terrain under 27°. A failed radar tile looked dry. Such tiles now count as failed, and both maps name the layer with Try
+  again (slope, radar, snow depth, snow probability). The legend says what no color means. Tried in Chrome with tiles
+  blocked and unblocked, and with all layers on without a false notice. There is no automated test: it needs a browser map.
 
 ## Decisions
 
