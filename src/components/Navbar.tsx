@@ -229,7 +229,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-3">
           {/* Mobile Expandable Full-Width Search Mode */}
           {mobileSearchOpen ? (
-            <div ref={mobileSearchRef} className="relative flex md:hidden items-center gap-2 w-full">
+            <div ref={mobileSearchRef} className="relative flex xl:hidden items-center gap-2 w-full">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-sky-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -276,27 +276,28 @@ export const Navbar: React.FC<NavbarProps> = ({
               {/* Brand */}
               <button
                 onClick={() => onSelectTab('forecasts')}
+                aria-label="WardSnow, all resorts"
                 className="flex items-center gap-2.5 group shrink-0 cursor-pointer"
               >
                 <div className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 group-hover:scale-105 transition">
                   <Mountain className="w-4 h-4 md:w-5 md:h-5 text-white" />
                 </div>
-                <div className="text-left leading-tight">
+                <div className="text-left leading-tight max-[340px]:hidden">
                   <div className="flex items-center gap-1.5">
                     <span className="font-extrabold tracking-tight text-white text-base">
                       WardSnow
                     </span>
-                    <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                    <span className="max-[400px]:hidden text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
                       APEX
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 hidden sm:block">
+                  <p className="text-[11px] text-slate-400 hidden sm:block md:hidden xl:block">
                     Open-Data Mountain Forecasts
                   </p>
                 </div>
               </button>
 
-              {/* Desktop Nav tabs */}
+              {/* Tabs. The full labels and the search box only fit from 1280 px. */}
               <nav className="hidden md:flex items-center gap-1 bg-slate-900/70 p-1 rounded-xl border border-slate-800">
                 {navItems.map((item) => {
                   const active = activeTab === item.id;
@@ -304,14 +305,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <button
                       key={item.id}
                       onClick={() => onSelectTab(item.id)}
-                      className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${
+                      className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition cursor-pointer ${
                         active
                           ? 'bg-sky-500/20 text-sky-200 border border-sky-500/30 shadow-sm'
                           : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 border border-transparent'
                       }`}
                     >
-                      {item.icon}
-                      {item.label}
+                      <span className="hidden xl:block">{item.icon}</span>
+                      <span className="xl:hidden">{item.mobileLabel}</span>
+                      <span className="hidden xl:inline">{item.label}</span>
                     </button>
                   );
                 })}
@@ -322,14 +324,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {/* Mobile Search Icon Button */}
                 <button
                   onClick={() => setMobileSearchOpen(true)}
-                  className="flex md:hidden items-center justify-center w-10 h-10 rounded-xl bg-slate-900/90 border border-slate-700/80 text-slate-300 active:bg-slate-800 transition"
+                  className="flex xl:hidden items-center justify-center w-10 h-10 rounded-xl bg-slate-900/90 border border-slate-700/80 text-slate-300 active:bg-slate-800 transition"
                   aria-label="Search resorts or mountains"
                 >
                   <Search className="w-4 h-4" />
                 </button>
 
                 {/* Desktop Inline Search */}
-                <div ref={boxRef} className="relative hidden md:block w-64 lg:w-72">
+                <div ref={boxRef} className="relative hidden xl:block w-60 2xl:w-72">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
@@ -386,7 +388,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   aria-label="Powder Alerts"
                 >
                   <Bell className="w-4 h-4 text-sky-400" />
-                  <span className="hidden lg:inline">Alerts</span>
+                  <span className="hidden xl:inline">Alerts</span>
                   {alertCount > 0 && (
                     <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-cyan-500 text-slate-950 font-mono-num leading-none">
                       {alertCount}

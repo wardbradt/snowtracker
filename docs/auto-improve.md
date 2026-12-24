@@ -169,6 +169,10 @@ Found while reading
   that was two minutes old, and nothing would have shown that a camera froze. Each camera now has the time its picture
   was taken, from the image server, and says how old the picture is after two hours. Distances follow the unit setting.
   The picture enlarges in a proper dialog. Metric chart axes no longer cut "100cm" to "0cm". Test: `tests/webcams.test.ts`.
+- **Header on tablets and small phones.** Between 768 and about 1,180 px the header was wider than the screen (1,095 px at
+  768), so search, units and alerts were cut off with no way to scroll to them. Below 384 px the alerts button was cut
+  too. Tablets now get short tab names and the search button of the phone layout. Measured from 320 to 1440 px.
+- **Saved pins.** Saving a 13th pin silently deleted the oldest one. There is no limit now.
 
 ## Decisions
 

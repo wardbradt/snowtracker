@@ -449,7 +449,7 @@ export const App: React.FC = () => {
             )
         );
       }
-      return [loc, ...prev].slice(0, 12);
+      return [loc, ...prev];
     });
   }, []);
 
