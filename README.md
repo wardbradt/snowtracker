@@ -11,7 +11,7 @@ An open-data mountain snow forecasting web application built for near feature pa
   - Produces **min–max model ranges**, **model agreement confidence** (`High` / `Medium` / `Low`), **AM / PM / Night splits**, and **Powder Quality scores** (*Blower Pow*, *Cold Dry Powder*, *Creamy Powder*, *Dense / Sierra Cement*, *Wind-Affected*, *Wet / Mixed*).
 - **Storm Chase Dashboard**:
   - 83 ski destinations in North America, Europe and Japan.
-  - **Snow reports** ranks resorts by 24-hour, 48-hour, 72-hour, 7-day or 15-day totals. Current SNOTEL daily estimates use the midnight boundary. Other reports average complete Open-Meteo snowfall windows ending at the most recent local 6 AM. Missing totals display a dash. Season totals remain separate.
+  - **Snow reports** ranks resorts by 24-hour, 48-hour, 72-hour, 7-day or 15-day totals. Current SNOTEL daily estimates use the midnight boundary. Other reports use the app's own blend of Open-Meteo models, in complete windows ending at the most recent local 6 AM. Missing totals display a dash. Season totals remain separate.
   - **Compare** aligns resort-local calendar dates across up to four locations. Choose past or future dates and mid-mountain or estimated summit snow.
   - Region, Pass (`Ikon` / `Epic` / `Indy` / `Independent`), and Favorites filters; sortable by 24h, 5-day, 10-day, SNOTEL base depth, % of normal snowpack, and powder quality.
   - **Custom Backcountry / Any Peak Search**: Search any global peak or town via Open-Meteo Geocoding for an instant elevation-adjusted APEX forecast.

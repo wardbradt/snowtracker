@@ -35,7 +35,7 @@ test('snow that fell earlier today is not part of the days ahead', async (t) => 
   const page = await withFetch(
     [
       [/ensemble-api/, json({ daily: ensemble })],
-      [/past_days=15/, json({ daily })],
+      [/past_days=16/, json({ daily })],
       [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly })],
       [/./, json({}, 404)],
     ],

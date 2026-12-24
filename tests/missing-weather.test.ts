@@ -127,7 +127,7 @@ test('when the 15-day request fails, days 11 to 15 and the other elevations are 
   const detail = await withFetch(
     [
       [/ensemble-api/, down],
-      [/past_days=15/, down],
+      [/past_days=16/, down],
       [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly: payload(time, ['jma_seamless', 'gfs_seamless']) })],
       [/./, json({}, 500)],
     ],
@@ -160,7 +160,7 @@ test('the 15-day total for the base does not count mid-mountain snow on days 11 
   const detail = await withFetch(
     [
       [/ensemble-api/, json({}, 400)],
-      [/past_days=15/, json(extended)],
+      [/past_days=16/, json(extended)],
       [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly: payload(stamps(yesterday, 11 * 24), ['gfs_seamless']) })],
       [/./, json({}, 500)],
     ],

@@ -39,7 +39,7 @@ test('the scheduled refresh fills the list that visitors get, and slow data is n
   await withFetch(
     [
       [/ensemble-api/, many(() => ({ daily: { time: [], snowfall_sum: [] } }))],
-      [/past_days=15/, many(() => place(-15, 1, 2))],
+      [/past_days=16/, many(() => place(-16, 1, 2))],
       [/api\.open-meteo\.com/, many(() => place(-2, 15, 5))],
       [/./, json({}, 404)],
     ],
@@ -49,7 +49,7 @@ test('the scheduled refresh fills the list that visitors get, and slow data is n
       const { data } = await fetchLeaderboard();
       const groups = count(/api\.open-meteo\.com.*past_days=2&/);
       assert.ok(groups > 0);
-      assert.equal(count(/past_days=15/), groups);
+      assert.equal(count(/past_days=16/), groups);
 
       const zermatt = data.find((i) => i.resort.id === 'zermatt')!;
       const past = zermatt.timeline.past15.map((d) => d.snowIn!);
@@ -57,7 +57,9 @@ test('the scheduled refresh fills the list that visitors get, and slow data is n
       // The last two days come from the new forecast, the ones before from the saved past.
       assert.ok(past[13] > past[12] && past[12] === past[0]);
       // 360 hours up to 6 AM today: 55 since midnight two days ago at 5" a day, and 305 before at 2".
-      assert.equal(zermatt.timeline.report.totals[15], Math.round(((55 * 5 + 305 * 2) / 24) * 10) / 10);
+      // The report uses the same daily snowfall as the bars, not the models' raw 5 and 2 inches.
+      const expected = (55 * past[13] + 305 * past[0]) / 24;
+      assert.ok(Math.abs(zermatt.timeline.report.totals[15]! - expected) < 0.06, `${zermatt.timeline.report.totals[15]}, bars ${expected}`);
 
       // At 22:30 one of the 24 hours of today is still to come.
       const perDay = zermatt.timeline.next15[0].snowIn!;
@@ -68,11 +70,14 @@ test('the scheduled refresh fills the list that visitors get, and slow data is n
       t.mock.timers.tick(2 * HOUR);
       const later = (await fetchLeaderboard(true)).data.find((i) => i.resort.id === 'zermatt')!;
       assert.equal(count(/past_days=2&/), 2 * groups);
-      assert.equal(count(/past_days=15/), groups);
+      assert.equal(count(/past_days=16/), groups);
       assert.equal(count(/ensemble-api/), groups);
       assert.equal(later.timeline.next15[0].date, '2027-01-21');
       assert.ok(later.timeline.past15.every((d) => d.snowIn !== null));
       assert.notEqual(later.snow15dIn, null);
+      // Before 6 AM the 15 days of the report start 16 days ago.
+      assert.equal(later.timeline.report.cutoff, '2027-01-20T06:00');
+      assert.notEqual(later.timeline.report.totals[15], null);
     }
   );
 });
@@ -90,7 +95,7 @@ test('a saved list still gets new warnings', async (t) => {
       [/alerts\/active/, () => json({ features: later ? [blizzard] : [] })()],
       [/api\.weather\.gov\/points/, json({ properties: { forecastZone: 'https://api.weather.gov/zones/forecast/CAZ073' } })],
       [/ensemble-api/, many(() => ({ daily: { time: [], snowfall_sum: [] } }))],
-      [/past_days=15/, many(() => place(-15, 1, 2))],
+      [/past_days=16/, many(() => place(-16, 1, 2))],
       [/api\.open-meteo\.com/, () => (later ? json({}, 404)() : many(() => place(-2, 15, 5))())],
       [/./, json({}, 404)],
     ],

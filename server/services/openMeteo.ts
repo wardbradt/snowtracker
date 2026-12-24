@@ -585,7 +585,20 @@ export function buildTimeline30d(params: {
     );
   }
 
-  const report = buildSnowReport(localTimeIso, reportHourly, snotelDailyNewSnow);
+  // The same blend as the bars of past days. The models' raw snowfall alone is about a third lower.
+  const reportDays = Array.from({ length: 17 }, (_, i) => addDays(todayStr, i - 16));
+  const report = buildSnowReport(
+    localTimeIso,
+    reportHourly && {
+      time: reportHourly.time,
+      snowfall: spreadDailySnowOverHours(
+        reportHourly,
+        new Map(reportDays.map((date) => [date, blendOn(date, 0)?.blended ?? null])),
+        profile
+      ),
+    },
+    snotelDailyNewSnow
+  );
 
   // Next 15 days:
   // - Days 1-10: Regional High-Res + Global Multi-Model (APEX Blend)
@@ -660,7 +673,7 @@ export async function fetchResortDetail(
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = getExtendedModelsParamForProfile(profile);
   // The answer contains the name, and for a pin the visitor chose it.
-  const cacheKey = `resort-detail:v15:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v16:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   // Alerts and roads change quickly and have their own short limits on old answers. They are not part
   // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.
@@ -687,7 +700,7 @@ export async function fetchResortDetail(
       `?latitude=${resort.lat}&longitude=${resort.lon}&elevation=${elevM}` +
       `&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_speed_10m_max` +
       `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch` +
-      `&timezone=auto&hourly=snowfall&past_hours=384&forecast_hours=72&past_days=15&forecast_days=15&models=${extendedModelsParam}`;
+      `&timezone=auto&hourly=snowfall&past_hours=408&forecast_hours=72&past_days=16&forecast_days=15&models=${extendedModelsParam}`;
 
     const ensembleUrl =
       `https://ensemble-api.open-meteo.com/v1/ensemble` +
@@ -1024,11 +1037,11 @@ const FORECAST_API = 'https://api.open-meteo.com/v1/forecast';
 const SLOW_LIMITS = { freshMs: 6 * HOUR, maxStaleMs: 12 * HOUR, maxFallbackMs: 24 * HOUR };
 
 const fetchPastSnow = () =>
-  persistentCache.getOrRefresh('leaderboard-past-v1.json', SLOW_LIMITS, () =>
+  persistentCache.getOrRefresh('leaderboard-past-v2.json', SLOW_LIMITS, () =>
     fetchForAllResorts<OpenMeteoDailyExtendedResponse>(
       FORECAST_API,
       (profile) =>
-        `${DAILY_FIELDS}&past_hours=384&forecast_hours=1&past_days=15&forecast_days=1` +
+        `${DAILY_FIELDS}&past_hours=408&forecast_hours=1&past_days=16&forecast_days=1` +
         `&models=${getLeaderboardModelsParamForProfile(profile)}`
     )
   );
@@ -1238,7 +1251,7 @@ export async function fetchLeaderboard(wait = false): Promise<Snapshot<ResortLea
   const { freshMs } = LEADERBOARD_LIMITS;
   const [list, alertsByResort] = await Promise.all([
     persistentCache.getOrRefresh(
-      'leaderboard-v15.json',
+      'leaderboard-v16.json',
       wait ? { freshMs, maxStaleMs: freshMs, maxFallbackMs: freshMs } : LEADERBOARD_LIMITS,
       computeLeaderboardLive
     ),

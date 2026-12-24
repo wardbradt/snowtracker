@@ -265,6 +265,12 @@ Found while reading
   summit's own page. The chart now scales like the card. Over 13 resorts its distance from the summit pages fell from
   5.8" to 2.0" over five days.
 
+- **Modeled snow reports match the bars beside them.** For resorts without a station the report averaged the models' raw
+  snowfall, while the bars use the app's blend. Over 59 resorts the 15-day reports added up to 828" and the bars to
+  1,249"; now 1,254" and 1,249". The backtest had already measured that raw average at 0.84" a day too low, against
+  0.29" for the blend. The Snow reports table and the 24h report alert use these figures. One more past day is
+  requested, so the 15-day report is also there between midnight and 6 AM.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

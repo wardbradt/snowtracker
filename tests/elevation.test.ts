@@ -23,7 +23,7 @@ test('rain at the base does not hide the snow higher up', async () => {
   const page = await withFetch(
     [
       [/ensemble-api/, json({}, 400)],
-      [/past_days=15/, json({ daily })],
+      [/past_days=16/, json({ daily })],
       [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly })],
       [/./, json({}, 404)],
     ],
@@ -63,7 +63,7 @@ test('the chart on a summit page shows the summit forecast of that page', async 
   const page = await withFetch(
     [
       [/ensemble-api/, json({}, 400)],
-      [/past_days=15/, json({ daily })],
+      [/past_days=16/, json({ daily })],
       [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly })],
       [/./, json({}, 404)],
     ],
@@ -92,7 +92,7 @@ test('rain before a cold front is not summit snow in the chart', async () => {
   const page = await withFetch(
     [
       [/ensemble-api/, json({}, 400)],
-      [/past_days=15/, json({ daily })],
+      [/past_days=16/, json({ daily })],
       [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly })],
       [/./, json({}, 404)],
     ],

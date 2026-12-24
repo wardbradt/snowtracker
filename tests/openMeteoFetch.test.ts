@@ -50,12 +50,12 @@ test('a resort page with a missing part is asked for again after 2 minutes, a wh
   await withFetch(
     [
       [/open-meteo\.com\/v1\/forecast\?.*relative_humidity/, json({ utc_offset_seconds: 0, hourly })],
-      [/past_days=15/, () => (historyWorks ? days() : json({}, 404)())],
+      [/past_days=16/, () => (historyWorks ? days() : json({}, 404)())],
       [/ensemble-api/, days],
       [/./, json({}, 404)],
     ],
     async (calls) => {
-      const loads = () => calls.filter((url) => url.includes('past_days=15')).length;
+      const loads = () => calls.filter((url) => url.includes('past_days=16')).length;
       const niseko = resort('niseko');
       await fetchResortDetail(niseko);
       await fetchResortDetail(niseko);
