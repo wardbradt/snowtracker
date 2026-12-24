@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function loadWorker(fetchImpl: () => Promise<Response>) {
+function loadWorker(fetchImpl: () => Promise<Response>, clients: object = {}) {
   const stores = new Map<string, Map<string, Response>>();
   const key = (r: Request | string) => new URL(typeof r === 'string' ? r : r.url, 'https://app.test').href;
   const open = async (name: string) => {
@@ -28,7 +28,7 @@ function loadWorker(fetchImpl: () => Promise<Response>) {
   const handlers: Record<string, (event: unknown) => void> = {};
   const state = { fetch: fetchImpl };
   const context = {
-    self: { location: { origin: 'https://app.test' }, addEventListener: (n: string, h: never) => (handlers[n] = h) },
+    self: { clients, location: { origin: 'https://app.test' }, addEventListener: (n: string, h: never) => (handlers[n] = h) },
     caches,
     fetch: () => state.fetch(),
     // Run the slow-connection timer at once so the test does not wait for it.
@@ -40,6 +40,14 @@ function loadWorker(fetchImpl: () => Promise<Response>) {
   vm.runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), context);
   return {
     setFetch: (f: () => Promise<Response>) => (state.fetch = f),
+    async tapNotification(path: string): Promise<void> {
+      let work: Promise<unknown> | undefined;
+      handlers.notificationclick({
+        notification: { close() {}, data: { path } },
+        waitUntil: (p: Promise<unknown>) => (work = p),
+      });
+      await work;
+    },
     async get(path: string): Promise<Response> {
       let answer: Promise<Response> | undefined;
       const work: Promise<unknown>[] = [];
@@ -80,4 +88,15 @@ test('an outage without a saved copy is an error', async () => {
   const res = await sw.get('/api/resort/alta');
   assert.equal(res.status, 503);
   assert.match((await res.json()).error, /offline/);
+});
+
+test('tapping a powder alert opens the resort, in the open tab when there is one', async () => {
+  const went: string[] = [];
+  const openWindow = async (path: string) => void went.push(`new ${path}`);
+  const tab = { focus: async () => {}, navigate: async (path: string) => void went.push(`tab ${path}`) };
+  const stuck = { focus: async () => {}, navigate: async () => Promise.reject(new TypeError('not controlled')) };
+  for (const tabs of [[tab], [], [stuck]]) {
+    await loadWorker(live, { matchAll: async () => tabs, openWindow }).tapNotification('/resort/alta');
+  }
+  assert.deepEqual(went, ['tab /resort/alta', 'new /resort/alta', 'new /resort/alta']);
 });

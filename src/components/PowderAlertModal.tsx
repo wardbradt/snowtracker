@@ -10,9 +10,10 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import type { ResortLeaderboardItem } from '../../shared/types.ts';
+import type { ResortLeaderboardItem, UnitSystem } from '../../shared/types.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
-import { formatSnow, formatSnowInt } from '../utils/weather.ts';
+import { notify } from '../utils/notify.ts';
+import { convertSnowInt, formatSnow, formatSnowInt, snowToInches, snowUnitSuffix } from '../utils/weather.ts';
 
 export interface PerResortAlertRule {
   enabled: boolean;
@@ -46,7 +47,8 @@ const SNOW_WARNING = /(winter storm|blizzard|snow|ice storm|avalanche|squall).*w
 
 export function evaluateResortAlert(
   item: ResortLeaderboardItem,
-  config: PowderAlertConfig
+  config: PowderAlertConfig,
+  units: UnitSystem = 'imperial'
 ): { triggered: boolean; reasons: string[] } {
   const rule = getEffectiveRule(item.resort.id, config);
   if (!rule.enabled) return { triggered: false, reasons: [] };
@@ -55,13 +57,13 @@ export function evaluateResortAlert(
   const report = item.timeline.report;
   const recent = report?.totals[1];
   if (config.minReportInches && recent != null && recent >= config.minReportInches) {
-    reasons.push(report.source + ' 24h report ' + recent + '"');
+    reasons.push(`${report.source} 24h report ${formatSnow(recent, units)}`);
   }
   if (item.snow48hIn !== null && item.snow48hIn >= rule.min48hInches) {
-    reasons.push(`48h ≥ ${rule.min48hInches}"`);
+    reasons.push(`48h ≥ ${formatSnowInt(rule.min48hInches, units)}`);
   }
   if (item.snow5dIn !== null && item.snow5dIn >= rule.min5dInches) {
-    reasons.push(`5d ≥ ${rule.min5dInches}"`);
+    reasons.push(`5d ≥ ${formatSnowInt(rule.min5dInches, units)}`);
   }
   if (config.alertOnNwsWarning !== false && item.topAlertEvent && SNOW_WARNING.test(item.topAlertEvent)) {
     reasons.push(`NWS ${item.topAlertEvent}`);
@@ -94,7 +96,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
       ? Notification.permission
       : 'unsupported'
   );
-  const [testSent, setTestSent] = useState(false);
+  const [testResult, setTestResult] = useState<'sent' | 'failed' | null>(null);
   const [showPerResort, setShowPerResort] = useState(false);
 
   useEffect(() => {
@@ -113,7 +115,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
 
   const favItems = leaderboard.filter((i) => favorites.includes(i.resort.id));
   const triggeredEntries = favItems
-    .map((item) => ({ item, evalRes: evaluateResortAlert(item, config) }))
+    .map((item) => ({ item, evalRes: evaluateResortAlert(item, config, units) }))
     .filter((x) => x.evalRes.triggered);
 
   const handleEnableBrowserNotifs = async () => {
@@ -132,15 +134,10 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
     }
   };
 
-  const handleSendTest = () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
-    if (Notification.permission !== 'granted') return;
-    new Notification('❄️ WardSnow Powder Alert Test', {
-      body: 'Desktop & PWA powder alerts are active for your starred resorts.',
-      icon: '/icon.svg',
-    });
-    setTestSent(true);
-    setTimeout(() => setTestSent(false), 2500);
+  const handleSendTest = async () => {
+    const shown = await notify('❄️ WardSnow Powder Alert Test', 'Powder alerts work on this device.', '/');
+    setTestResult(shown ? 'sent' : 'failed');
+    setTimeout(() => setTestResult(null), 4000);
   };
 
   const updatePerResortRule = (
@@ -193,7 +190,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
         </div>
 
         <div className="p-4 sm:p-5 space-y-4 overflow-y-auto scroll-touch">
-          {/* Browser / PWA Push Notification Banner */}
+          {/* Notification banner */}
           <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
               {config.browserNotificationsEnabled && notifPerm === 'granted' ? (
@@ -203,7 +200,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
               )}
               <div>
                 <div className="text-xs font-bold text-white">
-                  Browser &amp; PWA Push Notifications
+                  Notifications while WardSnow is open
                 </div>
                 <p className="text-[11px] text-slate-400 mt-0.5">
                   {notifPerm === 'unsupported'
@@ -211,8 +208,8 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                     : notifPerm === 'denied'
                     ? 'Notifications blocked in browser settings.'
                     : config.browserNotificationsEnabled && notifPerm === 'granted'
-                    ? 'Active — notifies automatically when watched resorts hit your snow thresholds.'
-                    : 'Get instant desktop/mobile alerts when storms hit your favorites.'}
+                    ? 'On. WardSnow checks about every 30 minutes and only while it is open, even in a background tab. It cannot alert you once it is closed.'
+                    : 'Get a notification when a favorite reaches your snow thresholds. This only works while WardSnow is open.'}
                 </p>
               </div>
             </div>
@@ -223,10 +220,12 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                   onClick={handleSendTest}
                   className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 border border-slate-700 hover:border-sky-400 cursor-pointer"
                 >
-                  {testSent ? (
+                  {testResult === 'sent' ? (
                     <span className="inline-flex items-center gap-1 text-emerald-300">
                       <Check className="w-3 h-3" /> Sent
                     </span>
+                  ) : testResult === 'failed' ? (
+                    <span className="text-amber-300">Not shown</span>
                   ) : (
                     'Test'
                   )}
@@ -360,38 +359,38 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                     </label>
                     <div className="flex items-center gap-3 text-[11px] font-mono-num text-slate-300">
                       <label className="flex items-center gap-1">
-                        <span className="text-slate-500">48h≥</span>
+                        <span className="text-slate-400">48h≥</span>
                         <input
                           type="number"
-                          min={1}
-                          max={36}
-                          value={rule.min48hInches}
+                          min={convertSnowInt(1, units)}
+                          max={convertSnowInt(36, units)}
+                          value={convertSnowInt(rule.min48hInches, units)}
                           disabled={!rule.enabled}
                           onChange={(e) =>
                             updatePerResortRule(item.resort.id, {
-                              min48hInches: Math.max(1, Number(e.target.value) || 1),
+                              min48hInches: Math.max(1, snowToInches(Number(e.target.value) || 0, units)),
                             })
                           }
                           className="w-12 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-cyan-300 text-center"
                         />
-                        <span>&quot;</span>
+                        <span>{snowUnitSuffix(units)}</span>
                       </label>
                       <label className="flex items-center gap-1">
-                        <span className="text-slate-500">5d≥</span>
+                        <span className="text-slate-400">5d≥</span>
                         <input
                           type="number"
-                          min={2}
-                          max={60}
-                          value={rule.min5dInches}
+                          min={convertSnowInt(2, units)}
+                          max={convertSnowInt(60, units)}
+                          value={convertSnowInt(rule.min5dInches, units)}
                           disabled={!rule.enabled}
                           onChange={(e) =>
                             updatePerResortRule(item.resort.id, {
-                              min5dInches: Math.max(2, Number(e.target.value) || 2),
+                              min5dInches: Math.max(2, snowToInches(Number(e.target.value) || 0, units)),
                             })
                           }
                           className="w-12 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-sky-300 text-center"
                         />
-                        <span>&quot;</span>
+                        <span>{snowUnitSuffix(units)}</span>
                       </label>
                     </div>
                   </div>

@@ -85,6 +85,7 @@ import { HourlyForecastTable } from './HourlyForecastTable.tsx';
 import { EnsembleProbabilityCard } from './EnsembleProbabilityCard.tsx';
 import { ResortTrailMapCard } from './ResortTrailMapCard.tsx';
 import { LiveOpsAndWebcamsCard } from './LiveOpsAndWebcamsCard.tsx';
+import { useAutoRefresh } from '../utils/useAutoRefresh.ts';
 import { AlertCoverageNotice } from './AlertCoverageNotice.tsx';
 import { DataAge } from './DataAge.tsx';
 
@@ -134,6 +135,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  useAutoRefresh(response?.generatedAt ?? null, () => setAttempt((n) => n + 1));
 
   useEffect(() => {
     let cancelled = false;
@@ -193,7 +195,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
     );
   }
 
-  if (error || !response) {
+  if (!response) {
     return (
       <div className="max-w-xl mx-auto px-4 py-12 text-center">
         <p role="alert" className="text-rose-300 mb-4">{error ?? 'No forecast data available.'}</p>
@@ -396,7 +398,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               {formatElevation(resort.summitElevationFt, units)} ({formatElevation(resort.verticalFt, units)} vert)
             </span>
             <span className="text-cyan-300 font-medium">
-              Forecasting at {formatElevation(data.queriedElevationFt, units)} ({band}) · Local {data.localTimeIso.slice(11, 16)}
+              Forecasting at {formatElevation(data.queriedElevationFt, units)} ({data.elevationBand}) · Local {data.localTimeIso.slice(11, 16)}
             </span>
             <DataAge at={data.generatedAt} />
           </p>
@@ -411,14 +413,18 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               { id: 'summit', label: 'Summit', ft: resort.summitElevationFt },
             ] as const
           ).map((b) => {
-            const active = band === b.id;
+            const active = data.elevationBand === b.id;
             return (
               <button
                 key={b.id}
                 onClick={() => setBand(b.id)}
+                aria-pressed={active}
+                aria-busy={loading && band === b.id}
                 className={`px-2.5 sm:px-3.5 py-2 rounded-xl text-center lg:text-left transition cursor-pointer ${
                   active
                     ? 'bg-sky-500/20 border border-sky-400/40 text-white'
+                    : loading && band === b.id
+                    ? 'animate-pulse border border-sky-400/40 text-slate-200'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 border border-transparent'
                 }`}
               >
@@ -431,6 +437,23 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           })}
         </div>
       </div>
+
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <span>
+            {band === data.elevationBand
+              ? 'This forecast could not be refreshed. '
+              : `The ${band} forecast could not be loaded, so this is still the ${data.elevationBand} forecast. `}
+            <DataAge at={data.generatedAt} staleAfterMinutes={0} />
+          </span>
+          <button
+            onClick={() => setAttempt((n) => n + 1)}
+            className="rounded-lg border border-amber-500/40 px-2.5 py-1 font-semibold cursor-pointer"
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {alertsStatus !== 'ok' && <AlertCoverageNotice status={alertsStatus} resort={resort} />}
 
@@ -672,7 +695,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           {elevationComparison.length === 3 && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
               {elevationComparison.map((eb) => {
-                const isActive = band === eb.band;
+                const isActive = data.elevationBand === eb.band;
                 const belowSnowLine = eb.elevationFt < current.snowLevelFt;
                 return (
                   <button
@@ -850,7 +873,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                   {data.timeline.next15.slice(10, 15).map((td) => {
                     const ens = ensembleDaily.find((e) => e.date === td.date);
-                    const val = band === 'summit' ? td.summitSnowIn : td.snowIn;
+                    const val = data.elevationBand === 'summit' ? td.summitSnowIn : td.snowIn;
                     const [y, m, dayNum] = td.date.split('-').map(Number);
                     const wd = new Date(Date.UTC(y, m - 1, dayNum)).toLocaleDateString('en-US', {
                       weekday: 'short',

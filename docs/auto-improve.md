@@ -37,7 +37,7 @@ Accuracy
 Reliability and speed
 9. ~~`/api/cron/refresh` is unauthenticated~~ done in code, see Questions and actions
 10. Main bundle size; uncompressed API responses
-11. "PWA Push Notifications" only fire while the app is open
+11. ~~"PWA Push Notifications" only fire while the app is open~~ now says so; real push is a proposal
 
 Found while reading, not yet confirmed
 - Server-written sentences use inches, °F and mph for metric users
@@ -94,6 +94,14 @@ Found while reading, not yet confirmed
   `tests/upstream-failures.test.ts`.
 - **Cron endpoint.** `/api/cron/refresh` needs `X-Cron-Secret` to match `CRON_SECRET`, answers 401 otherwise,
   and 503 when no secret is set. Test: `tests/cron.test.ts`.
+- **Notifications and pages left open.** Before: on phones `new Notification()` throws, and the error blanked
+  the whole app as soon as a powder alert fired (reproduced in a simulated phone browser: empty page). The
+  board loaded once per visit, so an open tab never checked again, and an alert could fire from a board saved
+  days earlier. The setting promised "Push Notifications". After: alerts go through the service worker, a
+  failure is reported by the Test button, the board and resort pages reload after 30 minutes and when the
+  phone wakes up, and the setting says it only works while the app is open. Alert text and per-resort limits
+  follow the metric setting. A failed refresh or elevation switch keeps the last forecast on screen, labeled
+  with its own elevation. Tests: `tests/notifications.test.ts`, `tests/sw.test.ts`.
 
 ## Decisions
 
@@ -112,9 +120,13 @@ Found while reading, not yet confirmed
   paid key would cover more, but that is an account for the owner to create.
 - `npm` in the default shell is a broken lazy-load function, so checks call Node 26 directly.
 
-## Rejected ideas
+## Proposals
 
-## Questions and actions for Ward
+- **Real push notifications.** Alerts with the app closed need a push service: VAPID keys, a stored
+  subscription per device, and a check after each scheduled refresh. That adds stored user data and secrets,
+  so it needs the owner's decision.
+
+## Rejected ideas
 
 ## Questions and actions for the owner
 

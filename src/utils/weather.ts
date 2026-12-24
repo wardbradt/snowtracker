@@ -34,6 +34,11 @@ export function convertSnow(inches: number, units: UnitSystem = 'imperial'): num
   return units === 'metric' ? Math.round(inches * IN_TO_CM * 10) / 10 : Math.round(inches * 10) / 10;
 }
 
+/** The inverse of `convertSnow`, for amounts typed by the user. */
+export function snowToInches(value: number, units: UnitSystem = 'imperial'): number {
+  return units === 'metric' ? value / IN_TO_CM : value;
+}
+
 export function convertSnowInt(inches: number, units: UnitSystem = 'imperial'): number {
   return units === 'metric' ? Math.round(inches * IN_TO_CM) : Math.round(inches);
 }

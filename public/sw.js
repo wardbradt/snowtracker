@@ -133,3 +133,17 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+// Opens the resort a powder alert is about, in the tab that is already open if there is one.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const path = event.notification.data?.path || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (tabs) => {
+      const tab = tabs[0];
+      if (!tab) return self.clients.openWindow(path);
+      await tab.focus();
+      return tab.navigate(path).catch(() => self.clients.openWindow(path));
+    })
+  );
+});
