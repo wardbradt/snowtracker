@@ -120,6 +120,9 @@ Found while reading, not yet confirmed
   snow. In the tuning season 54 of 103 small gains on days when every model was dry had no support from the
   station's gauge or depth sensor (11 of 145 on days when every model was wet). Such gains now count as zero:
   100 of 787 snow days go away and the season sum drops 3%. Test: `tests/weather.test.ts`.
+- **Feed text in map popups.** Avalanche zone names, advice and links from outside feeds went into the page as
+  HTML, so a bad feed could run script. They are escaped now and only web links work. Tried with an injected
+  feed in the running app. Test: `tests/html.test.ts`.
 
 ## Decisions
 
@@ -139,6 +142,9 @@ Found while reading, not yet confirmed
 - `npm` in the default shell is a broken lazy-load function, so checks call Node 26 directly.
 - **New dependency: `compression`** (Express's own middleware). The alternative is hand-written code for
   encodings, `Vary`, ETags and content types, which is easy to get subtly wrong.
+- **Forecast weights stay as they are** (decided on the tuning season, before the held-out season was scored).
+  The best of 1,001 weight sets lowers the tuning error by 0.02" a day (1.5%), and the two measures contradict
+  each other: snow error is lowest without the Euro, water error with 60% Euro. See `docs/backtest.md`.
 
 ## Proposals
 

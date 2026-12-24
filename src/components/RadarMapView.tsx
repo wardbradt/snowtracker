@@ -23,6 +23,7 @@ import type {
   ResortLeaderboardItem,
 } from '../../shared/types.ts';
 import { getPointElevation } from '../api.ts';
+import { html, webLink } from '../utils/html.ts';
 import { formatClock, formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
 import { currentRating } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
@@ -472,7 +473,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       const feat = e.features?.[0];
       if (!feat?.properties) return;
       const p = feat.properties as Record<string, string | number>;
-      const html = `
+      const content = html`
         <div style="min-width:210px">
           <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;font-weight:700">${p.center}</div>
           <div style="font-size:14px;font-weight:700;color:#fff;margin-top:2px">${p.name}</div>
@@ -481,14 +482,14 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           </div>
           <div style="font-size:11px;color:#94a3b8;margin-top:4px">${p.dates}</div>
           <p style="font-size:11.5px;color:#cbd5e1;margin-top:8px;line-height:1.4">${String(p.travelAdvice || 'Check official avalanche forecast before entering backcountry terrain.').slice(0, 220)}</p>
-          <a href="${p.link}" target="_blank" rel="noreferrer" style="display:inline-block;margin-top:6px;font-size:12px;color:#38bdf8;font-weight:600">
+          <a href="${webLink(p.link)}" target="_blank" rel="noreferrer" style="display:inline-block;margin-top:6px;font-size:12px;color:#38bdf8;font-weight:600">
             Official Bulletin →
           </a>
         </div>
       `;
       new maplibregl.Popup({ maxWidth: '280px' })
         .setLngLat(e.lngLat)
-        .setHTML(html)
+        .setHTML(content)
         .addTo(map);
     });
 
