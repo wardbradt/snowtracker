@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { buildSnowReport } from './snowReports.ts';
 import type {
   CustomLocationResult,
@@ -7,6 +8,7 @@ import type {
   EnsembleDayProbability,
   EnsembleStormOdds,
   EnsembleSummary,
+  NwsAlert,
   RadarFrame,
   Resort,
   ResortDetailResponse,
@@ -578,10 +580,12 @@ export function buildTimeline30d(params: {
       Math.abs(midDeltaFromQueried) < 100
         ? apexPt.snowIn
         : blendOn(date, midDeltaFromQueried)?.blended ?? null;
-    const summitSnow =
-      Math.abs(summitDeltaFromQueried) < 100
-        ? apexPt.snowIn
-        : estimateSummitFromDailyPoint(apexPt, summitDeltaFromQueried);
+    if (Math.abs(summitDeltaFromQueried) < 100) {
+      // The forecast is for the summit, so it stands, and the estimate for lower down gives way.
+      next15.push({ date, snowIn: midSnow === null ? null : Math.min(midSnow, apexPt.snowIn), summitSnowIn: apexPt.snowIn });
+      continue;
+    }
+    const summitSnow = estimateSummitFromDailyPoint(apexPt, summitDeltaFromQueried);
     next15.push({
       date,
       snowIn: midSnow,
@@ -614,7 +618,7 @@ export async function fetchResortDetail(
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = getExtendedModelsParamForProfile(profile);
   // The answer contains the name, and for a pin the visitor chose it.
-  const cacheKey = `resort-detail:v12:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v13:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   // Alerts and roads change quickly and have their own short limits on old answers. They are not part
   // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.
@@ -737,17 +741,19 @@ export async function fetchResortDetail(
         to - from
       );
 
-    let days11to15 = sumDays(
-      timeline.next15.slice(10).map((d) => (elevationBand === 'summit' ? d.summitSnowIn : d.snowIn)),
-      5
-    );
-    if (elevationBand === 'base' && days11to15 !== null) {
+    let baseShare = 1;
+    if (elevationBand === 'base') {
       // The timeline is for mid-mountain, and the base gets less.
       const atMid = dailyBlendSum(resort.midElevationFt - queriedElevationFt, 10, 15);
       const atBase = dailyBlendSum(0, 10, 15);
-      if (atMid && atBase !== null) days11to15 *= Math.min(1, atBase / atMid);
+      if (atMid && atBase !== null) baseShare = Math.min(1, atBase / atMid);
     }
-    const next15dIn = next10dIn === null || days11to15 === null ? null : round1(next10dIn + days11to15);
+    const days11to15 = timeline.next15.slice(10).map((d) => {
+      const snowIn = elevationBand === 'summit' ? d.summitSnowIn : d.snowIn;
+      return { date: d.date, snowIn: snowIn === null ? null : snowIn * baseShare };
+    });
+    const sum11to15 = sumDays(days11to15.map((d) => d.snowIn), 5);
+    const next15dIn = next10dIn === null || sum11to15 === null ? null : round1(next10dIn + sum11to15);
 
     const computeBandSummary = (
       b: ElevationBand,
@@ -896,6 +902,7 @@ export async function fetchResortDetail(
       powderQuality5d,
       confidence5d,
       timeline,
+      days11to15,
       daily: dailyPoints,
       hourly: hourlyPoints.slice(nowIdx),
       models: modelSummaries,
@@ -1001,17 +1008,19 @@ export function joinSeries<T extends Series>(older: T | undefined, newer: T | un
   return joined as T;
 }
 
+/** Everything on the list except its warnings, which must not be as old as a saved list can be. */
+type ListForecast = Omit<ResortLeaderboardItem, 'activeAlertCount' | 'topAlertEvent'>;
+
 /**
  * The resort list: a daily blend of three models, the ensemble for days 11 to 15, and SNOTEL
  * stations for the past days where a resort has one.
  */
-async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
-  const [snotelSummaries, alertsByResort, { forecasts, past }] = await Promise.all([
+async function computeLeaderboardLive(): Promise<ListForecast[]> {
+  const [snotelSummaries, { forecasts, past }] = await Promise.all([
     fetchAllSnotelSummaries().catch((err) => {
       console.warn('SNOTEL summaries failed:', err instanceof Error ? err.message : err);
       return new Map<string, SnotelSummaryMapEntry>();
     }),
-    fetchResortAlerts(),
     // One after the other, to stay below the limit per minute.
     (async () => {
       const forecasts = await fetchForAllResorts<OpenMeteoDailyExtendedResponse>(
@@ -1030,7 +1039,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
     () => ({})
   );
 
-  const items: ResortLeaderboardItem[] = [];
+  const items: ListForecast[] = [];
 
   RESORTS.forEach((resort) => {
     const forecast = forecasts[resort.id];
@@ -1121,7 +1130,6 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
         avgTempF: complete5.reduce((a, d) => a + d.avgTempF!, 0) / 5,
       });
     }
-    const alerts = alertsByResort.get(resort.id);
 
     items.push({
       resort,
@@ -1150,8 +1158,6 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
       snotelDepthIn: snotelEntry?.depthIn ?? null,
       snotelChange24hIn: snotelEntry?.sweNewSnow24hIn ?? snotelEntry?.change24hIn ?? null,
       snotelPctNormal: snotelEntry?.pctNormal ?? null,
-      activeAlertCount: alerts?.length ?? null,
-      topAlertEvent: alerts?.[0]?.event ?? null,
     });
   });
 
@@ -1169,11 +1175,21 @@ const LEADERBOARD_LIMITS = {
 /** With `wait`, an old list is replaced before answering, and a failure to do so is an error. */
 export async function fetchLeaderboard(wait = false): Promise<Snapshot<ResortLeaderboardItem[]>> {
   const { freshMs } = LEADERBOARD_LIMITS;
-  return persistentCache.getOrRefresh(
-    'leaderboard-v14.json',
-    wait ? { freshMs, maxStaleMs: freshMs, maxFallbackMs: freshMs } : LEADERBOARD_LIMITS,
-    computeLeaderboardLive
-  );
+  const [list, alertsByResort] = await Promise.all([
+    persistentCache.getOrRefresh(
+      'leaderboard-v14.json',
+      wait ? { freshMs, maxStaleMs: freshMs, maxFallbackMs: freshMs } : LEADERBOARD_LIMITS,
+      computeLeaderboardLive
+    ),
+    // When NWS hangs, the list opens and says that the alerts could not be checked.
+    Promise.race([fetchResortAlerts(), sleep(4000, new Map<string, NwsAlert[]>(), { ref: false })]),
+  ]);
+  const data = list.data.map((item) => {
+    // Null means the alerts could not be checked, or that NWS does not cover the resort.
+    const alerts = alertsByResort.get(item.resort.id);
+    return { ...item, activeAlertCount: alerts?.length ?? null, topAlertEvent: alerts?.[0]?.event ?? null };
+  });
+  return { ...list, data };
 }
 
 export async function refreshAllSnapshots(): Promise<{

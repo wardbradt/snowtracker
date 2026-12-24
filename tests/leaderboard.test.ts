@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { json, withFetch } from './helpers.ts';
+import { cache } from '../server/services/cache.ts';
 import { fetchLeaderboard, joinSeries } from '../server/services/openMeteo.ts';
 
 const DAY = 86_400_000;
@@ -67,6 +68,40 @@ test('the scheduled refresh fills the list that visitors get, and slow data is n
       assert.equal(later.timeline.next15[0].date, '2027-01-21');
       assert.ok(later.timeline.past15.every((d) => d.snowIn !== null));
       assert.notEqual(later.snow15dIn, null);
+    }
+  );
+});
+
+test('a saved list still gets new warnings', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 1, 10, 18) });
+  cache.clear();
+  let later = false;
+  const blizzard = {
+    properties: { event: 'Blizzard Warning', severity: 'Extreme', urgency: 'Immediate', geocode: { UGC: ['CAZ073'] } },
+    geometry: null,
+  };
+  await withFetch(
+    [
+      [/alerts\/active/, () => json({ features: later ? [blizzard] : [] })()],
+      [/api\.weather\.gov\/points/, json({ properties: { forecastZone: 'https://api.weather.gov/zones/forecast/CAZ073' } })],
+      [/ensemble-api/, many(() => ({ daily: { time: [], snowfall_sum: [] } }))],
+      [/past_days=15/, many(() => place(-15, 1, 2))],
+      [/api\.open-meteo\.com/, () => (later ? json({}, 404)() : many(() => place(-2, 15, 5))())],
+      [/./, json({}, 404)],
+    ],
+    async () => {
+      const mammoth = async () => {
+        const { data, updatedAt } = await fetchLeaderboard();
+        return { ...data.find((i) => i.resort.id === 'mammoth')!, updatedAt };
+      };
+      const before = await mammoth();
+      assert.equal(before.activeAlertCount, 0);
+
+      later = true;
+      t.mock.timers.tick(5 * HOUR);
+      const after = await mammoth();
+      assert.equal(after.updatedAt, before.updatedAt, 'the forecast itself is the saved one');
+      assert.equal(after.topAlertEvent, 'Blizzard Warning');
     }
   );
 });

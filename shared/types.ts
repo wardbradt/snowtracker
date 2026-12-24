@@ -487,6 +487,8 @@ export interface ResortDetailResponse {
   powderQuality5d: PowderQuality | null;
   confidence5d: Confidence | null;
   timeline: SnowTimeline30d;
+  /** The outlook at the selected elevation. The timeline itself is for mid-mountain. */
+  days11to15: { date: string; snowIn: number | null }[];
   daily: DailyForecastPoint[];
   hourly: HourlyForecastPoint[];
   models: ModelSummary[];
