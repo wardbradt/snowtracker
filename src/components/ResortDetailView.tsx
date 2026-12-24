@@ -982,6 +982,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
         <div className="space-y-6">
           <LiveOpsAndWebcamsCard
             liveReport={liveReport}
+            localTimeIso={data.localTimeIso}
             webcams={webcams}
             resortName={resort.name}
             webcamFallbackUrl={resort.webcamUrl}
@@ -1242,9 +1243,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   Direct dispatches from regional mountain meteorology experts
                 </p>
               </div>
-              {localForecasters.localBlogPosts.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  No regional meteorologist RSS blogs linked for this region yet.
+              {!localForecasters.localBlogPosts?.length ? (
+                <p className="text-xs text-slate-400">
+                  {localForecasters.localBlogPosts
+                    ? 'No regional meteorologist RSS blogs linked for this region yet.'
+                    : 'The local forecaster blogs could not be loaded.'}
                 </p>
               ) : (
                 <div className="space-y-2.5">
@@ -1259,7 +1262,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       <div className="flex items-center justify-between gap-2 text-[11px] text-sky-300 font-semibold">
                         <span>{post.source} · {post.author}</span>
                         <span className="font-mono-num text-slate-500">
-                          {new Date(post.publishedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                          {post.publishedAt && new Date(post.publishedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                         </span>
                       </div>
                       <div className="text-sm font-bold text-white mt-1 flex items-center justify-between gap-2">
@@ -1432,9 +1435,13 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           {!snotel ? (
             <div className="p-10 rounded-2xl bg-slate-900/80 border border-slate-800 text-center">
               <Compass className="w-8 h-8 text-slate-500 mx-auto mb-2" />
-              <h3 className="text-base font-bold text-white">No USDA SNOTEL Station Linked</h3>
+              <h3 className="text-base font-bold text-white">
+                {resort.snotel ? 'SNOTEL readings could not be loaded' : 'No USDA SNOTEL Station Linked'}
+              </h3>
               <p className="text-sm text-slate-400 mt-1 max-w-md mx-auto">
-                USDA NRCS SNOTEL telemetry covers the Western US & Alaska.
+                {resort.snotel
+                  ? `${resort.snotel.name} is the station for this resort. Snow totals above use the weather model until it answers.`
+                  : 'USDA NRCS SNOTEL telemetry covers the Western US & Alaska.'}
               </p>
             </div>
           ) : (

@@ -10,10 +10,12 @@ import {
 } from 'lucide-react';
 import type { LiveResortReport, MountainWebcam } from '../../shared/types.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
+import { describeReportTime } from '../utils/reportTime.ts';
 import { formatSnow, formatSnowInt } from '../utils/weather.ts';
 
 interface LiveOpsAndWebcamsCardProps {
   liveReport: LiveResortReport | null;
+  localTimeIso: string;
   webcams: MountainWebcam[];
   resortName: string;
   webcamFallbackUrl?: string;
@@ -21,11 +23,13 @@ interface LiveOpsAndWebcamsCardProps {
 
 export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
   liveReport,
+  localTimeIso,
   webcams,
   resortName,
   webcamFallbackUrl,
 }) => {
   const { units } = useUnits();
+  const reportTime = liveReport && describeReportTime(liveReport.updatedAt, localTimeIso);
   const [refreshSeed, setRefreshSeed] = useState(0);
   const [brokenIds, setBrokenIds] = useState<Set<string>>(new Set());
   const [lightboxCam, setLightboxCam] = useState<MountainWebcam | null>(null);
@@ -59,9 +63,7 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
                   className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
                     liveReport.operatingStatus === 'Open'
                       ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35'
-                      : liveReport.operatingStatus === 'Closed'
-                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-                      : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                      : 'bg-rose-500/15 text-rose-300 border-rose-500/35'
                   }`}
                 >
                   {liveReport.operatingStatus}
@@ -75,9 +77,10 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
               )}
             </div>
 
-            {liveReport.updatedAt && (
-              <span className="text-[11px] font-mono-num text-slate-500">
-                Updated {liveReport.updatedAt}
+            {reportTime && (
+              <span className={`text-[11px] font-mono-num ${reportTime.isOld ? 'text-amber-300' : 'text-slate-400'}`}>
+                Updated {reportTime.label}
+                {reportTime.isOld && ' · more than a day old'}
               </span>
             )}
           </div>

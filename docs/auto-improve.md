@@ -84,6 +84,14 @@ Found while reading, not yet confirmed
   48 US resorts. Snow warnings outrank wind. The powder alert setting now does what its label says (snow
   warnings only). A failed check is shown, and resorts abroad link to their own weather service. Tests:
   `tests/nws-alerts.test.ts`.
+- **Hidden source failures.** Before: SNOTEL, radar, webcams, resort reports, blogs, elevation and place
+  search turned a failure into an empty result and cached it for up to 24 hours. An unknown elevation became
+  7,500, 8,000 or 8,500 ft, a place without one 1,500 m, an undated blog post "now", and `/custom` without
+  coordinates a forecast for 0°, 0°. Resorts with unknown status read "Early Season". After: failures are
+  errors, retried after 30 seconds, and shown as failures on the SNOTEL tab, map, search and custom pins.
+  A resort report more than a day old is amber and says so (Arapahoe Basin's 24h figure on 2026-12-24 was
+  from the morning before). Radar reloads every 10 minutes while the map is open. Tests:
+  `tests/upstream-failures.test.ts`.
 
 ## Decisions
 
@@ -98,6 +106,8 @@ Found while reading, not yet confirmed
 - A detail page needs data for the current hour and today. Without it the page shows an error with Try again.
 - NWS zones are looked up weekly from each resort's position and saved, not written in `resorts.ts`: Colorado's
   avalanche zones showed how copied ids go wrong silently.
+- SnoCountry runs on its public example key, which returns only the first three resorts of each state. A free or
+  paid key would cover more, but that is an account for the owner to create.
 - `npm` in the default shell is a broken lazy-load function, so checks call Node 26 directly.
 
 ## Rejected ideas

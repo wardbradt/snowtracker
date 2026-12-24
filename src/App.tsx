@@ -89,11 +89,11 @@ function parseRoute(pathname: string, search = ''): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/custom') {
     const sp = new URLSearchParams(search);
-    const lat = Number(sp.get('lat'));
-    const lon = Number(sp.get('lon'));
-    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    const lat = parseFloat(sp.get('lat') ?? '');
+    const lon = parseFloat(sp.get('lon') ?? '');
+    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
       const name = sp.get('name') || `Pin ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
-      const elev = Number(sp.get('elev')) || 8500;
+      const elev = parseFloat(sp.get('elev') ?? '');
       const countryCode = (sp.get('country') || 'US').toUpperCase();
       const admin1 = sp.get('state') || undefined;
       return {
@@ -107,7 +107,7 @@ function parseRoute(pathname: string, search = ''): ParsedRoute {
           countryCode,
           lat,
           lon,
-          elevationFt: elev,
+          elevationFt: Number.isFinite(elev) ? elev : null,
         },
       };
     }
@@ -134,7 +134,7 @@ function routePathFor(
       lat: String(Math.round(custom.lat * 10000) / 10000),
       lon: String(Math.round(custom.lon * 10000) / 10000),
       name: custom.name,
-      elev: String(Math.round(custom.elevationFt)),
+      ...(custom.elevationFt === null ? {} : { elev: String(Math.round(custom.elevationFt)) }),
       country: custom.countryCode || 'US',
       ...(custom.admin1 ? { state: custom.admin1 } : {}),
     });
@@ -215,7 +215,7 @@ export const App: React.FC = () => {
   const avyRequestedRef = useRef(false);
 
   const [radarFrames, setRadarFrames] = useState<RadarFrame[]>([]);
-  const radarRequestedRef = useRef(false);
+  const [radarFailed, setRadarFailed] = useState(false);
 
   // Browser Back / Forward URL sync
   useEffect(() => {
@@ -309,15 +309,23 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'daily-snow' && !dailySnowRequestedRef.current) loadDailySnow();
     if ((activeTab === 'avalanche' || activeTab === 'map') && !avyRequestedRef.current) loadAvalanche();
-    if (activeTab === 'map' && !radarRequestedRef.current) {
-      radarRequestedRef.current = true;
-      getRadarFrames()
-        .then((r) => setRadarFrames(r.frames))
-        .catch(() => {
-          radarRequestedRef.current = false;
-        });
-    }
   }, [activeTab, loadDailySnow, loadAvalanche]);
+
+  // Radar goes out of date within minutes, so it reloads while the map is open.
+  useEffect(() => {
+    if (activeTab !== 'map') return;
+    const load = () =>
+      getRadarFrames().then(
+        (r) => {
+          setRadarFrames(r.frames);
+          setRadarFailed(false);
+        },
+        () => setRadarFailed(true)
+      );
+    load();
+    const id = setInterval(load, 10 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [activeTab]);
 
   const toggleFavorite = useCallback((resortId: string) => {
     setFavorites((prev) =>
@@ -531,6 +539,7 @@ export const App: React.FC = () => {
                 : avalanche?.feeds.map(describeFeedProblem).filter(Boolean).join(' ') || null
             }
             radarFrames={radarFrames}
+            radarFailed={radarFailed}
             onSelectResort={handleSelectResort}
             onSelectCustomLocation={handleSelectCustom}
           />

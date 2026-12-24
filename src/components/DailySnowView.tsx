@@ -114,7 +114,7 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
                 <div className="text-[11px] text-slate-500 mt-3 flex items-center justify-between">
                   <span className="truncate">{post.author}</span>
                   <span className="font-mono-num shrink-0 ml-2">
-                    {new Date(post.publishedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                    {post.publishedAt && new Date(post.publishedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                   </span>
                 </div>
               </a>

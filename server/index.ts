@@ -1,5 +1,5 @@
 import { weatherExplorer } from './services/weatherExplorer.ts';
-import express from 'express';
+import express, { type Request } from 'express';
 import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,18 +79,35 @@ app.get('/api/resort/:id', async (req, res) => {
   }
 });
 
+/** Null unless both are real coordinates. An empty value must not turn into 0°, 0°. */
+function parsePoint(query: Request['query']): { lat: number; lon: number } | null {
+  const lat = parseFloat(String(query.lat));
+  const lon = parseFloat(String(query.lon));
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+
 app.get('/api/custom-forecast', async (req, res) => {
-  const lat = Number(req.query.lat);
-  const lon = Number(req.query.lon);
+  const point = parsePoint(req.query);
   const name = String(req.query.name ?? 'Custom Mountain Location');
   const state = String(req.query.state ?? '');
   const country = String(req.query.country ?? 'US').toUpperCase();
-  const elevationFt = Math.max(0, Math.min(20000, Number(req.query.elevationFt) || 8500));
-
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+  if (!point) {
     res.status(400).json({ error: 'Valid lat and lon are required' });
     return;
   }
+  const { lat, lon } = point;
+
+  let elevationFt = parseFloat(String(req.query.elevationFt));
+  if (!Number.isFinite(elevationFt)) {
+    try {
+      elevationFt = await fetchPointElevation(lat, lon);
+    } catch (err) {
+      console.error('Elevation error:', err);
+      res.status(500).json({ error: 'The elevation of this place could not be looked up' });
+      return;
+    }
+  }
+  elevationFt = Math.max(0, Math.min(20000, elevationFt));
 
   const customResort: Resort = {
     id: `custom-${lat.toFixed(3)}-${lon.toFixed(3)}`,
@@ -136,14 +153,13 @@ app.get('/api/geocode', async (req, res) => {
 });
 
 app.get('/api/elevation', async (req, res) => {
-  const lat = Number(req.query.lat);
-  const lon = Number(req.query.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+  const point = parsePoint(req.query);
+  if (!point) {
     res.status(400).json({ error: 'Valid lat and lon are required' });
     return;
   }
   try {
-    const elevationFt = await fetchPointElevation(lat, lon);
+    const elevationFt = await fetchPointElevation(point.lat, point.lon);
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.json({ elevationFt });
   } catch (err) {

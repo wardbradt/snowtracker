@@ -59,7 +59,8 @@ export async function getCustomForecast(params: {
   name: string;
   state?: string;
   country?: string;
-  elevationFt: number;
+  /** Left out when unknown, so the server looks it up. */
+  elevationFt: number | null;
   band?: ElevationBand;
 }): Promise<ResortDetailResponse> {
   const q = new URLSearchParams({
@@ -68,7 +69,7 @@ export async function getCustomForecast(params: {
     name: params.name,
     state: params.state ?? '',
     country: params.country ?? 'US',
-    elevationFt: String(params.elevationFt),
+    ...(params.elevationFt === null ? {} : { elevationFt: String(params.elevationFt) }),
     band: params.band ?? 'mid',
   });
   return fetchJson(`/api/custom-forecast?${q.toString()}`);

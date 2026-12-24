@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ResortDetailResponse, ResortLeaderboardItem } from '../../shared/types.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
+import { describeReportTime } from '../utils/reportTime.ts';
 import { formatSnow, formatTemp, formatWind } from '../utils/weather.ts';
 
 const periods = [1, 2, 3, 7, 15] as const;
@@ -11,6 +12,7 @@ export function ReportSummary({ data }: { data: ResortDetailResponse }) {
   const report = data.timeline.report;
   if (!report) return null;
   const { current, liveReport, totals } = data;
+  const filed = liveReport && describeReportTime(liveReport.updatedAt, data.localTimeIso);
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -33,11 +35,11 @@ export function ReportSummary({ data }: { data: ResortDetailResponse }) {
         ))}
       </div>
       {liveReport?.isOfficial && (
-        <p className="text-xs text-emerald-300 mb-2">
+        <p className={`text-xs mb-2 ${filed?.isOld ? 'text-amber-300' : 'text-emerald-300'}`}>
           {liveReport.source} · Resort 24h {formatSnow(liveReport.snow24hIn, units)} · Base{' '}
           {formatSnow(liveReport.baseDepthIn, units)} · Season{' '}
           {formatSnow(liveReport.seasonTotalIn, units)}
-          {liveReport.updatedAt && ' · ' + liveReport.updatedAt}
+          {filed && ` · ${filed.label}${filed.isOld ? ' (more than a day old)' : ''}`}
         </p>
       )}
       <p className="text-sm leading-relaxed text-slate-300">

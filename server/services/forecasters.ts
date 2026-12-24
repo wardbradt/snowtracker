@@ -68,54 +68,45 @@ function parseRssItems(
       region: meta.region,
       title,
       link,
-      publishedAt: pubDate ? new Date(pubDate).toISOString() : new Date().toISOString(),
+      publishedAt: Number.isNaN(Date.parse(pubDate)) ? null : new Date(pubDate).toISOString(),
       excerpt,
     });
   }
   return items;
 }
 
-export async function fetchLocalMeteorologistBlogs(): Promise<MeteorologistPost[]> {
-  return cache.getOrSet('forecasters:rss-blogs', 30 * 60 * 1000, async () => {
-    const feeds: {
-      url: string;
-      source: string;
-      author: string;
-      region: MeteorologistPost['region'];
-    }[] = [
-      {
-        url: 'https://wasatchweatherweenies.blogspot.com/feeds/posts/default?alt=rss',
-        source: 'Wasatch Weather Weenies',
-        author: 'Prof. Jim Steenburgh (Univ. of Utah)',
-        region: 'utah',
-      },
-      {
-        url: 'https://weatherwest.com/feed',
-        source: 'Weather West',
-        author: 'Dr. Daniel Swain (UCLA / NCAR)',
-        region: 'tahoe-sierra',
-      },
-    ];
+const BLOG_FEEDS: { url: string; source: string; author: string; region: MeteorologistPost['region'] }[] = [
+  {
+    url: 'https://wasatchweatherweenies.blogspot.com/feeds/posts/default?alt=rss',
+    source: 'Wasatch Weather Weenies',
+    author: 'Prof. Jim Steenburgh (Univ. of Utah)',
+    region: 'utah',
+  },
+  {
+    url: 'https://weatherwest.com/feed',
+    source: 'Weather West',
+    author: 'Dr. Daniel Swain (UCLA / NCAR)',
+    region: 'tahoe-sierra',
+  },
+];
 
-    const results = await Promise.all(
-      feeds.map(async (f) => {
-        try {
-          const res = await fetch(f.url, {
-            headers: HEADERS,
-            signal: AbortSignal.timeout(10000),
-          });
-          if (!res.ok) return [];
-          const xml = await res.text();
-          return parseRssItems(xml, f);
-        } catch {
-          return [];
-        }
+/** Newest first. Throws when none of the blogs could be loaded. */
+async function fetchBlogPosts(feeds: typeof BLOG_FEEDS): Promise<MeteorologistPost[]> {
+  const results = await Promise.allSettled(
+    feeds.map((f) =>
+      cache.getOrSet(`forecasters:rss:${f.source}`, 30 * 60 * 1000, async () => {
+        const res = await fetch(f.url, { headers: HEADERS, signal: AbortSignal.timeout(10000) });
+        if (!res.ok) throw new Error(`${f.source} answered ${res.status}`);
+        return parseRssItems(await res.text(), f);
       })
-    );
-
-    return results.flat().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-  });
+    )
+  );
+  const loaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  if (feeds.length > 0 && loaded.length === 0) throw new Error('No forecaster blog could be loaded');
+  return loaded.flat().sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
 }
+
+export const fetchLocalMeteorologistBlogs = () => fetchBlogPosts(BLOG_FEEDS);
 
 interface AvySingleProduct {
   author?: string | null;
@@ -342,23 +333,18 @@ export async function buildLocalForecasterHub(params: {
   windHolds: LiftZoneWindHold[];
   snotel: SnotelData | null;
 }): Promise<LocalForecasterHub> {
-  const [dailySnowReports, avyBrief, allBlogs] = await Promise.all([
+  const [dailySnowReports, avyBrief, localBlogPosts] = await Promise.all([
     fetchDailySnowReports().then((s) => s.data, () => []),
     fetchAvalancheForecasterBrief(params.resort),
-    fetchLocalMeteorologistBlogs(),
+    fetchBlogPosts(BLOG_FEEDS.filter((f) => f.region === params.resort.region)).then(
+      (posts) => posts.slice(0, 4),
+      () => null
+    ),
   ]);
 
   const nwsDiscussion = params.resort.nwsOffice
     ? dailySnowReports.find((r) => r.officeId === params.resort.nwsOffice) ?? null
     : null;
-
-  const localBlogPosts = allBlogs
-    .filter(
-      (p) =>
-        p.region === params.resort.region ||
-        p.region === 'north-america'
-    )
-    .slice(0, 4);
 
   const apexSynthesis = buildApexSynthesis({
     ...params,

@@ -38,6 +38,7 @@ import {
 import {
   computeSnotelDailyNewSnowMap,
   fetchAllSnotelSummaries,
+  type SnotelSummaryMapEntry,
   fetchMultiStationSnapshots,
   fetchSnotelForStation,
 } from './snotel.ts';
@@ -661,10 +662,10 @@ export async function fetchResortDetail(
         fetchOpenMeteoWithRetry(hourlyUrl, 15000),
         fetchOpenMeteoWithRetry(extendedUrl, 12000).catch(() => null),
         fetchOpenMeteoWithRetry(ensembleUrl, 12000).catch(() => null),
-        resort.snotel ? fetchSnotelForStation(resort.snotel, 30) : Promise.resolve(null),
+        resort.snotel ? fetchSnotelForStation(resort.snotel, 30).catch(() => null) : null,
         allStations.length > 1
-          ? fetchMultiStationSnapshots(allStations)
-          : Promise.resolve([]),
+          ? fetchMultiStationSnapshots(allStations).catch(() => [])
+          : [],
         // Map pins are always labeled US, so NWS itself says whether it covers them.
         resort.country === 'US' || resort.isCustom
           ? fetchNwsAlertsForPoint(resort.lat, resort.lon)
@@ -1011,7 +1012,10 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
   // Run daily chunks BEFORE ensemble chunks so the core leaderboard never competes with ensemble
   // for Open-Meteo's per-minute burst limit.
   const [snotelSummaries, alertsByResort, payloadsById] = await Promise.all([
-    fetchAllSnotelSummaries(),
+    fetchAllSnotelSummaries().catch((err) => {
+      console.warn('SNOTEL summaries failed:', err instanceof Error ? err.message : err);
+      return new Map<string, SnotelSummaryMapEntry>();
+    }),
     fetchResortAlerts(),
     fetchAllDailyChunks(),
   ]);
@@ -1172,24 +1176,17 @@ export async function refreshAllSnapshots(): Promise<{
   };
 }
 
+/** Throws when the elevation is unknown, because a wrong one changes the whole forecast. */
 export async function fetchPointElevation(lat: number, lon: number): Promise<number> {
-  const key = `elev:${lat.toFixed(3)},${lon.toFixed(3)}`;
-  return cache.getOrSet(key, 24 * 60 * 60 * 1000, async () => {
-    try {
-      const url = `https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(
-        4
-      )}&longitude=${lon.toFixed(4)}`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-      if (!res.ok) return 7500;
-      const data = (await res.json()) as { elevation?: number[] };
-      const elevM = data.elevation?.[0];
-      if (typeof elevM === 'number' && Number.isFinite(elevM)) {
-        return Math.max(0, Math.round(elevM * M_TO_FT));
-      }
-      return 7500;
-    } catch {
-      return 7500;
-    }
+  return cache.getOrSet(`elev:${lat.toFixed(3)},${lon.toFixed(3)}`, 24 * 60 * 60 * 1000, async () => {
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`,
+      { signal: AbortSignal.timeout(6000) }
+    );
+    if (!res.ok) throw new Error(`Elevation lookup answered ${res.status}`);
+    const elevM = ((await res.json()) as { elevation?: number[] }).elevation?.[0];
+    if (typeof elevM !== 'number' || !Number.isFinite(elevM)) throw new Error('No elevation for this point');
+    return Math.max(0, Math.round(elevM * M_TO_FT));
   });
 }
 
@@ -1201,7 +1198,7 @@ export async function geocodeLocation(query: string): Promise<CustomLocationResu
       q
     )}&count=8&language=en&format=json`;
     const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`Geocoding answered ${res.status}`);
     const data = (await res.json()) as {
       results?: {
         id: number;
@@ -1222,33 +1219,32 @@ export async function geocodeLocation(query: string): Promise<CustomLocationResu
       countryCode: r.country_code,
       lat: r.latitude,
       lon: r.longitude,
-      elevationFt: Math.round((r.elevation ?? 1500) * M_TO_FT),
+      elevationFt: r.elevation == null ? null : Math.round(r.elevation * M_TO_FT),
     }));
   });
 }
 
 export async function fetchRadarFrames(): Promise<RadarFrame[]> {
-  return cache.getOrSet('rainviewer:frames', 5 * 60 * 1000, async () => {
-    try {
+  return cache.getOrSet(
+    'rainviewer:frames',
+    5 * 60 * 1000,
+    async () => {
       const res = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
         signal: AbortSignal.timeout(8000),
       });
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error(`RainViewer answered ${res.status}`);
       const data = (await res.json()) as {
         host: string;
-        radar?: {
-          past?: { time: number; path: string }[];
-          nowcast?: { time: number; path: string }[];
-        };
+        radar?: { past?: { time: number; path: string }[]; nowcast?: { time: number; path: string }[] };
       };
       const all = [...(data.radar?.past ?? []), ...(data.radar?.nowcast ?? [])];
+      if (all.length === 0) throw new Error('RainViewer returned no radar frames');
       return all.map((f) => ({
         time: f.time,
         path: f.path,
         tileUrl: `${data.host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`,
       }));
-    } catch {
-      return [];
-    }
-  });
+    },
+    20 * 60 * 1000
+  );
 }

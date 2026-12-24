@@ -42,7 +42,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [open, setOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [customResults, setCustomResults] = useState<CustomLocationResult[]>([]);
-  const [searchingGeo, setSearchingGeo] = useState(false);
+  const [geoSearch, setGeoSearch] = useState<'idle' | 'searching' | 'done' | 'failed'>('idle');
   const boxRef = useRef<HTMLDivElement>(null);
   const mobileSearchRef = useRef<HTMLDivElement>(null);
   const mobileInputRef = useRef<HTMLInputElement>(null);
@@ -62,22 +62,24 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 3) {
-      setCustomResults([]);
-      return;
-    }
+    setCustomResults([]);
+    setGeoSearch(q.length < 3 ? 'idle' : 'searching');
+    if (q.length < 3) return;
+    let cancelled = false;
     const timer = setTimeout(async () => {
-      setSearchingGeo(true);
       try {
         const res = await searchCustomLocations(q);
+        if (cancelled) return;
         setCustomResults(res.slice(0, 5));
+        setGeoSearch('done');
       } catch {
-        setCustomResults([]);
-      } finally {
-        setSearchingGeo(false);
+        if (!cancelled) setGeoSearch('failed');
       }
     }, 300);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [query]);
 
   useEffect(() => {
@@ -180,7 +182,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <Compass className="w-3 h-3 shrink-0" />
           <span className="truncate">Custom Backcountry / Any Peak</span>
         </div>
-        {searchingGeo ? (
+        {geoSearch === 'searching' ? (
           <div className="px-2.5 py-2.5 text-xs text-slate-400">
             Searching global coordinates...
           </div>
@@ -209,8 +211,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           ))
         ) : (
-          <div className="px-2.5 py-2.5 text-xs text-slate-500">
-            Type 3+ characters to forecast any peak, town, or backcountry zone.
+          <div className={`px-2.5 py-2.5 text-xs ${geoSearch === 'failed' ? 'text-amber-300' : 'text-slate-400'}`}>
+            {geoSearch === 'failed'
+              ? 'Place search is not working right now. Try again in a minute, or drop a pin on the map.'
+              : geoSearch === 'done'
+              ? 'No place found with that name.'
+              : 'Type 3+ characters to forecast any peak, town, or backcountry zone.'}
           </div>
         )}
       </div>

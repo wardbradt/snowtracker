@@ -231,7 +231,6 @@ export interface SnotelData {
   change24hIn: number | null;
   change72hIn: number | null;
   overnightGainIn: number | null;
-  hourlyChange12hIn: number | null;
   seasonSnowIn: number | null;
   currentSweIn: number | null;
   medianSweIn: number | null;
@@ -331,7 +330,7 @@ export interface MeteorologistPost {
   region: 'utah' | 'tahoe-sierra' | 'north-america';
   title: string;
   link: string;
-  publishedAt: string;
+  publishedAt: string | null;
   excerpt: string;
 }
 
@@ -360,7 +359,8 @@ export interface LocalForecasterHub {
   };
   nwsDiscussion: DailySnowReport | null;
   avalancheBrief: AvalancheForecasterBrief | null;
-  localBlogPosts: MeteorologistPost[];
+  /** Null when a blog for this region exists but could not be loaded. */
+  localBlogPosts: MeteorologistPost[] | null;
 }
 
 export interface SnowTimelineDay {
@@ -431,7 +431,8 @@ export interface MountainWebcam {
 export interface LiveResortReport {
   source: 'SkiUtah' | 'SnoCountry' | 'SNOTEL' | 'Modeled';
   isOfficial: boolean;
-  operatingStatus: 'Open' | 'Closed' | 'Early Season' | 'Unknown';
+  operatingStatus: 'Open' | 'Closed' | 'Unknown';
+  /** ISO time. Without a zone it is the resort's own local time. Estimates use a plain label. */
   updatedAt: string | null;
   overnightIn: number | null;
   snow24hIn: number | null;
@@ -567,5 +568,6 @@ export interface CustomLocationResult {
   countryCode: string;
   lat: number;
   lon: number;
-  elevationFt: number;
+  /** Null when unknown. The forecast then looks it up. */
+  elevationFt: number | null;
 }

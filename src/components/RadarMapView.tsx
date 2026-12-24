@@ -255,6 +255,7 @@ interface RadarMapViewProps {
   avalancheZones: AvalancheZone[];
   avalancheProblem: string | null;
   radarFrames: RadarFrame[];
+  radarFailed: boolean;
   onSelectResort: (resortId: string) => void;
   onSelectCustomLocation: (loc: CustomLocationResult) => void;
 }
@@ -264,6 +265,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   avalancheZones,
   avalancheProblem,
   radarFrames,
+  radarFailed,
   onSelectResort,
   onSelectCustomLocation,
 }) => {
@@ -411,13 +413,15 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         .addTo(map);
       customPinMarkerRef.current = marker;
 
-      const renderPopup = (elevFt: number | null) => {
+      const renderPopup = (elevFt: number | null, failed = false) => {
         const box = document.createElement('div');
         box.style.minWidth = '200px';
         const elevLabel =
           elevFt !== null
             ? formatElevation(elevFt, unitsRef.current)
-            : 'Looking up elevation...';
+            : failed
+            ? 'could not be loaded'
+            : 'looking up...';
 
         box.innerHTML = `
           <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:#22d3ee;font-weight:700">Forecast Anywhere Pin</div>
@@ -425,7 +429,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           <div style="font-size:11px;color:#cbd5e1;margin-top:4px">DEM Elevation: <strong style="color:#38bdf8">${elevLabel}</strong></div>
         `;
 
-        if (elevFt !== null) {
+        if (elevFt !== null || failed) {
           const btn = document.createElement('button');
           btn.textContent = 'Forecast This Peak →';
           btn.style.cssText =
@@ -452,7 +456,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         const elevFt = await getPointElevation(lat, lon);
         renderPopup(elevFt);
       } catch {
-        renderPopup(8000);
+        // The forecast looks the elevation up again.
+        renderPopup(null, true);
       }
     };
 
@@ -988,6 +993,14 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       {avalancheProblem && showAvalanche && (
         <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
           {avalancheProblem} An area without color is not necessarily safe.
+        </p>
+      )}
+
+      {radarFailed && showRadar && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+          {radarFrames.length > 0
+            ? 'The radar could not be updated, so it may be out of date.'
+            : 'The radar could not be loaded. A map without rain or snow does not mean it is dry.'}
         </p>
       )}
 
