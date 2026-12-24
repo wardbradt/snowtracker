@@ -49,6 +49,9 @@ npm install
 # Regression tests
 npm test
 
+# Compare archived forecasts with SNOTEL stations (docs/backtest.md)
+npm run backtest
+
 # Development (API on :3001 + Vite HMR on :5173)
 npm run dev
 

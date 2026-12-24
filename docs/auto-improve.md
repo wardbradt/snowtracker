@@ -32,7 +32,7 @@ Safety and honesty
 
 Accuracy
 7. ~~Leaderboard 24h/48h totals include hours already past~~ done
-8. Backtest model weights, snow ratios and summit multipliers
+8. ~~Backtest model weights, snow ratios and summit multipliers~~ done, see docs/backtest.md
 
 Reliability and speed
 9. ~~`/api/cron/refresh` is unauthenticated~~ done in code, see Questions and actions
@@ -123,6 +123,9 @@ Found while reading, not yet confirmed
 - **Feed text in map popups.** Avalanche zone names, advice and links from outside feeds went into the page as
   HTML, so a bad feed could run script. They are escaped now and only web links work. Tried with an injected
   feed in the running app. Test: `tests/html.test.ts`.
+- **Backtest.** `npm run backtest` compares archived forecasts with 13 SNOTEL stations. Held-out error of the resort
+  page blend one day ahead: 1.00" a day, best single model 1.15", plain average 1.13". Equal weights with the
+  app's snow ratios tie. Results and limits: `docs/backtest.md`. Test: `tests/backtest.test.ts`.
 
 ## Decisions
 
@@ -152,7 +155,17 @@ Found while reading, not yet confirmed
   subscription per device, and a check after each scheduled refresh. That adds stored user data and secrets,
   so it needs the owner's decision.
 
+- **Use hourly data for the resort list too.** The list turns daily means into snow and is 0.05" a day worse than
+  resort pages, mostly near freezing in the Pacific Northwest. Needs four more variables for 83 resorts per
+  refresh, so it costs more Open-Meteo quota.
+- **Raise summit totals.** Station pairs gain about 30% snow per 1,000 ft on cold days, the app adds 14%. Resort
+  measurements at mid-mountain and summit would be needed to set it.
+
 ## Rejected ideas
+
+- **Rescale station snowfall for the colder closing temperature.** It would lower totals by 8%, but season totals
+  already match five Utah resorts on average (133" from stations, 130" reported).
+- **Triple the archived GFS precipitation after 120 hours.** Plausible, but a guess. GFS is left out there instead.
 
 ## Questions and actions for the owner
 
