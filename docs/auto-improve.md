@@ -147,6 +147,13 @@ Found while reading
   there is one, and otherwise says when to try again. Found because my own checks hit the limit. A resort page with a
   missing part is asked for again after 2 minutes instead of 15. Tests: `tests/openMeteoFetch.test.ts`.
 - **Missing NWS offices.** An office that failed vanished from the Daily Snow page. The page names it now.
+- **Request volume of the resort list.** Open-Meteo's free plan allows 600 calls a minute and 10,000 a day, and long
+  periods count as several calls. By its published rule one refresh cost 270 to 570 calls (the page does not say
+  whether models count), so 48 refreshes a day came to 13,000 to 27,000. Past snowfall and the ensemble are now
+  fetched every 6 hours and the forecast every hour: 3,200 to 7,600 a day. The split requests return the same 1,989
+  values as the old one. Actual use in production was not visible to me.
+- **My own mistake, fixed.** Commit db648cf renamed the saved list for the scheduled refresh only, so that refresh wrote
+  a file that no page read. One function names the file now. Test: `tests/leaderboard.test.ts`.
 
 ## Decisions
 

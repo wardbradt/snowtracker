@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { json, withFetch } from './helpers.ts';
+import { fetchLeaderboard, joinSeries } from '../server/services/openMeteo.ts';
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const iso = (ms: number, length: number) => new Date(ms).toISOString().slice(0, length);
+
+/** Every place gets the same weather: `inches` of snow a day from one model, in UTC. */
+function place(from: number, to: number, inches: number) {
+  const midnight = Math.floor(Date.now() / DAY) * DAY;
+  const days = Array.from({ length: to - from }, (_, i) => iso(midnight + (from + i) * DAY, 10));
+  const hours = Array.from({ length: (to - from) * 24 }, (_, i) => iso(midnight + from * DAY + i * HOUR, 16));
+  const daily = (field: string, value: number) => ({ [`${field}_ecmwf_ifs025`]: days.map(() => value) });
+  return {
+    utc_offset_seconds: 0,
+    current: { time: iso(Date.now(), 16), temperature_2m: 20, relative_humidity_2m: 80, wind_speed_10m: 5 },
+    daily: {
+      time: days,
+      ...daily('snowfall_sum', inches), ...daily('precipitation_sum', inches / 10),
+      ...daily('temperature_2m_max', 25), ...daily('temperature_2m_min', 15), ...daily('wind_speed_10m_max', 5),
+    },
+    hourly: { time: hours, snowfall_ecmwf_ifs025: hours.map(() => inches / 24) },
+  };
+}
+const many = (body: () => unknown) => () => json(Array.from({ length: 30 }, body))();
+
+test('joined series keep the newer values and fill what a side does not have', () => {
+  assert.deepEqual(
+    joinSeries({ time: ['1', '2', '3'], a: [1, 2, 3], b: [7, 8, 9] }, { time: ['3', '4'], a: [30, 40], c: [5, 6] }),
+    { time: ['1', '2', '3', '4'], a: [1, 2, 30, 40], b: [7, 8, null, null], c: [null, null, 5, 6] }
+  );
+});
+
+test('the scheduled refresh fills the list that visitors get, and slow data is not fetched each time', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 0, 20, 22, 30) });
+  await withFetch(
+    [
+      [/ensemble-api/, many(() => ({ daily: { time: [], snowfall_sum: [] } }))],
+      [/past_days=15/, many(() => place(-15, 1, 2))],
+      [/api\.open-meteo\.com/, many(() => place(-2, 15, 5))],
+      [/./, json({}, 404)],
+    ],
+    async (calls) => {
+      const count = (re: RegExp) => calls.filter((url) => re.test(url)).length;
+      await fetchLeaderboard(true);
+      const { data } = await fetchLeaderboard();
+      const groups = count(/api\.open-meteo\.com.*past_days=2&/);
+      assert.ok(groups > 0);
+      assert.equal(count(/past_days=15/), groups);
+
+      const zermatt = data.find((i) => i.resort.id === 'zermatt')!;
+      const past = zermatt.timeline.past15.map((d) => d.snowIn!);
+      assert.ok(past.every((v) => v !== null));
+      // The last two days come from the new forecast, the ones before from the saved past.
+      assert.ok(past[13] > past[12] && past[12] === past[0]);
+      // 360 hours up to 6 AM today: 55 since midnight two days ago at 5" a day, and 305 before at 2".
+      assert.equal(zermatt.timeline.report.totals[15], Math.round(((55 * 5 + 305 * 2) / 24) * 10) / 10);
+
+      // Two hours later local dates have moved on in UTC. Only the forecast is fetched again.
+      t.mock.timers.tick(2 * HOUR);
+      const later = (await fetchLeaderboard(true)).data.find((i) => i.resort.id === 'zermatt')!;
+      assert.equal(count(/past_days=2&/), 2 * groups);
+      assert.equal(count(/past_days=15/), groups);
+      assert.equal(count(/ensemble-api/), groups);
+      assert.equal(later.timeline.next15[0].date, '2027-01-21');
+      assert.ok(later.timeline.past15.every((d) => d.snowIn !== null));
+      assert.notEqual(later.snow15dIn, null);
+    }
+  );
+});

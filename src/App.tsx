@@ -52,7 +52,7 @@ const DEFAULT_ALERTS: PowderAlertConfig = {
 };
 const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const BOARD_CACHE_PREFIX = 'wadesnow:cache:leaderboard:';
-const BOARD_CACHE_KEY = BOARD_CACHE_PREFIX + 'v13';
+const BOARD_CACHE_KEY = BOARD_CACHE_PREFIX + 'v14';
 const NO_ZONES: AvalancheReport['zones'] = [];
 const NOTIF_DEDUPE_MS = 6 * 60 * 60 * 1000;
 const NOTIF_MAX_DATA_AGE_MS = 3 * 60 * 60 * 1000;

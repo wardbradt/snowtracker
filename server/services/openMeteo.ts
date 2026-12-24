@@ -903,119 +903,123 @@ export async function fetchResortDetail(
   });
 }
 
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const RESORTS_PER_REQUEST = 30;
+
+/** One request per group of resorts that share their weather models, keyed by resort id. */
+async function fetchForAllResorts<T>(
+  api: string,
+  query: (profile: ModelProfile) => string
+): Promise<Record<string, T>> {
+  const out: Record<string, T> = {};
+  for (const profile of new Set(RESORTS.map(getModelProfileForLocation))) {
+    const all = RESORTS.filter((r) => getModelProfileForLocation(r) === profile);
+    for (let i = 0; i < all.length; i += RESORTS_PER_REQUEST) {
+      if (Object.keys(out).length > 0) await new Promise((r) => setTimeout(r, 300));
+      const resorts = all.slice(i, i + RESORTS_PER_REQUEST);
+      const url =
+        `${api}?latitude=${resorts.map((r) => r.lat).join(',')}` +
+        `&longitude=${resorts.map((r) => r.lon).join(',')}` +
+        `&elevation=${resorts.map((r) => Math.round(r.midElevationFt * FT_TO_M)).join(',')}` +
+        `&timezone=auto&${query(profile)}`;
+      const res = await fetchOpenMeteo(url, 22000);
+      if (!res.ok) throw new Error(`Open-Meteo answered ${res.status} for the resort list`);
+      const json = (await res.json()) as T | T[];
+      const results = Array.isArray(json) ? json : [json];
+      resorts.forEach((resort, n) => {
+        if (results[n]) out[resort.id] = results[n];
+      });
+    }
+  }
+  return out;
+}
+
+const DAILY_FIELDS =
+  'daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_speed_10m_max' +
+  '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&hourly=snowfall';
+const FORECAST_API = 'https://api.open-meteo.com/v1/forecast';
+
+// Open-Meteo allows 10,000 calls a day, and every place and every two weeks of data count as calls.
+// Past snowfall and the ensemble hardly change within hours, so only the forecast is fetched each time.
+const SLOW_LIMITS = { freshMs: 6 * HOUR, maxStaleMs: 12 * HOUR, maxFallbackMs: 24 * HOUR };
+
+const fetchPastSnow = () =>
+  persistentCache.getOrRefresh('leaderboard-past-v1.json', SLOW_LIMITS, () =>
+    fetchForAllResorts<OpenMeteoDailyExtendedResponse>(
+      FORECAST_API,
+      (profile) =>
+        `${DAILY_FIELDS}&past_hours=384&forecast_hours=1&past_days=15&forecast_days=1` +
+        `&models=${getLeaderboardModelsParamForProfile(profile)}`
+    )
+  );
+
+// The 31-member GEFS only. Resort pages also use the 51 members of ECMWF.
+const fetchEnsembles = () =>
+  persistentCache.getOrRefresh('leaderboard-ensemble-v1.json', SLOW_LIMITS, () =>
+    fetchForAllResorts<EnsembleDailyResponse>(
+      'https://ensemble-api.open-meteo.com/v1/ensemble',
+      // One day more than is shown, so that day 15 is still there after midnight.
+      () => 'daily=snowfall_sum&precipitation_unit=inch&forecast_days=16&models=gfs_seamless'
+    )
+  );
+
+type Series = { time: string[]; [key: string]: (number | null)[] | string[] };
+
+/** Joins two spans of the same series. Where they overlap, the newer one counts. */
+export function joinSeries<T extends Series>(older: T | undefined, newer: T | undefined): T | undefined {
+  if (!older || !newer) return newer ?? older;
+  const kept = older.time.filter((t) => t < newer.time[0]).length;
+  const joined: Series = { time: [] };
+  for (const key of new Set([...Object.keys(older), ...Object.keys(newer)])) {
+    const blank = (n: number): null[] => Array(n).fill(null);
+    joined[key] = [
+      ...(older[key]?.slice(0, kept) ?? blank(kept)),
+      ...(newer[key] ?? blank(newer.time.length)),
+    ] as (number | null)[];
+  }
+  return joined as T;
+}
+
 /**
- * APEX v3 Leaderboard Builder:
- * - NOAA NBM 2.5km (45%) + Euro + GFS + GEM + ICON (chunked multi-location calls)
- * - 82-Member ECMWF ENS + GEFS Ensemble API for Days 11-15
- * - Compaction-free USDA SNOTEL SWE daily snowfall for Past 15d & Last 24h
+ * The resort list: a daily blend of three models, the ensemble for days 11 to 15, and SNOTEL
+ * stations for the past days where a resort has one.
  */
 async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
-  const CHUNK_SIZE = 30;
-  interface ProfileChunk {
-    profile: ModelProfile;
-    resorts: Resort[];
-  }
-  const byProfile = new Map<ModelProfile, Resort[]>();
-  for (const r of RESORTS) {
-    const p = getModelProfileForLocation(r);
-    const list = byProfile.get(p);
-    if (list) list.push(r);
-    else byProfile.set(p, [r]);
-  }
-  const profileChunks: ProfileChunk[] = [];
-  for (const [profile, list] of byProfile.entries()) {
-    for (let i = 0; i < list.length; i += CHUNK_SIZE) {
-      profileChunks.push({ profile, resorts: list.slice(i, i + CHUNK_SIZE) });
-    }
-  }
-
-  const fetchDailyChunk = async (
-    chunk: ProfileChunk
-  ): Promise<OpenMeteoDailyExtendedResponse[]> => {
-    const lats = chunk.resorts.map((r) => r.lat).join(',');
-    const lons = chunk.resorts.map((r) => r.lon).join(',');
-    const elevs = chunk.resorts.map((r) => Math.round(r.midElevationFt * FT_TO_M)).join(',');
-    const modelsParam = getLeaderboardModelsParamForProfile(chunk.profile);
-    const url =
-      `https://api.open-meteo.com/v1/forecast` +
-      `?latitude=${lats}&longitude=${lons}&elevation=${elevs}` +
-      `&current=temperature_2m,relative_humidity_2m,wind_speed_10m` +
-      `&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_speed_10m_max` +
-      `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch` +
-      `&timezone=auto&hourly=snowfall&past_hours=384&forecast_hours=98&past_days=15&forecast_days=15&models=${modelsParam}`;
-    const res = await fetchOpenMeteo(url, 22000);
-    if (!res.ok) {
-      throw new Error(`Open-Meteo daily batch failed (${res.status})`);
-    }
-    const json = (await res.json()) as
-      | OpenMeteoDailyExtendedResponse
-      | OpenMeteoDailyExtendedResponse[];
-    return Array.isArray(json) ? json : [json];
-  };
-
-  const fetchEnsembleChunk = async (
-    chunk: ProfileChunk
-  ): Promise<(EnsembleDailyResponse | undefined)[]> => {
-    const lats = chunk.resorts.map((r) => r.lat).join(',');
-    const lons = chunk.resorts.map((r) => r.lon).join(',');
-    const elevs = chunk.resorts.map((r) => Math.round(r.midElevationFt * FT_TO_M)).join(',');
-    // Use 31-member GEFS ensemble for the leaderboard to stay well inside Open-Meteo's
-    // per-minute budget (individual Resort Detail still queries full 82-member ECMWF+GEFS).
-    const url =
-      `https://ensemble-api.open-meteo.com/v1/ensemble` +
-      `?latitude=${lats}&longitude=${lons}&elevation=${elevs}` +
-      `&daily=snowfall_sum&precipitation_unit=inch&timezone=auto&forecast_days=15&models=gfs_seamless`;
-    const res = await fetchOpenMeteo(url, 18000).catch(() => null);
-    if (!res || !res.ok) return chunk.resorts.map(() => undefined);
-    const json = (await res.json()) as EnsembleDailyResponse | EnsembleDailyResponse[];
-    return Array.isArray(json) ? json : [json];
-  };
-
-  const fetchAllDailyChunks = async () => {
-    const out = new Map<string, OpenMeteoDailyExtendedResponse>();
-    for (let i = 0; i < profileChunks.length; i++) {
-      if (i > 0) await new Promise((r) => setTimeout(r, 300));
-      const chunk = profileChunks[i];
-      const results = await fetchDailyChunk(chunk);
-      chunk.resorts.forEach((resort, idx) => {
-        if (results[idx]) out.set(resort.id, results[idx]);
-      });
-    }
-    return out;
-  };
-
-  const fetchAllEnsembleChunks = async () => {
-    const out = new Map<string, EnsembleDailyResponse | undefined>();
-    for (let i = 0; i < profileChunks.length; i++) {
-      if (i > 0) await new Promise((r) => setTimeout(r, 300));
-      const chunk = profileChunks[i];
-      const results = await fetchEnsembleChunk(chunk);
-      chunk.resorts.forEach((resort, idx) => {
-        out.set(resort.id, results[idx]);
-      });
-    }
-    return out;
-  };
-
-  // Run daily chunks BEFORE ensemble chunks so the core leaderboard never competes with ensemble
-  // for Open-Meteo's per-minute burst limit.
-  const [snotelSummaries, alertsByResort, payloadsById] = await Promise.all([
+  const [snotelSummaries, alertsByResort, { forecasts, past }] = await Promise.all([
     fetchAllSnotelSummaries().catch((err) => {
       console.warn('SNOTEL summaries failed:', err instanceof Error ? err.message : err);
       return new Map<string, SnotelSummaryMapEntry>();
     }),
     fetchResortAlerts(),
-    fetchAllDailyChunks(),
+    // One after the other, to stay below the limit per minute.
+    (async () => {
+      const forecasts = await fetchForAllResorts<OpenMeteoDailyExtendedResponse>(
+        FORECAST_API,
+        (profile) =>
+          `${DAILY_FIELDS}&current=temperature_2m,relative_humidity_2m,wind_speed_10m` +
+          // Two past days cover the time since the past was fetched.
+          `&past_hours=48&forecast_hours=98&past_days=2&forecast_days=15` +
+          `&models=${getLeaderboardModelsParamForProfile(profile)}`
+      );
+      return { forecasts, past: (await fetchPastSnow()).data };
+    })(),
   ]);
-  const ensById = await fetchAllEnsembleChunks().catch(
-    () => new Map<string, EnsembleDailyResponse | undefined>()
+  const ensembles: Record<string, EnsembleDailyResponse> = await fetchEnsembles().then(
+    (saved) => saved.data,
+    () => ({})
   );
 
   const items: ResortLeaderboardItem[] = [];
 
   RESORTS.forEach((resort) => {
-    const payload = payloadsById.get(resort.id);
-    if (!payload?.daily) return;
+    const forecast = forecasts[resort.id];
+    if (!forecast?.daily) return;
+    const payload = {
+      ...forecast,
+      daily: joinSeries(past[resort.id]?.daily, forecast.daily),
+      hourly: joinSeries(past[resort.id]?.hourly, forecast.hourly),
+    };
     const profile = getModelProfileForLocation(resort);
 
     const localTimeIso =
@@ -1029,7 +1033,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
       resort,
       queriedElevationFt: resort.midElevationFt,
       extendedDaily: payload.daily,
-      ensembleMeanByDate: parseEnsembleMeanByDate(ensById.get(resort.id)),
+      ensembleMeanByDate: parseEnsembleMeanByDate(ensembles[resort.id]),
       snotelDailyNewSnow: snotelEntry?.dailyNewSnowByDate,
       reportHourly: payload.hourly,
       localTimeIso,
@@ -1134,17 +1138,22 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
   return items.sort((a, b) => (b.snow5dIn ?? -1) - (a.snow5dIn ?? -1));
 }
 
-const MINUTE = 60 * 1000;
 const LEADERBOARD_LIMITS = {
-  freshMs: 25 * MINUTE,
+  // The models are updated once an hour at most.
+  freshMs: 55 * MINUTE,
   // "Next 24 hours" stops being true as a snapshot ages, so wait for new data after three hours.
-  maxStaleMs: 3 * 60 * MINUTE,
-  maxFallbackMs: 24 * 60 * MINUTE,
+  maxStaleMs: 3 * HOUR,
+  maxFallbackMs: 24 * HOUR,
 };
 
-export async function fetchLeaderboard(force = false): Promise<Snapshot<ResortLeaderboardItem[]>> {
-  if (force) return persistentCache.forceRefresh('leaderboard-v13.json', computeLeaderboardLive);
-  return persistentCache.getOrRefresh('leaderboard-v12.json', LEADERBOARD_LIMITS, computeLeaderboardLive);
+/** With `wait`, an old list is replaced before answering, and a failure to do so is an error. */
+export async function fetchLeaderboard(wait = false): Promise<Snapshot<ResortLeaderboardItem[]>> {
+  const { freshMs } = LEADERBOARD_LIMITS;
+  return persistentCache.getOrRefresh(
+    'leaderboard-v14.json',
+    wait ? { freshMs, maxStaleMs: freshMs, maxFallbackMs: freshMs } : LEADERBOARD_LIMITS,
+    computeLeaderboardLive
+  );
 }
 
 export async function refreshAllSnapshots(): Promise<{
