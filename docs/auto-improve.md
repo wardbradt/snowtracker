@@ -184,6 +184,12 @@ Found while reading
   83 resorts in the list and 12 full pages from every region were compared by script: no disagreements. Known limit:
   Open-Meteo keeps today's clock offset for the whole forecast, so for up to two weeks before a clock change, hours after
   the change are labeled one hour off. Every day still has 24 hours, so totals are not affected.
+- **Independent review of the whole branch.** A second reviewer read all changes since the baseline and confirmed eight
+  defects, seven of them older than this branch. They are the next entries.
+- **Old roads and warnings inside a saved page.** When the forecast could not be refreshed, the whole saved resort page was
+  served for up to 2 h 15 min, with its road status and warnings. Simulated for Mammoth: R-2 and a Blizzard Warning came
+  in, and the page still said "No chain controls" and showed no warning. Roads and warnings are now asked for on every
+  request, with their own limits of 60 and 20 minutes. Test: `tests/stale-page.test.ts`.
 
 ## Decisions
 

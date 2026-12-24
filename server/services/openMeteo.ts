@@ -610,10 +610,18 @@ export async function fetchResortDetail(
   // The answer contains the name, and for a pin the visitor chose it.
   const cacheKey = `resort-detail:v12:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
+  // Alerts and roads change quickly and have their own short limits on old answers. They are not part
+  // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.
+  const nwsRequest =
+    // Map pins are always labeled US, so NWS itself says whether it covers them.
+    resort.country === 'US' || resort.isCustom
+      ? fetchNwsAlertsForPoint(resort.lat, resort.lon)
+      : { status: 'not-covered' as const, alerts: [] };
+
   // A page with a part missing is asked for again soon instead of being kept for 15 minutes.
   let partMissing = false;
   const ttlMs = () => (partMissing ? 2 : 15) * 60 * 1000;
-  return cache.getOrSet(cacheKey, ttlMs, async () => {
+  const page = await cache.getOrSet(cacheKey, ttlMs, async () => {
     const hourlyUrl =
       `https://api.open-meteo.com/v1/forecast` +
       `?latitude=${resort.lat}&longitude=${resort.lon}&elevation=${elevM}` +
@@ -639,7 +647,7 @@ export async function fetchResortDetail(
       ...(resort.secondarySnotels ?? []),
     ];
 
-    const [weatherRes, extendedRes, ensembleRes, snotel, multiStations, nws] =
+    const [weatherRes, extendedRes, ensembleRes, snotel, multiStations] =
       await Promise.all([
         fetchOpenMeteo(hourlyUrl, 15000),
         fetchOpenMeteo(extendedUrl, 12000).catch(() => null),
@@ -648,10 +656,6 @@ export async function fetchResortDetail(
         allStations.length > 1
           ? fetchMultiStationSnapshots(allStations).catch(() => [])
           : [],
-        // Map pins are always labeled US, so NWS itself says whether it covers them.
-        resort.country === 'US' || resort.isCustom
-          ? fetchNwsAlertsForPoint(resort.lat, resort.lon)
-          : { status: 'not-covered' as const, alerts: [] },
       ]);
 
     if (!weatherRes.ok) {
@@ -667,8 +671,7 @@ export async function fetchResortDetail(
         ? ((await ensembleRes.json()) as EnsembleDailyResponse)
         : undefined;
 
-    partMissing =
-      !extendedPayload || !ensemblePayload || Boolean(resort.snotel && !snotel) || nws.status === 'failed';
+    partMissing = !extendedPayload || !ensemblePayload || Boolean(resort.snotel && !snotel);
 
     const { index: payloadNowIdx, localTimeIso } = findLocalNowIndex(
       payload.hourly.time,
@@ -860,14 +863,6 @@ export async function fetchResortDetail(
         : fetchLiveResortOpsAndWebcams({ resort, snotel, timeline }),
     ]);
 
-    const roadAccess = await fetchRoadAccessForResort({
-      resort,
-      hourly: hourlyPoints,
-      nowIndex: nowIdx,
-      alerts: nws.status === 'ok' ? nws.alerts : null,
-      avyBrief: localForecasters.avalancheBrief,
-    });
-
     return {
       resort,
       elevationBand,
@@ -888,7 +883,6 @@ export async function fetchResortDetail(
       totals,
       firstChair,
       windHolds,
-      roadAccess,
       aspectGuidance,
       powderQuality5d,
       confidence5d,
@@ -903,11 +897,21 @@ export async function fetchResortDetail(
       webcams: liveOps.webcams,
       snotel,
       multiStations,
-      alerts: nws.alerts,
-      alertsStatus: nws.status,
       localForecasters,
     };
   });
+
+  const nws = await nwsRequest;
+  const wholeHours = (ms: number) => Math.floor(ms / 3_600_000);
+  const roadAccess = await fetchRoadAccessForResort({
+    resort,
+    hourly: page.hourly,
+    // The first hour is the one in which the page was made.
+    nowIndex: wholeHours(Date.now()) - wholeHours(Date.parse(page.generatedAt)),
+    alerts: nws.status === 'ok' ? nws.alerts : null,
+    avyBrief: page.localForecasters.avalancheBrief,
+  });
+  return { ...page, roadAccess, alerts: nws.alerts, alertsStatus: nws.status };
 }
 
 const MINUTE = 60 * 1000;
