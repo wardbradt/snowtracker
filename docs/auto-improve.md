@@ -35,7 +35,7 @@ Accuracy
 8. Backtest model weights, snow ratios and summit multipliers
 
 Reliability and speed
-9. `/api/cron/refresh` is unauthenticated
+9. ~~`/api/cron/refresh` is unauthenticated~~ done in code, see Questions and actions
 10. Main bundle size; uncompressed API responses
 11. "PWA Push Notifications" only fire while the app is open
 
@@ -92,6 +92,8 @@ Found while reading, not yet confirmed
   A resort report more than a day old is amber and says so (Arapahoe Basin's 24h figure on 2026-12-24 was
   from the morning before). Radar reloads every 10 minutes while the map is open. Tests:
   `tests/upstream-failures.test.ts`.
+- **Cron endpoint.** `/api/cron/refresh` needs `X-Cron-Secret` to match `CRON_SECRET`, answers 401 otherwise,
+  and 503 when no secret is set. Test: `tests/cron.test.ts`.
 
 ## Decisions
 
@@ -113,3 +115,13 @@ Found while reading, not yet confirmed
 ## Rejected ideas
 
 ## Questions and actions for Ward
+
+## Questions and actions for the owner
+
+- **Before deploying: cron secret.** Without these steps the scheduled refresh stops. Pages still refresh on
+  demand, but the first visitor after a quiet period waits a few seconds.
+  1. Create a random value, for example with `openssl rand -hex 32`, and store it in Secret Manager.
+  2. Give the Cloud Run service that value as `CRON_SECRET`.
+  3. Add the header `X-Cron-Secret` with the same value to the Cloud Scheduler job. An existing OIDC setting on
+     the job can stay.
+  4. Run the job once and check that it answers 200.

@@ -56,3 +56,12 @@ npm run dev
 npm run build
 npm start
 ```
+
+## Deployment settings
+
+| Variable | Needed | Purpose |
+| :--- | :--- | :--- |
+| `CRON_SECRET` | For scheduled refreshes | `/api/cron/refresh` only runs when the `X-Cron-Secret` header matches it. Without it the endpoint answers 503 and pages refresh on demand instead. |
+| `GCS_CACHE_BUCKET` | No | Shares saved forecasts between server instances. |
+| `SNOW_CACHE_DIR` | No | Folder for saved forecasts without a bucket. Default: `.cache`. |
+| `SNOCOUNTRY_API_KEY` | No | Resort reports beyond the first three resorts of each state. |

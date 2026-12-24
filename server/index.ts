@@ -13,6 +13,7 @@ import {
   geocodeLocation,
   refreshAllSnapshots,
 } from './services/openMeteo.ts';
+import { checkCronSecret } from './services/cronAuth.ts';
 import { fetchDailySnowReports } from './services/nws.ts';
 import { fetchAvalancheReport } from './services/avalanche.ts';
 import { fetchLocalMeteorologistBlogs } from './services/forecasters.ts';
@@ -202,7 +203,13 @@ app.get('/api/radar', async (_req, res) => {
 });
 
 // Background cache warmer (called by Cloud Scheduler every 30 min)
-app.all('/api/cron/refresh', async (_req, res) => {
+app.all('/api/cron/refresh', async (req, res) => {
+  const access = checkCronSecret(req.get('x-cron-secret'));
+  if (access !== 'ok') {
+    if (access === 'not-configured') console.error('Refused /api/cron/refresh: CRON_SECRET is not set');
+    res.status(access === 'denied' ? 401 : 503).json({ ok: false, error: 'Not authorized' });
+    return;
+  }
   const t0 = Date.now();
   try {
     const summary = await refreshAllSnapshots();
