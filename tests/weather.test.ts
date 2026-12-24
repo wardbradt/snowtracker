@@ -105,3 +105,41 @@ test('same-period reports agree across views without replacing official data or 
   detail.timeline.report.cutoff = '2024-03-02T06:00';
   assert.equal(withReportSnapshot(detail, board).timeline.last24hIn, 22);
 });
+
+test('station snowfall is shown on the day it fell', async () => {
+  const { buildTimeline30d } = await import('../server/services/openMeteo.ts');
+  const { RESORT_BY_ID } = await import('../shared/resorts.ts');
+  // Crystal Mountain's station on the storm of December 20, 2026. Its hourly depth rose from 64 to 77
+  // inches between midnight and midnight of that day, and the daily feed stamps the 77 as December 20.
+  const day = (date: string, sweIn: number, snowDepthIn: number) => ({
+    date, sweIn, snowDepthIn, medianSweIn: null, tempF: 21,
+  });
+  const history = [
+    day('2026-12-19', 15.7, 64),
+    day('2026-12-20', 18.1, 77),
+    day('2026-12-21', 18.8, 80),
+    day('2026-12-22', 18.7, 75),
+    day('2026-12-23', 19.4, 76),
+  ];
+  const { past15, report } = buildTimeline30d({
+    resort: RESORT_BY_ID.get('crystal-mountain')!,
+    queriedElevationFt: 6000,
+    extendedDaily: undefined,
+    snotelDailyNewSnow: computeSnotelDailyNewSnowMap(history),
+    localTimeIso: '2026-12-24T14:00',
+  });
+  const biggest = past15.reduce((a, b) => ((b.snowIn ?? 0) > (a.snowIn ?? 0) ? b : a));
+  assert.equal(biggest.date, '2026-12-20');
+  assert.equal(past15.at(-1)!.date, '2026-12-23');
+  assert.ok(past15.at(-1)!.snowIn! > 0);
+  assert.equal(report?.source, 'SNOTEL');
+  assert.equal(report?.cutoff, '2026-12-24T00:00');
+  assert.equal(report?.totals[1], past15.at(-1)!.snowIn);
+});
+
+test('a distant station does not stand in for snowfall at the resort', async () => {
+  const { resortDailyNewSnow } = await import('../server/services/snotel.ts');
+  const { RESORT_BY_ID } = await import('../shared/resorts.ts');
+  assert.equal(resortDailyNewSnow(RESORT_BY_ID.get('mammoth')!.snotel!, []), undefined);
+  assert.ok(resortDailyNewSnow(RESORT_BY_ID.get('snowbird')!.snotel!, []));
+});

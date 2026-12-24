@@ -109,6 +109,13 @@ Found while reading, not yet confirmed
   once the list is up, so they open at once and work offline (checked). A page whose code cannot be loaded, or
   that crashes, shows a message with Reload instead of a blank screen. A missing script answers 404; before it
   got the home page with status 200. Test: `tests/server.test.ts`.
+- **Station snowfall was shown one day early.** Found by the backtest: station water gains matched the forecast
+  for the following day (correlation 0.86 at Snowbird, 0.24 for the same day). SNOTEL stamps a daily value with
+  the day it closes; on 51 of 51 station-days it equals the hourly reading at the next midnight. The app read
+  it as the midnight before. Crystal Mountain's 33.6" of December 20 was shown on the 19th. For the same reason
+  the 24-hour report waited for a value that does not exist yet and never used a station: now 24 of 83 resorts
+  use theirs, before 0. A station more than 10 miles away no longer stands in for the resort's snowfall
+  (Mammoth 32 mi, Whitefish 20, Aspen Snowmass 14, Mt. Bachelor 12). Tests: `tests/weather.test.ts`.
 
 ## Decisions
 

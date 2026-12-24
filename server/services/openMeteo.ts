@@ -36,7 +36,7 @@ import {
   type ModelProfile,
 } from './snowEngine.ts';
 import {
-  computeSnotelDailyNewSnowMap,
+  resortDailyNewSnow,
   fetchAllSnotelSummaries,
   type SnotelSummaryMapEntry,
   fetchMultiStationSnapshots,
@@ -496,7 +496,7 @@ function addDays(date: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-function buildTimeline30d(params: {
+export function buildTimeline30d(params: {
   resort: Resort;
   queriedElevationFt: number;
   extendedDaily: OpenMeteoDailyExtendedResponse['daily'];
@@ -629,7 +629,7 @@ export async function fetchResortDetail(
   const profile = getModelProfileForLocation(resort);
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = getExtendedModelsParamForProfile(profile);
-  const cacheKey = `resort-detail:v10:${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v11:${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   return cache.getOrSet(cacheKey, 15 * 60 * 1000, async () => {
     const hourlyUrl =
@@ -698,7 +698,7 @@ export async function fetchResortDetail(
     });
 
     const snotelDailyNewSnow = snotel
-      ? computeSnotelDailyNewSnowMap(snotel.history)
+      ? resortDailyNewSnow(snotel.station, snotel.history)
       : undefined;
     // Estimate local orographic scaling between high-res APEX 10d and raw ensemble 10d
     const rawEnsAnalytics = parseEnsembleAnalytics(ensemblePayload, 1.0);
@@ -1155,7 +1155,7 @@ const LEADERBOARD_LIMITS = {
 };
 
 export async function fetchLeaderboard(force = false): Promise<Snapshot<ResortLeaderboardItem[]>> {
-  if (force) return persistentCache.forceRefresh('leaderboard-v12.json', computeLeaderboardLive);
+  if (force) return persistentCache.forceRefresh('leaderboard-v13.json', computeLeaderboardLive);
   return persistentCache.getOrRefresh('leaderboard-v12.json', LEADERBOARD_LIMITS, computeLeaderboardLive);
 }
 

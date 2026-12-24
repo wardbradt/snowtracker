@@ -9,9 +9,26 @@ import { RESORTS } from '../../shared/resorts.ts';
 import { cache } from './cache.ts';
 import { computeDynamicSLR, round1 } from './snowEngine.ts';
 
+const nextDate = (date: string) => new Date(Date.parse(date) + 86_400_000).toISOString().slice(0, 10);
+
+/** Farther away, a station says little about the snow at the resort. */
+const MAX_SNOWFALL_STATION_MI = 10;
+
+/** Daily snowfall from the resort's station. Undefined when the station is too far away to stand in for it. */
+export function resortDailyNewSnow(
+  station: SnotelStationRef,
+  history: SnotelDayPoint[]
+): Map<string, number> | undefined {
+  return station.distanceMi <= MAX_SNOWFALL_STATION_MI ? computeSnotelDailyNewSnowMap(history) : undefined;
+}
+
 /**
  * Computes compaction-free daily new snowfall from SNOTEL SWE (WTEQ) gains + observed temp (TOBS),
  * avoiding snowpack settling artifacts that under-report fresh snow in raw SNWD deltas.
+ *
+ * SNOTEL stamps a daily value with the day it closes: the value of December 20 is the reading at
+ * midnight after December 20. Each amount here is keyed by the date that midnight begins, so the key
+ * December 21 holds the snow that fell on December 20.
  */
 export function computeSnotelDailyNewSnowMap(
   history: SnotelDayPoint[]
@@ -45,7 +62,7 @@ export function computeSnotelDailyNewSnowMap(
       estSnow = depthDelta;
     }
 
-    map.set(cur.date, round1(estSnow));
+    map.set(nextDate(cur.date), round1(estSnow));
   }
   return map;
 }
@@ -320,7 +337,7 @@ export interface SnotelSummaryMapEntry {
   change24hIn: number | null;
   sweNewSnow24hIn: number | null;
   seasonSnowIn: number | null;
-  dailyNewSnowByDate: Map<string, number>;
+  dailyNewSnowByDate: Map<string, number> | undefined;
   pctNormal: number | null;
 }
 
@@ -341,14 +358,14 @@ export async function fetchAllSnotelSummaries(): Promise<Map<string, SnotelSumma
     for (const resort of resortsWithSnotel) {
       const parsed = parseStationData(resort.snotel!, byTriplet.get(resort.snotel!.triplet));
       if (!parsed) continue;
-      const dailyNewSnowByDate = computeSnotelDailyNewSnowMap(parsed.history);
+      const newSnow = computeSnotelDailyNewSnowMap(parsed.history);
       const latestDate = parsed.history[parsed.history.length - 1]?.date;
       result.set(resort.id, {
         depthIn: parsed.currentSnowDepthIn,
         change24hIn: parsed.change24hIn,
-        sweNewSnow24hIn: latestDate ? (dailyNewSnowByDate.get(latestDate) ?? null) : null,
+        sweNewSnow24hIn: latestDate ? (newSnow.get(nextDate(latestDate)) ?? null) : null,
         seasonSnowIn: parsed.seasonSnowIn,
-        dailyNewSnowByDate,
+        dailyNewSnowByDate: resortDailyNewSnow(resort.snotel!, parsed.history),
         pctNormal: parsed.percentOfNormal,
       });
     }
