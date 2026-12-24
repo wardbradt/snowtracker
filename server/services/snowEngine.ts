@@ -651,9 +651,10 @@ export function buildApexForecast(params: {
     if (dayHours.length !== indices.length || dayHours.length === 0) return null;
 
     let snowIn = 0;
+    let earlySnowIn = 0;
     let amSnowIn = 0;
     let pmSnowIn = 0;
-    let nightSnowIn = 0;
+    let eveningSnowIn = 0;
     let rainIn = 0;
     let precipIn = 0;
     let tempHighF = -999;
@@ -661,6 +662,8 @@ export function buildApexForecast(params: {
     let windMaxMph = 0;
     let windGustMaxMph = 0;
     let snowLevelSum = 0;
+    let wetLevelSum = 0;
+    let rainLevelSum = 0;
     let slrWeightedSum = 0;
     let slrWeightTotal = 0;
     let tempSnowWeighted = 0;
@@ -669,9 +672,11 @@ export function buildApexForecast(params: {
     for (const h of dayHours) {
       const hourNum = Number(h.time.slice(11, 13));
       snowIn += h.snowIn;
-      if (hourNum >= 6 && hourNum < 12) amSnowIn += h.snowIn;
-      else if (hourNum >= 12 && hourNum < 18) pmSnowIn += h.snowIn;
-      else nightSnowIn += h.snowIn;
+      // Snowfall is stamped at the end of its hour, so 06:00 is the last hour before 6 AM.
+      if (hourNum <= 6) earlySnowIn += h.snowIn;
+      else if (hourNum <= 12) amSnowIn += h.snowIn;
+      else if (hourNum <= 18) pmSnowIn += h.snowIn;
+      else eveningSnowIn += h.snowIn;
 
       rainIn += h.rainIn;
       precipIn += h.precipIn;
@@ -680,6 +685,8 @@ export function buildApexForecast(params: {
       if (h.windMph > windMaxMph) windMaxMph = h.windMph;
       if (h.windGustMph > windGustMaxMph) windGustMaxMph = h.windGustMph;
       snowLevelSum += h.snowLevelFt;
+      wetLevelSum += h.snowLevelFt * h.precipIn;
+      rainLevelSum += h.snowLevelFt * h.rainIn;
       if (h.snowIn > 0.01) {
         slrWeightedSum += h.slr * h.snowIn;
         tempSnowWeighted += h.wetBulbF * h.snowIn;
@@ -725,16 +732,18 @@ export function buildApexForecast(params: {
       snowIn: round1(snowIn),
       snowMinIn: range.min,
       snowMaxIn: range.max,
+      earlySnowIn: round1(earlySnowIn),
       amSnowIn: round1(amSnowIn),
       pmSnowIn: round1(pmSnowIn),
-      nightSnowIn: round1(nightSnowIn),
+      eveningSnowIn: round1(eveningSnowIn),
       rainIn: Math.round(rainIn * 100) / 100,
       precipIn: Math.round(precipIn * 100) / 100,
       tempHighF: Math.round(tempHighF),
       tempLowF: Math.round(tempLowF),
       windMaxMph: Math.round(windMaxMph),
       windGustMaxMph: Math.round(windGustMaxMph),
-      snowLevelAvgFt: Math.round(snowLevelSum / indices.length),
+      snowLevelAvgFt: Math.round(precipIn >= 0.01 ? wetLevelSum / precipIn : snowLevelSum / indices.length),
+      rainLevelFt: rainIn >= 0.01 ? Math.round(rainLevelSum / rainIn) : null,
       avgSlr: round1(avgSlr),
       powderQuality: computePowderQuality({
         snowIn,

@@ -254,6 +254,12 @@ Found while reading
   goes down by 8.6". This also drives the default sort, the "5-Day Storm Leader", the headline, storm odds and the
   5-day alert. Day cards and bars still show whole days, and today's card says how much is left.
 
+- **Rain and night on the resort page.** "Right Now" said "All Mountain Snow" at Sugarloaf while it rained at 45°F, because
+  the snow level was averaged over the snowy hours of the next 36. It is now this hour's level. The morning briefing and
+  the surface note left out rain (3" of it that night) and now name it. The snow level of a day is the one during its rain
+  and snow, not the mean with dry, cold hours: Sugarloaf's Friday rain fell at 7,400 ft, and the sentence said 1,900.
+  "Night" on a day card was mostly the night before. It is now "Before 6a" and "After 6p", and the parts add up to the day.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

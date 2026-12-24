@@ -250,11 +250,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   const avyBrief = localForecasters.avalancheBrief;
   const avyRating = avyBrief && currentRating(avyBrief, avyBrief.expiresAt);
 
-  // Unit-aware First Chair summary so Metric users don't see hardcoded °F / mph / " / ft
-  const firstChairSummaryText =
-    !firstChair || units === 'imperial'
-      ? firstChair?.summary
-      : `${formatSnow(firstChair.overnightForecastSnowIn, units)} overnight refill (4 PM → 8 AM) · ${firstChair.visibilityLabel} · ${formatTemp(firstChair.firstChairTempF, units)} and gusts to ${formatWind(firstChair.firstChairGustMph, units)} at 9 AM (snow line ${formatElevation(firstChair.firstChairSnowLevelFt, units)}).`;
+  const firstChairSummaryText = firstChair && textInUnits(firstChair.summary, units);
 
   const hourly72 = hourly.slice(0, 72).map((h) => ({
     ...h,
@@ -620,11 +616,9 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </div>
           <div className="text-[10.5px] sm:text-[11px] text-slate-400 mt-1 space-y-0.5 font-mono-num">
             <div className="truncate">
-              {convertWind(current.windMph, units)}g{formatWindShort(current.windGustMph, units)} {windDirectionLabel(current.windDirDeg)}
+              {convertWind(current.windMph, units)}g{formatWindShort(current.windGustMph, units)} {windDirectionLabel(current.windDirDeg)} · RH {current.humidityPct}%
             </div>
-            <div className="text-sky-300 truncate">
-              RH {current.humidityPct}%{aspectGuidance && ` · ${aspectGuidance.snowLineStatus}`}
-            </div>
+            {aspectGuidance && <div className="text-sky-300 truncate">{aspectGuidance.snowLineStatus}</div>}
           </div>
         </div>
 
@@ -768,7 +762,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   15-Day Snowfall &amp; Conditions
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-400">
-                  Days 1–10 Multi-Model AM/PM/Night · Days 11–15 82-Member Ensemble Outlook at {formatElevation(data.queriedElevationFt, units)}
+                  Days 1–10 Multi-Model by time of day · Days 11–15 82-Member Ensemble Outlook at {formatElevation(data.queriedElevationFt, units)}
                 </p>
               </div>
               {loading ? (
@@ -809,7 +803,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       <div className="text-[10px] font-mono-num text-slate-500 mb-1.5">
                         {formatSnowRange(d.snowMinIn, d.snowMaxIn, units)}
                       </div>
-                      {left !== null && d.snowIn - left >= 0.1 && (
+                      {left !== null && d.snowIn - left >= 0.5 && (
                         <div className="text-[10px] font-mono-num text-cyan-300 -mt-1.5 mb-1.5">
                           {formatSnow(left, units, true)} left
                         </div>
@@ -833,14 +827,18 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                         </div>
                       )}
                       <div className="flex justify-between text-slate-400">
+                        <span>Before 6a</span>
+                        <span className="text-sky-300">{formatSnow(d.earlySnowIn, units, true)}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-400">
                         <span>AM/PM</span>
                         <span className="text-slate-200">
                           {Math.round(convertSnow(d.amSnowIn, units))}/{Math.round(convertSnow(d.pmSnowIn, units))}
                         </span>
                       </div>
                       <div className="flex justify-between text-slate-400">
-                        <span>Night</span>
-                        <span className="text-sky-300">{formatSnow(d.nightSnowIn, units, true)}</span>
+                        <span>After 6p</span>
+                        <span className="text-sky-300">{formatSnow(d.eveningSnowIn, units, true)}</span>
                       </div>
                       <div className="flex justify-between text-cyan-300" title="Liquid equivalent of rain and snow">
                         <span>Liquid</span><span>{formatRain(d.precipIn, units)}</span>

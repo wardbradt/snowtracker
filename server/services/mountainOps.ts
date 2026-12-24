@@ -51,6 +51,8 @@ export function computeFirstChairBrief(params: {
   );
   if (overnight === null) return null;
   const overnightSnow = round1(overnight);
+  const night = hourly.slice(Math.max(0, firstChairIdx - 16), firstChairIdx);
+  const overnightRain = night.reduce((sum, h) => sum + h.rainIn, 0);
 
   let visibilityLabel: FirstChairBrief['visibilityLabel'] = 'Partly Cloudy';
   if (fc.snowIn >= 0.2 || (fc.weatherCode ?? 0) >= 71) visibilityLabel = 'Storm / Low Vis';
@@ -65,7 +67,15 @@ export function computeFirstChairBrief(params: {
   if (fc.snowLevelFt > resort.midElevationFt + 400 && fc.rainIn > 0.02) {
     verdict = 'Warm / Watch Snow Line';
     verdictColor = '#f97316';
-    summary = `Snow line near ${fc.snowLevelFt.toLocaleString()} ft — stay high above mid-mountain for best snow.`;
+    summary =
+      fc.snowLevelFt > resort.summitElevationFt
+        ? `Rain up to the summit at 9 AM, with the snow line near ${fc.snowLevelFt.toLocaleString()} ft.`
+        : `Snow line near ${fc.snowLevelFt.toLocaleString()} ft — stay high above mid-mountain for best snow.`;
+  } else if (overnightRain >= 0.1 && overnightRain * 10 >= overnightSnow) {
+    // More water falls as rain than as snow.
+    verdict = 'Warm / Watch Snow Line';
+    verdictColor = '#f97316';
+    summary = `${overnightSnow < 0.1 ? 'No new snow' : `${overnightSnow}" of snow`} overnight, ${Math.round(fc.tempF)}°F and gusts to ${Math.round(fc.windGustMph)} mph at first chair.`;
   } else if (overnightSnow >= 6 && fc.windGustMph < 45) {
     verdict = 'Powder Alert — Early Alarm';
     verdictColor = '#22d3ee';
@@ -79,7 +89,12 @@ export function computeFirstChairBrief(params: {
     verdictColor = '#38bdf8';
     summary = `Fresh ${overnightSnow}" soft surface overnight; ${visibilityLabel.toLowerCase()} with ${Math.round(fc.tempF)}°F at 9 AM.`;
   } else {
-    summary = `${overnightSnow < 0.1 ? 'Dry overnight' : `${overnightSnow}" of snow overnight`}, ${visibilityLabel.toLowerCase()}, ${Math.round(fc.tempF)}°F and ${Math.round(fc.windMph)} mph winds at first chair.`;
+    summary = `${overnightSnow < 0.1 ? (overnightRain >= 0.02 ? 'Light rain overnight' : 'Dry overnight') : `${overnightSnow}" of snow overnight`}, ${visibilityLabel.toLowerCase()}, ${Math.round(fc.tempF)}°F and ${Math.round(fc.windMph)} mph winds at first chair.`;
+  }
+  if (overnightRain >= 0.1) {
+    summary += ` ${overnightRain.toFixed(1)}" of rain falls overnight too, so expect ${
+      fc.tempF > 30 ? 'wet, heavy snow' : crustUnder(afterRain(night))
+    }.`;
   }
 
   return {
@@ -387,6 +402,14 @@ export function computeLiftWindHolds(params: {
   });
 }
 
+const afterRain = (hours: HourlyForecastPoint[]) =>
+  hours.slice(hours.map((h) => h.rainIn >= 0.01).lastIndexOf(true) + 1);
+
+function crustUnder(hoursAfterRain: HourlyForecastPoint[]): string {
+  const newSnow = round1(hoursAfterRain.reduce((sum, h) => sum + h.snowIn, 0));
+  return newSnow >= 1 ? `${newSnow}" of new snow on a refrozen crust` : 'a refrozen crust';
+}
+
 export function computeAspectGuidance(params: {
   resort: Resort;
   hourly: HourlyForecastPoint[];
@@ -401,33 +424,40 @@ export function computeAspectGuidance(params: {
   // Average wind vector
   let sinSum = 0;
   let cosSum = 0;
-  let maxTemp = -99;
-  let minTemp = 99;
-  let avgSnowLvl = 0;
   for (const h of target) {
     const rad = (h.windDirDeg! * Math.PI) / 180;
     sinSum += Math.sin(rad);
     cosSum += Math.cos(rad);
-    if (h.tempF > maxTemp) maxTemp = h.tempF;
-    if (h.tempF < minTemp) minTemp = h.tempF;
-    avgSnowLvl += h.snowLevelFt;
   }
   const avgDeg = ((Math.atan2(sinSum, cosSum) * 180) / Math.PI + 360) % 360;
-  avgSnowLvl = Math.round(avgSnowLvl / Math.max(1, target.length));
 
   const prevailingWindDir = compassFromDeg(avgDeg);
   const loadedAspects = oppositeCompass(avgDeg);
   const scouredAspects = prevailingWindDir;
 
+  // Shown under "Right now", so it is the level of this hour.
+  const snowLevelNow = hourly[nowIndex].snowLevelFt;
   let snowLineStatus: AspectGuidance['snowLineStatus'] = 'All Mountain Snow';
-  if (avgSnowLvl > resort.midElevationFt + 300) {
+  if (snowLevelNow > resort.summitElevationFt) {
+    snowLineStatus = 'Too Warm to Snow';
+  } else if (snowLevelNow > resort.midElevationFt + 300) {
     snowLineStatus = 'Summit Only / Base Rain';
-  } else if (avgSnowLvl > resort.baseElevationFt + 300) {
+  } else if (snowLevelNow > resort.baseElevationFt + 300) {
     snowLineStatus = 'Mid-to-Summit Snow';
   }
 
+  const maxTemp = Math.max(...slice.map((h) => h.tempF));
+  const minTemp = Math.min(...slice.map((h) => h.tempF));
+  const rainIn = slice.reduce((sum, h) => sum + h.rainIn, 0);
+  const dry = afterRain(slice);
+  const coldest = Math.min(...dry.map((h) => h.tempF));
+
   let surfaceNote: string;
-  if (snowyHours.length >= 4 && maxTemp <= 31) {
+  if (rainIn >= 0.1) {
+    surfaceNote = `${rainIn.toFixed(1)}" of rain is forecast at this elevation in the next 36 hours. Expect wet snow${
+      dry.length > 0 && coldest <= 28 ? `, then ${crustUnder(dry)} once it cools to ${Math.round(coldest)}°F` : ''
+    }.`;
+  } else if (snowyHours.length >= 4 && Math.max(...snowyHours.map((h) => h.tempF)) <= 31) {
     surfaceNote = `Cold storm winds from the ${prevailingWindDir} will drift snow onto ${loadedAspects}-facing slopes. It is softest there, and avalanches are more likely.`;
   } else if (maxTemp >= 36 && minTemp <= 28) {
     surfaceNote = `Diurnal freeze-thaw cycle (${Math.round(minTemp)}°–${Math.round(maxTemp)}°F): firm/crusty early on S/SE slopes; follow the sun mid-morning or stay on N-facing chalk.`;

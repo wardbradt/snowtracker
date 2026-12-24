@@ -4,7 +4,7 @@ import type { DailyForecastPoint } from '../shared/types.ts';
 import { hours, resort } from './helpers.ts';
 import { buildApexSynthesis } from '../server/services/forecasters.ts';
 import { computeAspectGuidance, computeFirstChairBrief } from '../server/services/mountainOps.ts';
-import { computePowderQuality } from '../server/services/snowEngine.ts';
+import { buildApexForecast, computePowderQuality } from '../server/services/snowEngine.ts';
 
 const snowbird = resort('snowbird');
 const quality = computePowderQuality({ snowIn: 0, rainIn: 0, avgSlr: 12, maxWindMph: 5, avgTempF: 25 });
@@ -64,4 +64,51 @@ test('snow overnight is not called dry', () => {
     computeFirstChairBrief({ hourly: hours(48, { snowIn }), nowIndex: 12, resort: snowbird, snotel: null })!.summary;
   assert.match(brief(0.1), /^1\.6" of snow overnight/);
   assert.match(brief(0), /^Dry overnight,/);
+});
+
+test('rain now is not shown as snow because colder snow follows', () => {
+  // Rain to above the summit for 10 hours, then a cold front.
+  const hourly = hours(48, { snowIn: 0.2, precipIn: 0.02, tempF: 20 }).map((h, i) =>
+    i < 10 ? { ...h, snowIn: 0, rainIn: 0.2, tempF: 45, snowLevelFt: 13_000 } : h
+  );
+  const guide = computeAspectGuidance({ resort: snowbird, hourly, nowIndex: 0 })!;
+  assert.equal(guide.snowLineStatus, 'Too Warm to Snow');
+  assert.match(guide.surfaceNote, /^2\.0" of rain is forecast .* then 5\.2" of new snow on a refrozen crust once it cools to 20°F\.$/);
+  assert.equal(computeAspectGuidance({ resort: snowbird, hourly, nowIndex: 12 })!.snowLineStatus, 'All Mountain Snow');
+});
+
+test('the morning briefing tells of rain in the night', () => {
+  const brief = (rainIn: number, snowIn: number) =>
+    computeFirstChairBrief({
+      hourly: hours(48).map((h, i) => (i >= 18 && i < 30 ? { ...h, rainIn, snowIn } : h)), nowIndex: 12, resort: snowbird, snotel: null,
+    })!;
+  const wet = brief(0.2, 0.1);
+  assert.equal(wet.verdict, 'Warm / Watch Snow Line');
+  assert.match(wet.summary, /^1\.2" of snow overnight.* 2\.4" of rain falls overnight too, so expect a refrozen crust\.$/);
+  assert.match(brief(0.005, 0).summary, /^Light rain overnight,/);
+  const deep = brief(0.01, 0.8);
+  assert.match(deep.verdict, /Powder/);
+  assert.match(deep.summary, /0\.1" of rain falls overnight too/);
+});
+
+test('snow levels of a day are those during its rain and snow, and the parts of a day add up', () => {
+  const time = Array.from({ length: 48 }, (_, i) => `2027-01-${20 + Math.floor(i / 24)}T${String(i % 24).padStart(2, '0')}:00`);
+  // Warm rain until 6 AM, then dry and cold. On the second day snow from 6 PM on.
+  const rains = (i: number) => i <= 6;
+  const snows = (i: number) => i > 24 + 18;
+  const { dailyPoints } = buildApexForecast({
+    hourly: {
+      time,
+      temperature_2m_gfs_seamless: time.map((_, i) => (rains(i) ? 45 : 15)),
+      relative_humidity_2m_gfs_seamless: time.map(() => 95),
+      wind_speed_10m_gfs_seamless: time.map(() => 5),
+      precipitation_gfs_seamless: time.map((_, i) => (rains(i) || snows(i) ? 0.1 : 0)),
+    },
+    queriedElevationFt: 4000,
+  });
+  const [wet, snowy] = dailyPoints;
+  assert.ok(wet.rainLevelFt! > 7000 && wet.snowLevelAvgFt === wet.rainLevelFt, `${wet.rainLevelFt} ${wet.snowLevelAvgFt}`);
+  assert.equal(snowy.rainLevelFt, null);
+  assert.ok(snowy.eveningSnowIn > 3 && snowy.earlySnowIn + snowy.amSnowIn + snowy.pmSnowIn === 0);
+  assert.equal(snowy.eveningSnowIn, snowy.snowIn);
 });

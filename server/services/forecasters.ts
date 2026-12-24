@@ -291,8 +291,9 @@ export function buildApexSynthesis(params: {
   const next5 = daily.slice(0, 5);
   const [wettest] = next5.filter((d) => d.rainIn >= 0.08).sort((a, b) => b.rainIn - a.rainIn);
   const rainNote = (d: DailyForecastPoint) => {
-    const level = aboutFt(d.snowLevelAvgFt);
-    return d.snowLevelAvgFt <= resort.summitElevationFt
+    const levelFt = d.rainLevelFt ?? d.snowLevelAvgFt;
+    const level = aboutFt(levelFt);
+    return levelFt <= resort.summitElevationFt
       ? `Rain or wet snow is likely below about ${level} on ${d.dayName}.`
       : `Rain is likely ${resort.isCustom ? '' : 'up to the summit '}on ${d.dayName}, with the snow level near ${level}.`;
   };

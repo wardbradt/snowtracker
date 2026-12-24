@@ -165,16 +165,21 @@ export interface DailyForecastPoint {
   /** Lowest and highest model. Null when fewer than two models cover the day. */
   snowMinIn: number | null;
   snowMaxIn: number | null;
+  /** The four parts of the calendar day add up to `snowIn`. Its night is split at midnight. */
+  earlySnowIn: number; // midnight to 6 AM
   amSnowIn: number;
   pmSnowIn: number;
-  nightSnowIn: number;
+  eveningSnowIn: number; // 6 PM to midnight
   rainIn: number;
   precipIn: number;
   tempHighF: number;
   tempLowF: number;
   windMaxMph: number;
   windGustMaxMph: number;
+  /** During rain and snow when there is any, otherwise the mean of the day. */
   snowLevelAvgFt: number;
+  /** While it rains. Null on a day without rain. */
+  rainLevelFt: number | null;
   avgSlr: number;
   powderQuality: PowderQuality;
   confidence: Confidence | null;
@@ -323,7 +328,7 @@ export interface AspectGuidance {
   loadedAspects: string;
   scouredAspects: string;
   surfaceNote: string;
-  snowLineStatus: 'All Mountain Snow' | 'Mid-to-Summit Snow' | 'Summit Only / Base Rain';
+  snowLineStatus: 'All Mountain Snow' | 'Mid-to-Summit Snow' | 'Summit Only / Base Rain' | 'Too Warm to Snow';
 }
 
 export interface MeteorologistPost {
