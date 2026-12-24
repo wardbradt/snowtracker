@@ -618,7 +618,15 @@ export function buildTimeline30d(params: {
       next15.push({ date, snowIn: midSnow === null ? null : Math.min(midSnow, apexPt.snowIn), summitSnowIn: apexPt.snowIn });
       continue;
     }
-    const summitSnow = estimateSummitFromDailyPoint(apexPt, summitDeltaFromQueried);
+    // Scaled like the elevation cards. The day's mean temperature alone turns rain ahead of a cold front into snow.
+    const atMid = blendOn(date, midDeltaFromQueried)?.blended;
+    const atSummit = blendOn(date, summitDeltaFromQueried)?.blended;
+    const summitSnow =
+      midSnow === null || atMid === undefined || atSummit === undefined
+        ? estimateSummitFromDailyPoint(apexPt, summitDeltaFromQueried)
+        : atMid >= 0.5
+        ? round1((midSnow * atSummit) / atMid)
+        : atSummit;
     next15.push({
       date,
       snowIn: midSnow,
@@ -652,7 +660,7 @@ export async function fetchResortDetail(
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = getExtendedModelsParamForProfile(profile);
   // The answer contains the name, and for a pin the visitor chose it.
-  const cacheKey = `resort-detail:v14:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v15:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   // Alerts and roads change quickly and have their own short limits on old answers. They are not part
   // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.

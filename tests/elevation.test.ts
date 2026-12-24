@@ -74,3 +74,32 @@ test('the chart on a summit page shows the summit forecast of that page', async 
     assert.ok(page.timeline.next15[i].snowIn! <= d.snowIn);
   });
 });
+
+test('rain before a cold front is not summit snow in the chart', async () => {
+  // Every day: 1 inch of warm rain in the morning, then a dry, cold evening and a mean below freezing.
+  const time = Array.from({ length: 11 * 24 }, (_, i) => `${date(Math.floor(i / 24) - 1)}T${String(i % 24).padStart(2, '0')}:00`);
+  const wet = (at: string) => at.slice(11) < '10:00';
+  const per = (field: string, value: (at: string) => number) => ({ [`${field}_gfs_seamless`]: time.map(value) });
+  const hourly = {
+    time,
+    ...per('temperature_2m', (at) => (wet(at) ? 46 : 14)), ...per('relative_humidity_2m', () => 95),
+    ...per('precipitation', (at) => (wet(at) ? 0.1 : 0)), ...per('snowfall', () => 0), ...per('wind_speed_10m', () => 5),
+  };
+  const daily = {
+    time: Array.from({ length: 31 }, (_, i) => date(i - 15)),
+    ...series(31, { snowfall_sum: 0, precipitation_sum: 1, temperature_2m_max: 46, temperature_2m_min: 14, wind_speed_10m_max: 5 }),
+  };
+  const page = await withFetch(
+    [
+      [/ensemble-api/, json({}, 400)],
+      [/past_days=15/, json({ daily })],
+      [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly })],
+      [/./, json({}, 404)],
+    ],
+    () => fetchResortDetail(resort('sugarloaf'), 'mid')
+  );
+  const chart = page.timeline.next15.slice(1, 5).reduce((sum, d) => sum + d.summitSnowIn!, 0);
+  const card = page.elevationComparison[2].snow5dIn!;
+  assert.ok(page.daily[1].snowIn < 0.3, `mid ${page.daily[1].snowIn}`);
+  assert.ok(Math.abs(chart - card) <= Math.max(1, card * 0.3), `chart ${chart}, card ${card}`);
+});

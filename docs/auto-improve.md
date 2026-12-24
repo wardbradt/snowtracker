@@ -260,6 +260,11 @@ Found while reading
   and snow, not the mean with dry, cold hours: Sugarloaf's Friday rain fell at 7,400 ft, and the sentence said 1,900.
   "Night" on a day card was mostly the night before. It is now "Before 6a" and "After 6p", and the parts add up to the day.
 
+- **Summit bars in the 30-day chart.** They used the mean temperature of a day, so rain ahead of a cold front became
+  summit snow: Sugarloaf showed 28" at the summit over five days in the chart, 15" on the summit card and 13" on the
+  summit's own page. The chart now scales like the card. Over 13 resorts its distance from the summit pages fell from
+  5.8" to 2.0" over five days.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
