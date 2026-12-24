@@ -263,6 +263,12 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({
         </div>
       </div>
 
+      {filtered.length === 0 && (
+        <p role="status" className="rounded-xl border border-slate-800 bg-slate-900/75 px-4 py-6 text-center text-sm text-slate-300">
+          No zone matches these filters. Zones without a current rating are not listed here, and that does not mean they are safe.
+        </p>
+      )}
+
       {/* Zones Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {filtered.map((z) => {

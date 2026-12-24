@@ -245,6 +245,9 @@ Found while reading
   is now rounded to 100 ft. The run hit Open-Meteo's rate limit because I sent it too fast.
 - **Known limit: half-hour time zones.** In India, Nepal, Iran or Newfoundland, Open-Meteo labels each hour 30 to 45 minutes early
   (00:30 in Kashmir reads 00:00). Only custom places are affected, so it was left alone.
+- **Resort search needed exact accents and dots.** "mt baker", "val d'isere", "st anton", "kitzbuhel" and "solden" found no
+  resort. Accents, punctuation, spaces and Mt./Mount no longer matter. Test in `tests/search.test.ts`, tried at both widths.
+- **Avalanche filters that match nothing** left a blank page. It now says so, and that unlisted zones are not necessarily safe.
 
 ## Decisions
 

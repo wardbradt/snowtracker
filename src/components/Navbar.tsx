@@ -10,8 +10,8 @@ import {
   Snowflake,
   X,
 } from 'lucide-react';
-import type { CustomLocationResult, Resort } from '../../shared/types.ts';
-import { RESORTS } from '../../shared/resorts.ts';
+import type { CustomLocationResult } from '../../shared/types.ts';
+import { searchResorts } from '../utils/searchResorts.ts';
 import { searchCustomLocations } from '../api.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { formatElevation } from '../utils/weather.ts';
@@ -48,13 +48,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const mobileInputRef = useRef<HTMLInputElement>(null);
 
   const term = query.trim().toLowerCase();
-  const matchingResorts: Resort[] = term
-    ? RESORTS.filter((r) =>
-        [r.name, r.state, r.country, r.regionLabel, ...(r.searchAliases ?? [])].some((value) =>
-          value.toLowerCase().includes(term)
-        )
-      )
-    : [];
+  const matchingResorts = searchResorts(query);
   const showAllMatches = matchingResorts.some(
     (r) => r.regionLabel.toLowerCase() === term || r.country.toLowerCase() === term
   );
