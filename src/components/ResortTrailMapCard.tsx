@@ -5,6 +5,7 @@ import { Box, Map as MapIcon, Triangle } from 'lucide-react';
 import type { Resort } from '../../shared/types.ts';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
 import { MapLayerNotice, useFailedLayers } from './MapLayerNotice.tsx';
+import { SlopeLegend } from './SlopeLegend.tsx';
 
 type TrailBasemap = 'satellite' | 'topo' | 'dark';
 
@@ -64,7 +65,8 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
             tiles: ['slope-angle://{z}/{x}/{y}'],
             tileSize: 256,
             minzoom: 8,
-            maxzoom: 16,
+            // The elevation tiles end here. MapLibre enlarges the finished colors beyond it.
+            maxzoom: 14,
           },
           pistes: {
             type: 'raster',
@@ -236,21 +238,7 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
       <div className="relative isolate">
         <div ref={containerRef} className="w-full h-[460px] sm:h-[560px]" />
 
-        {showSlope && (
-          <div className="absolute top-3 right-3 z-20 bg-slate-950/90 backdrop-blur-md border border-slate-700 rounded-xl px-3 py-2 text-[10.5px] font-mono-num text-slate-200 shadow-xl space-y-1">
-            <div className="text-[10px] font-sans font-bold uppercase tracking-wider text-rose-300">
-              Slope Angle Shading
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#facc15]" />27–29°</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#f97316]" />30–34°</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#ef4444]" />35–45°</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#a855f7]" />46–50°</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#3b82f6]" />50°+</span>
-            </div>
-            <div className="font-sans text-slate-400">No color: under 27°</div>
-          </div>
-        )}
+        {showSlope && <SlopeLegend mapRef={mapRef} ready={ready} className="top-3 right-3" />}
       </div>
     </div>
   );

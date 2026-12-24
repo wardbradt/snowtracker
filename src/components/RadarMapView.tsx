@@ -30,6 +30,7 @@ import { useUnits } from '../context/UnitsContext.tsx';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
 import { useExpiredCount } from '../utils/useExpiredCount.ts';
 import { MapLayerNotice, useFailedLayers } from './MapLayerNotice.tsx';
+import { SLOPE_MIN_ZOOM, SlopeLegend } from './SlopeLegend.tsx';
 
 type MapMetric = 'report24h' | 'report7d' | 'snow24h' | 'snow5d' | 'snow10d' | 'snow15d' | 'snotelDepth';
 function pinAmount(item: ResortLeaderboardItem, metric: MapMetric) {
@@ -96,7 +97,8 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
         tiles: ['slope-angle://{z}/{x}/{y}'],
         tileSize: 256,
         minzoom: 8,
-        maxzoom: 16,
+        // The elevation tiles end here. MapLibre enlarges the finished colors beyond it.
+        maxzoom: 14,
       },
       'ski-pistes': {
         type: 'raster',
@@ -694,7 +696,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
             : val >= 20
             ? '#0ea5e9'
             : '#334155'
-          : snowHeatColor(metric === 'snow24h' ? val * 2.5 : val);
+          : snowHeatColor(val);
 
       const el = document.createElement('div');
       el.title = `${item.resort.name}: ${labelText}`;
@@ -793,8 +795,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     setShowSlopeAngle((prev) => {
       const next = !prev;
       const map = mapRef.current;
-      if (next && map && map.getZoom() < 8.5) {
-        map.easeTo({ zoom: 10.5, duration: 750 });
+      if (next && map && map.getZoom() < SLOPE_MIN_ZOOM) {
+        map.easeTo({ zoom: SLOPE_MIN_ZOOM + 0.5, duration: 750 });
       }
       return next;
     });
@@ -1037,21 +1039,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         )}
 
         {/* Slope Angle Legend (when active) */}
-        {showSlopeAngle && (
-          <div className="absolute top-14 right-3 sm:right-4 z-20 bg-slate-950/90 backdrop-blur-md border border-slate-700 rounded-xl px-3 py-2 text-[10.5px] font-mono-num text-slate-200 shadow-xl space-y-1">
-            <div className="text-[10px] font-sans font-bold uppercase tracking-wider text-rose-300">
-              Slope Angle (Avy Terrain)
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#facc15]" />27–29°</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#f97316]" />30–34°</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#ef4444]" />35–45°</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#a855f7]" />46–50°</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[#3b82f6]" />50°+</span>
-            </div>
-            <div className="font-sans text-slate-400">No color: under 27°</div>
-          </div>
-        )}
+        {showSlopeAngle && <SlopeLegend mapRef={mapRef} ready={mapReady} className="top-14 right-3 sm:right-4" />}
 
         {/* Radar Playback Bar */}
         {showRadar && radarFrames.length > 0 && (

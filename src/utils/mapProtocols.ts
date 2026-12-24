@@ -148,17 +148,7 @@ export function ensureMapProtocols(): void {
       return { data: await getBlankTilePng() };
     }
 
-    const srcZ = Math.min(z, 14);
-    const scale = Math.pow(2, z - srcZ);
-    const srcX = Math.floor(x / scale);
-    const srcY = Math.floor(y / scale);
-    const maxTile = Math.pow(2, srcZ);
-    const wrappedX = ((srcX % maxTile) + maxTile) % maxTile;
-    if (srcY < 0 || srcY >= maxTile) {
-      return { data: await getBlankTilePng() };
-    }
-
-    const demUrl = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${srcZ}/${wrappedX}/${srcY}.png`;
+    const demUrl = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
     const bmp = await fetchTileImage(demUrl, abortController.signal);
 
     const size = 256;
@@ -168,11 +158,8 @@ export function ensureMapProtocols(): void {
     const sctx = scratch.getContext('2d', { willReadFrequently: true });
     if (!sctx) throw new Error('No canvas for map tiles');
 
-    const subW = bmp.width / scale;
-    const subH = bmp.height / scale;
-    const subX = (x - srcX * scale) * subW;
-    const subY = (y - srcY * scale) * subH;
-    sctx.drawImage(bmp, subX, subY, subW, subH, 0, 0, size, size);
+    // Drawn at its own size, because smoothing the encoded colors would invent heights.
+    sctx.drawImage(bmp, 0, 0);
     bmp.close();
 
     const srcData = sctx.getImageData(0, 0, size, size).data;
