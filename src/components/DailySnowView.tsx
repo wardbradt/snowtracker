@@ -15,6 +15,8 @@ interface DailySnowViewProps {
   reports: DailySnowReport[];
   blogPosts: MeteorologistPost[];
   loading: boolean;
+  error: string | null;
+  onRetry: () => void;
   onSelectResort: (resortId: string) => void;
 }
 
@@ -22,6 +24,8 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
   reports,
   blogPosts,
   loading,
+  error,
+  onRetry,
   onSelectResort,
 }) => {
   const [selectedOffice, setSelectedOffice] = useState<string>('SLC');
@@ -34,6 +38,17 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
         <p className="text-slate-200 font-medium text-sm sm:text-base">
           Fetching live Meteorologist Discussions from {reports.length || 14} NOAA NWS offices & regional ski blogs...
         </p>
+      </div>
+    );
+  }
+
+  if (reports.length === 0 && blogPosts.length === 0) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-12 text-center space-y-4">
+        <p role="alert" className="text-rose-300">{error ?? 'No forecast discussions are available right now.'}</p>
+        <button onClick={onRetry} className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-sm cursor-pointer">
+          Try again
+        </button>
       </div>
     );
   }
@@ -56,6 +71,15 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
           </p>
         </div>
       </div>
+
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+          <span>NWS discussions could not be loaded. {error}</span>
+          <button onClick={onRetry} className="rounded-lg border border-amber-500/40 px-2.5 py-1 font-semibold cursor-pointer">
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* Independent Regional Ski Meteorologist Blogs Strip — Horizontal snap carousel on mobile */}
       {blogPosts.length > 0 && (

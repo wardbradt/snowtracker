@@ -14,7 +14,7 @@ import {
   refreshAllSnapshots,
 } from './services/openMeteo.ts';
 import { fetchDailySnowReports } from './services/nws.ts';
-import { fetchAvalancheZones } from './services/avalanche.ts';
+import { fetchAvalancheReport } from './services/avalanche.ts';
 import { fetchLocalMeteorologistBlogs } from './services/forecasters.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -165,9 +165,9 @@ app.get('/api/daily-snow', async (_req, res) => {
 
 app.get('/api/avalanche', async (_req, res) => {
   try {
-    const { data: zones, updatedAt } = await fetchAvalancheZones();
+    const { data, updatedAt } = await fetchAvalancheReport();
     res.setHeader('Cache-Control', API_CACHE_HEADER);
-    res.json({ zones, generatedAt: new Date(updatedAt).toISOString() });
+    res.json({ ...data, generatedAt: new Date(updatedAt).toISOString() });
   } catch (err) {
     console.error('Avalanche error:', err);
     res.status(500).json({ error: 'Failed to load avalanche forecasts' });

@@ -43,7 +43,7 @@ import {
   fetchNwsAlertsForPoint,
   fetchWinterAlertsByState,
 } from './nws.ts';
-import { fetchAvalancheZones } from './avalanche.ts';
+import { fetchAvalancheReport } from './avalanche.ts';
 import { buildLocalForecasterHub } from './forecasters.ts';
 import {
   computeAspectGuidance,
@@ -1246,12 +1246,12 @@ export async function refreshAllSnapshots(): Promise<{
   const [lb, ds, avy] = await Promise.all([
     fetchLeaderboard(true),
     fetchDailySnowReports(true),
-    fetchAvalancheZones(true),
+    fetchAvalancheReport(true),
   ]);
   return {
     leaderboardCount: lb.data.length,
     dailySnowCount: ds.data.length,
-    avalancheCount: avy.data.length,
+    avalancheCount: avy.data.zones.length,
   };
 }
 

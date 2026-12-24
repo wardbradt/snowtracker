@@ -66,8 +66,6 @@ export interface Resort {
   nwsOffice?: string;
   snotel?: SnotelStationRef;
   secondarySnotels?: SnotelStationRef[];
-  avyCenterId?: string;
-  avyZoneId?: number;
   eawsRegionId?: string;
   avyFallback?: {
     centerName: string;
@@ -339,7 +337,11 @@ export interface AvalancheForecasterBrief {
   color: string;
   bottomLine: string | null;
   weatherDiscussion: string | null;
+  weatherIssuedAt: string | null;
   publishedAt: string | null;
+  expiresAt: string | null;
+  /** Set when the resort is outside the zone and the nearest one is shown instead. */
+  outsideZoneKm: number | null;
   link: string;
 }
 
@@ -502,8 +504,25 @@ export interface DailySnowReport {
   resortIds: string[];
 }
 
+export type AvalancheFeedId = 'us' | 'canada' | 'slf' | 'euregio';
+
+export interface AvalancheFeedStatus {
+  id: AvalancheFeedId;
+  name: string;
+  link: string;
+  /** stale: the feed failed and its last zones are shown. failed: it has no zones to show. */
+  state: 'ok' | 'stale' | 'failed';
+  updatedAt: string | null;
+}
+
+export interface AvalancheReport {
+  zones: AvalancheZone[];
+  feeds: AvalancheFeedStatus[];
+}
+
 export interface AvalancheZone {
   id: string;
+  feed: AvalancheFeedId;
   name: string;
   center: string;
   centerId: string;
@@ -519,7 +538,8 @@ export interface AvalancheZone {
   startDate: string | null;
   endDate: string | null;
   offSeason: boolean;
-  hasWarning: boolean;
+  /** An issued product ("warning", "watch" or "special"). Only the US feed reports these. */
+  warning: string | null;
   geometry: unknown;
 }
 

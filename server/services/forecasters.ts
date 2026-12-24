@@ -1,4 +1,5 @@
 import type {
+  AvalancheFeedId,
   AvalancheForecasterBrief,
   DailyForecastPoint,
   DailySnowReport,
@@ -12,7 +13,7 @@ import type {
 } from '../../shared/types.ts';
 import { cache } from './cache.ts';
 import { fetchDailySnowReports } from './nws.ts';
-import { fetchAvalancheZones } from './avalanche.ts';
+import { AVALANCHE_FEEDS, fetchAvalancheReport, findAvalancheZone } from './avalanche.ts';
 
 const HEADERS = { 'User-Agent': 'SnowTracker/1.0 (open-source prototype)' };
 
@@ -122,95 +123,89 @@ interface AvySingleProduct {
   published_time?: string | null;
 }
 
+async function fetchAvalancheProduct(
+  type: 'forecast' | 'weather',
+  centerId: string,
+  zoneId: string
+): Promise<AvySingleProduct | null> {
+  try {
+    return await cache.getOrSet(`avy:${type}:${centerId}:${zoneId}`, 20 * 60 * 1000, async () => {
+      const res = await fetch(
+        `https://api.avalanche.org/v2/public/product?type=${type}&center_id=${centerId}&zone_id=${zoneId}`,
+        { headers: HEADERS, signal: AbortSignal.timeout(8000) }
+      );
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`api.avalanche.org answered ${res.status}`);
+      return (await res.json()) as AvySingleProduct;
+    });
+  } catch {
+    // These only add text. The rating comes from the zone.
+    return null;
+  }
+}
+
+/** The feed that covers a resort, used to say so when it is down. */
+function feedIdFor(resort: Resort): AvalancheFeedId | null {
+  if (resort.eawsRegionId) return resort.eawsRegionId.startsWith('CH-') ? 'slf' : 'euregio';
+  if (resort.country === 'US') return 'us';
+  return resort.country === 'CA' ? 'canada' : null;
+}
+
 export async function fetchAvalancheForecasterBrief(
   resort: Resort
 ): Promise<AvalancheForecasterBrief | null> {
-  // 1. Live European EAWS (SLF Switzerland / Avalanche.report EUREGIO)
-  if (resort.eawsRegionId) {
-    const zones = await fetchAvalancheZones().then((s) => s.data, () => []);
-    const zone = zones.find((z) => z.id === resort.eawsRegionId);
-    if (zone) {
-      return {
-        centerName: zone.center,
-        zoneName: zone.name,
-        author: null,
-        danger: zone.danger,
-        dangerLevel: zone.dangerLevel,
-        color: zone.color,
-        bottomLine: zone.travelAdvice || null,
-        weatherDiscussion: zone.weatherSummary || null,
-        publishedAt: zone.startDate,
-        link: zone.link,
-      };
-    }
+  const report = await fetchAvalancheReport().then(
+    (s) => s.data,
+    () => null
+  );
+  const located = report && findAvalancheZone(resort, report.zones);
+  if (located) {
+    const { zone, distanceKm } = located;
+    const [forecast, weather] =
+      zone.feed === 'us'
+        ? await Promise.all([
+            fetchAvalancheProduct('forecast', zone.centerId, zone.id),
+            fetchAvalancheProduct('weather', zone.centerId, zone.id),
+          ])
+        : [null, null];
+    const ownWeather = stripHtml(weather?.weather_discussion);
+    return {
+      centerName: zone.center,
+      zoneName: zone.name,
+      author: forecast?.author || weather?.author || null,
+      danger: zone.danger,
+      dangerLevel: zone.dangerLevel,
+      color: zone.color,
+      bottomLine: stripHtml(forecast?.bottom_line) || zone.travelAdvice || null,
+      weatherDiscussion: ownWeather || stripHtml(forecast?.weather_discussion) || zone.weatherSummary || null,
+      weatherIssuedAt: (ownWeather && weather?.published_time) || zone.startDate,
+      publishedAt: zone.startDate,
+      expiresAt: zone.endDate,
+      outsideZoneKm: distanceKm !== null && distanceKm >= 1 ? Math.round(distanceKm) : null,
+      link: zone.link,
+    };
   }
 
-  // 2. US Avalanche.org (NAC)
-  if (resort.avyCenterId && resort.avyZoneId) {
-    const key = `avy:brief:${resort.avyCenterId}:${resort.avyZoneId}`;
-    return cache.getOrSet(key, 20 * 60 * 1000, async () => {
-      try {
-        const [zones, forecastRes, weatherRes] = await Promise.all([
-          fetchAvalancheZones().then((s) => s.data, () => []),
-          fetch(
-            `https://api.avalanche.org/v2/public/product?type=forecast&center_id=${resort.avyCenterId}&zone_id=${resort.avyZoneId}`,
-            { headers: HEADERS, signal: AbortSignal.timeout(8000) }
-          ).catch(() => null),
-          fetch(
-            `https://api.avalanche.org/v2/public/product?type=weather&center_id=${resort.avyCenterId}&zone_id=${resort.avyZoneId}`,
-            { headers: HEADERS, signal: AbortSignal.timeout(8000) }
-          ).catch(() => null),
-        ]);
-
-        const zone = zones.find(
-          (z) =>
-            z.centerId === resort.avyCenterId &&
-            String(z.id) === String(resort.avyZoneId)
-        );
-
-        const forecastJson =
-          forecastRes && forecastRes.ok
-            ? ((await forecastRes.json()) as AvySingleProduct)
-            : null;
-        const weatherJson =
-          weatherRes && weatherRes.ok
-            ? ((await weatherRes.json()) as AvySingleProduct)
-            : null;
-
-        if (!zone && !forecastJson && !weatherJson) return null;
-
-        const bottomLine =
-          stripHtml(forecastJson?.bottom_line) ||
-          zone?.travelAdvice ||
-          null;
-        const weatherDiscussion =
-          stripHtml(weatherJson?.weather_discussion) ||
-          stripHtml(forecastJson?.weather_discussion) ||
-          null;
-
-        return {
-          centerName: zone?.center ?? resort.avyCenterId ?? 'Avalanche Center',
-          zoneName: zone?.name ?? resort.regionLabel,
-          author: forecastJson?.author || weatherJson?.author || null,
-          danger: zone?.danger ?? 'see bulletin',
-          dangerLevel: zone?.dangerLevel ?? -1,
-          color: zone?.color ?? '#64748b',
-          bottomLine,
-          weatherDiscussion,
-          publishedAt:
-            weatherJson?.published_time ??
-            forecastJson?.published_time ??
-            zone?.startDate ??
-            null,
-          link: zone?.link ?? 'https://avalanche.org/',
-        };
-      } catch {
-        return null;
-      }
-    });
+  const feed = AVALANCHE_FEEDS.find((f) => f.id === feedIdFor(resort));
+  if (feed && report?.feeds.find((f) => f.id === feed.id)?.state !== 'ok') {
+    return {
+      centerName: feed.name,
+      zoneName: resort.regionLabel,
+      author: null,
+      danger: 'unavailable',
+      dangerLevel: -1,
+      color: '#475569',
+      bottomLine: `${feed.name} could not be reached, so its rating is unknown. Read the official bulletin before leaving the resort boundary.`,
+      weatherDiscussion: null,
+      weatherIssuedAt: null,
+      publishedAt: null,
+      expiresAt: null,
+      outsideZoneKm: null,
+      link: feed.link,
+    };
   }
 
-  // 3. Official National / Regional Avalanche Center Link Fallback (France BERA, Andorra, Japan)
+  // Official National / Regional Avalanche Center Link Fallback (France BERA, Andorra, Japan)
   if (resort.avyFallback) {
     return {
       centerName: resort.avyFallback.centerName,
@@ -221,7 +216,10 @@ export async function fetchAvalancheForecasterBrief(
       color: '#475569',
       bottomLine: `Consult the official ${resort.avyFallback.centerName} daily snowpack & avalanche bulletin for ${resort.avyFallback.zoneName} before skiing off-piste.`,
       weatherDiscussion: null,
+      weatherIssuedAt: null,
       publishedAt: null,
+      expiresAt: null,
+      outsideZoneKm: null,
       link: resort.avyFallback.link,
     };
   }

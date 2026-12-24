@@ -75,7 +75,9 @@ import {
   weatherCodeLabel,
   windDirectionLabel,
   windUnitSuffix,
+  MI_TO_KM,
 } from '../utils/weather.ts';
+import { currentRating } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
 import { HourlyForecastTable } from './HourlyForecastTable.tsx';
@@ -234,6 +236,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
     localForecasters,
   } = data;
   const wx = weatherCodeLabel(current.weatherCode);
+  const avyBrief = localForecasters.avalancheBrief;
+  const avyRating = avyBrief && currentRating(avyBrief, avyBrief.expiresAt);
 
   // Unit-aware First Chair summary so Metric users don't see hardcoded °F / mph / " / ft
   const firstChairSummaryText =
@@ -1143,57 +1147,67 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Avalanche Center Named Forecaster Brief */}
-            {localForecasters.avalancheBrief && (
+            {avyBrief && avyRating && (
               <div className="rounded-2xl bg-slate-900/85 border border-slate-800 p-5 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                      <ShieldAlert className="w-3.5 h-3.5" /> {localForecasters.avalancheBrief.centerName}
+                      <ShieldAlert className="w-3.5 h-3.5" /> {avyBrief.centerName}
                     </div>
                     <h3 className="text-base font-bold text-white mt-0.5">
-                      {localForecasters.avalancheBrief.zoneName}
-                      {localForecasters.avalancheBrief.author && (
+                      {avyBrief.zoneName}
+                      {avyBrief.author && (
                         <span className="text-xs font-normal text-slate-400 ml-2">
-                          by {localForecasters.avalancheBrief.author}
+                          by {avyBrief.author}
                         </span>
                       )}
                     </h3>
                   </div>
                   <span
                     className="px-2.5 py-1 rounded-lg text-xs font-extrabold uppercase shrink-0"
-                    style={{
-                      backgroundColor: localForecasters.avalancheBrief.color,
-                      color: localForecasters.avalancheBrief.dangerLevel === 2 ? '#0f172a' : '#fff',
-                    }}
+                    style={{ backgroundColor: avyRating.color, color: avyRating.textColor }}
                   >
-                    {localForecasters.avalancheBrief.danger}
+                    {avyRating.label}
                   </span>
                 </div>
 
-                {localForecasters.avalancheBrief.weatherDiscussion && (
+                <p className="text-xs text-slate-400">
+                  {avyBrief.publishedAt && `Issued ${formatClock(avyBrief.publishedAt)}. `}
+                  {avyBrief.expiresAt &&
+                    `${avyRating.expired ? 'This bulletin expired' : 'Valid until'} ${formatClock(avyBrief.expiresAt)}. `}
+                  {avyBrief.outsideZoneKm !== null &&
+                    `${data.resort.name} is outside this forecast area. It is the nearest one, ${units === 'metric' ? `${avyBrief.outsideZoneKm} km` : `${Math.max(1, Math.round(avyBrief.outsideZoneKm / MI_TO_KM))} mi`} away.`}
+                </p>
+
+                {avyBrief.weatherDiscussion && (
                   <div className="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/25 space-y-1">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
                       Local Mountain Weather Discussion
+                      {avyBrief.weatherIssuedAt && (
+                        <span className="font-normal normal-case tracking-normal text-slate-300">
+                          {' '}· issued {formatClock(avyBrief.weatherIssuedAt)}
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">
-                      {localForecasters.avalancheBrief.weatherDiscussion}
+                      {avyBrief.weatherDiscussion}
                     </p>
                   </div>
                 )}
 
-                {localForecasters.avalancheBrief.bottomLine && (
+                {avyBrief.bottomLine && (
                   <div className="space-y-1">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       Forecaster Bottom Line
                     </div>
                     <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-                      {localForecasters.avalancheBrief.bottomLine}
+                      {avyBrief.bottomLine}
                     </p>
                   </div>
                 )}
 
                 <a
-                  href={localForecasters.avalancheBrief.link}
+                  href={avyBrief.link}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-sky-400 hover:text-sky-300"

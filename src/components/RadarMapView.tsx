@@ -23,7 +23,8 @@ import type {
   ResortLeaderboardItem,
 } from '../../shared/types.ts';
 import { getPointElevation } from '../api.ts';
-import { formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
+import { formatClock, formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
+import { currentRating } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
 
@@ -252,6 +253,7 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
 interface RadarMapViewProps {
   leaderboard: ResortLeaderboardItem[];
   avalancheZones: AvalancheZone[];
+  avalancheProblem: string | null;
   radarFrames: RadarFrame[];
   onSelectResort: (resortId: string) => void;
   onSelectCustomLocation: (loc: CustomLocationResult) => void;
@@ -260,6 +262,7 @@ interface RadarMapViewProps {
 export const RadarMapView: React.FC<RadarMapViewProps> = ({
   leaderboard,
   avalancheZones,
+  avalancheProblem,
   radarFrames,
   onSelectResort,
   onSelectCustomLocation,
@@ -317,20 +320,25 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   const avyGeoJson = useMemo<FeatureCollection>(() => {
     const features = avalancheZones
       .filter((z) => Boolean(z.geometry))
-      .map((z) => ({
-        type: 'Feature' as const,
-        properties: {
-          id: z.id,
-          name: z.name,
-          center: z.center,
-          danger: z.danger,
-          dangerLevel: z.dangerLevel,
-          color: z.color || '#64748b',
-          travelAdvice: z.travelAdvice || '',
-          link: z.link,
-        },
-        geometry: z.geometry as Geometry,
-      }));
+      .map((z) => {
+        const rating = currentRating(z, z.endDate);
+        return {
+          type: 'Feature' as const,
+          properties: {
+            id: z.id,
+            name: z.name,
+            center: z.center,
+            danger: rating.label,
+            dangerLevel: rating.level,
+            color: rating.color,
+            textColor: rating.textColor,
+            dates: z.endDate ? `${rating.expired ? 'Expired' : 'Expires'} ${formatClock(z.endDate)}` : '',
+            travelAdvice: (!rating.expired && z.travelAdvice) || '',
+            link: z.link,
+          },
+          geometry: z.geometry as Geometry,
+        };
+      });
     return { type: 'FeatureCollection', features };
   }, [avalancheZones]);
 
@@ -459,15 +467,14 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       const feat = e.features?.[0];
       if (!feat?.properties) return;
       const p = feat.properties as Record<string, string | number>;
-      const dangerColor = String(p.color || '#64748b');
-      const textDark = Number(p.dangerLevel) === 2 ? '#0f172a' : '#ffffff';
       const html = `
         <div style="min-width:210px">
           <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;font-weight:700">${p.center}</div>
           <div style="font-size:14px;font-weight:700;color:#fff;margin-top:2px">${p.name}</div>
-          <div style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;text-transform:uppercase;background:${dangerColor};color:${textDark}">
+          <div style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;text-transform:uppercase;background:${p.color};color:${p.textColor}">
             ${p.danger}
           </div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:4px">${p.dates}</div>
           <p style="font-size:11.5px;color:#cbd5e1;margin-top:8px;line-height:1.4">${String(p.travelAdvice || 'Check official avalanche forecast before entering backcountry terrain.').slice(0, 220)}</p>
           <a href="${p.link}" target="_blank" rel="noreferrer" style="display:inline-block;margin-top:6px;font-size:12px;color:#38bdf8;font-weight:600">
             Official Bulletin →
@@ -975,6 +982,12 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           Avy Zones ({avalancheZones.length})
         </button>
       </div>
+
+      {avalancheProblem && showAvalanche && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+          {avalancheProblem} An area without color is not necessarily safe.
+        </p>
+      )}
 
       {/* Interactive 3D WebGL Map Canvas */}
       <div

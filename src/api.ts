@@ -1,5 +1,5 @@
 import type {
-  AvalancheZone,
+  AvalancheReport,
   CustomLocationResult,
   DailySnowReport,
   ElevationBand,
@@ -98,10 +98,7 @@ export async function getDailySnowReports(): Promise<{
   return fetchJson('/api/daily-snow');
 }
 
-export async function getAvalancheZones(): Promise<{
-  zones: AvalancheZone[];
-  generatedAt: string;
-}> {
+export async function getAvalancheReport(): Promise<AvalancheReport & { generatedAt: string }> {
   return fetchJson('/api/avalanche');
 }
 

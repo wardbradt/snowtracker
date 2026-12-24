@@ -125,7 +125,10 @@ test('forecast snow warns without claiming controls are active', async () => {
 
 test('Little Cottonwood is labeled an estimate and a missing avalanche rating is unknown', () => {
   const base = { hourly: hours(24), nowIndex: 0, alerts: [] };
-  const brief = { centerName: '', zoneName: '', author: null, danger: 'low', dangerLevel: 1, color: '', bottomLine: null, weatherDiscussion: null, publishedAt: null, link: '' };
+  const brief = { centerName: '', zoneName: '', author: null, danger: 'low', dangerLevel: 1, color: '', bottomLine: null, weatherDiscussion: null, publishedAt: null,
+    weatherIssuedAt: null,
+    expiresAt: null,
+    outsideZoneKm: null, link: '' };
   const missing = buildLittleCottonwoodRoadStatus({ ...base, avyBrief: null });
   const unrated = buildLittleCottonwoodRoadStatus({ ...base, avyBrief: { ...brief, dangerLevel: -1 } });
   for (const status of [missing, unrated]) {

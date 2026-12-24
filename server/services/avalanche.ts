@@ -1,5 +1,11 @@
-import type { AvalancheZone } from '../../shared/types.ts';
+import type {
+  AvalancheFeedId,
+  AvalancheFeedStatus,
+  AvalancheReport,
+  AvalancheZone,
+} from '../../shared/types.ts';
 import { cache } from './cache.ts';
+import { distanceToAreaKm } from './geo.ts';
 import { persistentCache, type Snapshot } from './persistentCache.ts';
 
 const USER_AGENT = { 'User-Agent': 'SnowTracker/1.0 (open-source prototype)' };
@@ -21,7 +27,7 @@ interface AvyFeatureCollection {
       start_date?: string | null;
       end_date?: string | null;
       off_season?: boolean;
-      warning?: { product?: unknown };
+      warning?: { product?: string | null };
     };
     geometry: unknown;
   }[];
@@ -59,6 +65,18 @@ interface EuregioBulletin {
   dangerRatings?: CaamlDangerRating[];
   avalancheActivity?: { highlights?: string; comment?: string };
   snowpackStructure?: { comment?: string };
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { headers: USER_AGENT, signal: AbortSignal.timeout(12000) });
+  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** The US feed sends UTC times without saying so ("2026-12-24T13:55:00"). */
+function asUtc(time: string | null | undefined): string | null {
+  if (!time) return null;
+  return /(Z|[+-]\d\d:?\d\d)$/.test(time) ? time : `${time}Z`;
 }
 
 function stripHtmlBasic(html: string | undefined | null): string {
@@ -126,81 +144,70 @@ const FEATURED_EUREGIO_REGIONS: { id: string; labelOverride?: string }[] = [
 ];
 
 async function fetchUsAvalancheZones(): Promise<AvalancheZone[]> {
-  try {
-    const res = await fetch(
-      'https://api.avalanche.org/v2/public/products/map-layer',
-      { headers: USER_AGENT, signal: AbortSignal.timeout(12000) }
-    );
-    if (!res.ok) return [];
-    const data = (await res.json()) as AvyFeatureCollection;
-    return (data.features ?? []).map((f) => ({
-      id: String(f.id),
-      name: f.properties.name,
-      center: f.properties.center,
-      centerId: f.properties.center_id,
-      state: f.properties.state,
-      continent: 'US' as const,
-      danger: f.properties.danger ?? 'no rating',
-      dangerLevel: f.properties.danger_level ?? -1,
-      color: f.properties.color ?? '#94a3b8',
-      travelAdvice: f.properties.travel_advice ?? '',
-      link: f.properties.link ?? f.properties.center_link,
-      centerLink: f.properties.center_link,
-      startDate: f.properties.start_date ?? null,
-      endDate: f.properties.end_date ?? null,
-      offSeason: Boolean(f.properties.off_season),
-      hasWarning: Boolean(f.properties.warning?.product),
-      geometry: f.geometry,
-    }));
-  } catch {
-    return [];
-  }
+  const data = await getJson<AvyFeatureCollection>(
+    'https://api.avalanche.org/v2/public/products/map-layer'
+  );
+  if (!data.features?.length) throw new Error('api.avalanche.org sent no zones');
+  return data.features.map((f) => ({
+    id: String(f.id),
+    feed: 'us',
+    name: f.properties.name,
+    center: f.properties.center,
+    centerId: f.properties.center_id,
+    state: f.properties.state,
+    continent: 'US',
+    danger: f.properties.danger ?? 'no rating',
+    dangerLevel: f.properties.danger_level ?? -1,
+    color: f.properties.color ?? '#94a3b8',
+    travelAdvice: f.properties.travel_advice ?? '',
+    link: f.properties.link ?? f.properties.center_link,
+    centerLink: f.properties.center_link,
+    startDate: asUtc(f.properties.start_date),
+    endDate: asUtc(f.properties.end_date),
+    offSeason: Boolean(f.properties.off_season),
+    warning: f.properties.warning?.product || null,
+    geometry: f.geometry,
+  }));
 }
 
 async function fetchSlfSwitzerlandZones(): Promise<AvalancheZone[]> {
-  try {
-    const res = await fetch('https://aws.slf.ch/api/bulletin/caaml/en/geojson', {
-      headers: USER_AGENT,
-      signal: AbortSignal.timeout(12000),
+  const data = await getJson<{ features?: SlfGeoJsonFeature[] }>(
+    'https://aws.slf.ch/api/bulletin/caaml/en/geojson'
+  );
+  const zones: AvalancheZone[] = [];
+
+  for (const f of data.features ?? []) {
+    const reg = f.properties.regions?.[0];
+    if (!reg || !FEATURED_SLF_REGION_IDS.has(reg.regionID)) continue;
+
+    const { danger, dangerLevel, color } = mapEawsDanger(f.properties.dangerRatings);
+    const problemNote = stripHtmlBasic(f.properties.avalancheProblems?.[0]?.comment);
+    const snowpackNote = stripHtmlBasic(f.properties.snowpackStructure?.comment);
+    const weatherNote = stripHtmlBasic(f.properties.weatherForecast?.comment);
+
+    zones.push({
+      id: reg.regionID,
+      feed: 'slf',
+      name: reg.name,
+      center: 'SLF Switzerland (EAWS)',
+      centerId: 'SLF',
+      state: 'Switzerland',
+      continent: 'Europe',
+      danger,
+      dangerLevel,
+      color,
+      travelAdvice: problemNote || snowpackNote || 'Check official SLF avalanche bulletin.',
+      weatherSummary: weatherNote || snowpackNote || null,
+      link: 'https://www.slf.ch/en/avalanche-bulletin-and-snow-situation.html',
+      centerLink: 'https://www.slf.ch/en/',
+      startDate: f.properties.validTime?.startTime ?? f.properties.publicationTime ?? null,
+      endDate: f.properties.validTime?.endTime ?? null,
+      offSeason: false,
+      warning: null,
+      geometry: f.geometry,
     });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { features?: SlfGeoJsonFeature[] };
-    const zones: AvalancheZone[] = [];
-
-    for (const f of data.features ?? []) {
-      const reg = f.properties.regions?.[0];
-      if (!reg || !FEATURED_SLF_REGION_IDS.has(reg.regionID)) continue;
-
-      const { danger, dangerLevel, color } = mapEawsDanger(f.properties.dangerRatings);
-      const problemNote = stripHtmlBasic(f.properties.avalancheProblems?.[0]?.comment);
-      const snowpackNote = stripHtmlBasic(f.properties.snowpackStructure?.comment);
-      const weatherNote = stripHtmlBasic(f.properties.weatherForecast?.comment);
-
-      zones.push({
-        id: reg.regionID,
-        name: reg.name,
-        center: 'SLF Switzerland (EAWS)',
-        centerId: 'SLF',
-        state: 'Switzerland',
-        continent: 'Europe',
-        danger,
-        dangerLevel,
-        color,
-        travelAdvice: problemNote || snowpackNote || 'Check official SLF avalanche bulletin.',
-        weatherSummary: weatherNote || snowpackNote || null,
-        link: 'https://www.slf.ch/en/avalanche-bulletin-and-snow-situation.html',
-        centerLink: 'https://www.slf.ch/en/',
-        startDate: f.properties.validTime?.startTime ?? f.properties.publicationTime ?? null,
-        endDate: f.properties.validTime?.endTime ?? null,
-        offSeason: dangerLevel < 1,
-        hasWarning: dangerLevel >= 4,
-        geometry: f.geometry,
-      });
-    }
-    return zones;
-  } catch {
-    return [];
   }
+  return zones;
 }
 
 interface EuregioRegionFeature {
@@ -209,88 +216,74 @@ interface EuregioRegionFeature {
 }
 
 async function fetchEuregioGeometries(): Promise<Map<string, unknown>> {
-  return cache.getOrSet('eaws:euregio-geoms:v1', 24 * 60 * 60 * 1000, async () => {
-    const map = new Map<string, unknown>();
-    const urls = [
-      'https://gitlab.com/eaws/eaws-regions/-/raw/master/public/micro-regions/AT-07_micro-regions.geojson.json',
-      'https://gitlab.com/eaws/eaws-regions/-/raw/master/public/micro-regions/IT-32-BZ_micro-regions.geojson.json',
-    ];
-    await Promise.all(
-      urls.map(async (url) => {
-        try {
-          const res = await fetch(url, { headers: USER_AGENT, signal: AbortSignal.timeout(10000) });
-          if (!res.ok) return;
-          const json = (await res.json()) as { features?: EuregioRegionFeature[] };
-          for (const f of json.features ?? []) {
-            const id = f.properties?.id;
-            if (!id || !f.geometry) continue;
-            // Prefer active (end_date === null) geometry if multiple versions exist
-            if (!map.has(id) || f.properties?.end_date === null) {
-              map.set(id, f.geometry);
-            }
-          }
-        } catch {
-          // Non-fatal
-        }
-      })
-    );
-    return map;
-  });
+  const files = ['AT-07', 'IT-32-BZ'].map((region) =>
+    cache.getOrSet(`eaws:regions:${region}`, 24 * 60 * 60 * 1000, () =>
+      getJson<{ features?: EuregioRegionFeature[] }>(
+        `https://gitlab.com/eaws/eaws-regions/-/raw/master/public/micro-regions/${region}_micro-regions.geojson.json`
+      )
+    )
+  );
+  const map = new Map<string, unknown>();
+  // Without a shape a zone is still listed. It is only missing from the map.
+  for (const file of await Promise.allSettled(files)) {
+    if (file.status === 'rejected') continue;
+    for (const f of file.value.features ?? []) {
+      const id = f.properties?.id;
+      if (!id || !f.geometry) continue;
+      // Prefer active (end_date === null) geometry if multiple versions exist
+      if (!map.has(id) || f.properties?.end_date === null) map.set(id, f.geometry);
+    }
+  }
+  return map;
 }
 
 async function fetchEuregioZones(): Promise<AvalancheZone[]> {
-  try {
-    const [res, geomMap] = await Promise.all([
-      fetch('https://static.avalanche.report/bulletins/latest/EUREGIO_en_CAAMLv6.json', {
-        headers: USER_AGENT,
-        signal: AbortSignal.timeout(10000),
-      }),
-      fetchEuregioGeometries(),
-    ]);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { bulletins?: EuregioBulletin[] };
-    const zones: AvalancheZone[] = [];
-    const seen = new Set<string>();
+  const [data, geomMap] = await Promise.all([
+    getJson<{ bulletins?: EuregioBulletin[] }>(
+      'https://static.avalanche.report/bulletins/latest/EUREGIO_en_CAAMLv6.json'
+    ),
+    fetchEuregioGeometries(),
+  ]);
+  const zones: AvalancheZone[] = [];
+  const seen = new Set<string>();
 
-    for (const target of FEATURED_EUREGIO_REGIONS) {
-      const b = (data.bulletins ?? []).find((bul) =>
-        bul.regions?.some((rg) => rg.regionID === target.id)
-      );
-      if (!b || seen.has(target.id)) continue;
-      seen.add(target.id);
+  for (const target of FEATURED_EUREGIO_REGIONS) {
+    const b = (data.bulletins ?? []).find((bul) =>
+      bul.regions?.some((rg) => rg.regionID === target.id)
+    );
+    if (!b || seen.has(target.id)) continue;
+    seen.add(target.id);
 
-      const matchedRegion = b.regions?.find((rg) => rg.regionID === target.id);
-      const { danger, dangerLevel, color } = mapEawsDanger(b.dangerRatings);
-      const highlights = stripHtmlBasic(b.avalancheActivity?.highlights);
-      const activityComment = stripHtmlBasic(b.avalancheActivity?.comment);
-      const snowpack = stripHtmlBasic(b.snowpackStructure?.comment);
-      const isAustria = target.id.startsWith('AT-');
+    const matchedRegion = b.regions?.find((rg) => rg.regionID === target.id);
+    const { danger, dangerLevel, color } = mapEawsDanger(b.dangerRatings);
+    const highlights = stripHtmlBasic(b.avalancheActivity?.highlights);
+    const activityComment = stripHtmlBasic(b.avalancheActivity?.comment);
+    const snowpack = stripHtmlBasic(b.snowpackStructure?.comment);
+    const isAustria = target.id.startsWith('AT-');
 
-      zones.push({
-        id: target.id,
-        name: target.labelOverride ?? matchedRegion?.name ?? target.id,
-        center: 'Avalanche.report EUREGIO (EAWS)',
-        centerId: 'EUREGIO',
-        state: isAustria ? 'Austria' : 'Italy',
-        continent: 'Europe',
-        danger,
-        dangerLevel,
-        color,
-        travelAdvice: [highlights, activityComment].filter(Boolean).join(' ') || 'Check official EUREGIO bulletin.',
-        weatherSummary: snowpack || null,
-        link: 'https://avalanche.report/bulletin/latest',
-        centerLink: 'https://avalanche.report/',
-        startDate: b.validTime?.startTime ?? b.publicationTime ?? null,
-        endDate: b.validTime?.endTime ?? null,
-        offSeason: dangerLevel < 1,
-        hasWarning: dangerLevel >= 4,
-        geometry: geomMap.get(target.id) ?? null,
-      });
-    }
-    return zones;
-  } catch {
-    return [];
+    zones.push({
+      id: target.id,
+      feed: 'euregio',
+      name: target.labelOverride ?? matchedRegion?.name ?? target.id,
+      center: 'Avalanche.report EUREGIO (EAWS)',
+      centerId: 'EUREGIO',
+      state: isAustria ? 'Austria' : 'Italy',
+      continent: 'Europe',
+      danger,
+      dangerLevel,
+      color,
+      travelAdvice: [highlights, activityComment].filter(Boolean).join(' ') || 'Check official EUREGIO bulletin.',
+      weatherSummary: snowpack || null,
+      link: 'https://avalanche.report/bulletin/latest',
+      centerLink: 'https://avalanche.report/',
+      startDate: b.validTime?.startTime ?? b.publicationTime ?? null,
+      endDate: b.validTime?.endTime ?? null,
+      offSeason: false,
+      warning: null,
+      geometry: geomMap.get(target.id) ?? null,
+    });
   }
+  return zones;
 }
 
 interface AvyCanadaProduct {
@@ -302,8 +295,10 @@ interface AvyCanadaProduct {
     title?: string;
     dateIssued?: string;
     validUntil?: string;
+    timezone?: string;
     highlights?: string;
     dangerRatings?: {
+      date?: { value?: string };
       ratings?: {
         alp?: { rating?: { value?: string; display?: string } };
         tln?: { rating?: { value?: string; display?: string } };
@@ -321,8 +316,23 @@ interface AvyCanadaAreaCollection {
   }[];
 }
 
+type CanadaRatingDay = NonNullable<NonNullable<AvyCanadaProduct['report']>['dangerRatings']>[number];
+
+/** Bulletins list one rating per day, and one issued days ago starts with days already past. */
+function canadaRatingsForToday(report: AvyCanadaProduct['report'], now: number): CanadaRatingDay['ratings'] {
+  const days = report?.dangerRatings ?? [];
+  // Swedish short dates are ISO dates, so they compare as text.
+  const localDay = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: report?.timezone || 'America/Vancouver',
+    dateStyle: 'short',
+  });
+  const today = localDay.format(now);
+  const started = days.filter((d) => d.date?.value && localDay.format(new Date(d.date.value)) <= today);
+  return (started.at(-1) ?? days[0])?.ratings;
+}
+
 function mapCanadaDanger(
-  ratingsObj?: NonNullable<NonNullable<AvyCanadaProduct['report']>['dangerRatings']>[number]['ratings']
+  ratingsObj: CanadaRatingDay['ratings']
 ): { danger: string; dangerLevel: number; color: string } {
   const rankMap: Record<string, { level: number; label: string; color: string }> = {
     low: { level: 1, label: 'low', color: '#22c55e' },
@@ -331,7 +341,12 @@ function mapCanadaDanger(
     high: { level: 4, label: 'high', color: '#ef4444' },
     extreme: { level: 5, label: 'extreme', color: '#111827' },
   };
-  let best = { level: -1, label: 'no rating', color: '#94a3b8' };
+  // Unrated bulletins carry their own wording, such as "Early Season" or "No Rating".
+  let best = {
+    level: -1,
+    label: ratingsObj?.alp?.rating?.display?.toLowerCase() || 'no rating',
+    color: '#94a3b8',
+  };
   const vals = [
     ratingsObj?.alp?.rating?.value,
     ratingsObj?.tln?.rating?.value,
@@ -357,92 +372,133 @@ function inferCanadaProvince(title: string, centroid?: [number, number]): string
 }
 
 async function fetchCanadaAvalancheZones(): Promise<AvalancheZone[]> {
-  try {
-    const [prodRes, areasRes] = await Promise.all([
-      fetch('https://api.avalanche.ca/forecasts/en/products', {
-        headers: USER_AGENT,
-        signal: AbortSignal.timeout(12000),
-      }),
-      fetch('https://api.avalanche.ca/forecasts/en/areas', {
-        headers: USER_AGENT,
-        signal: AbortSignal.timeout(12000),
-      }),
-    ]);
-    if (!prodRes.ok) return [];
-    const products = (await prodRes.json()) as AvyCanadaProduct[];
-    const areasJson = areasRes.ok
-      ? ((await areasRes.json()) as AvyCanadaAreaCollection)
-      : { features: [] };
+  const [products, areas] = await Promise.all([
+    getJson<AvyCanadaProduct[]>('https://api.avalanche.ca/forecasts/en/products'),
+    cache
+      .getOrSet('avcan:areas', 24 * 60 * 60 * 1000, () =>
+        getJson<AvyCanadaAreaCollection>('https://api.avalanche.ca/forecasts/en/areas')
+      )
+      // Without a shape a zone is still listed. It is only missing from the map.
+      .catch((): AvyCanadaAreaCollection => ({ features: [] })),
+  ]);
 
-    const areaById = new Map<string, { geometry: unknown; centroid?: [number, number] }>();
-    for (const f of areasJson.features ?? []) {
-      const id = f.id ?? f.properties?.id;
-      if (id && f.geometry) {
-        areaById.set(id, { geometry: f.geometry, centroid: f.properties?.centroid });
-      }
+  const areaById = new Map<string, { geometry: unknown; centroid?: [number, number] }>();
+  for (const f of areas.features ?? []) {
+    const id = f.id ?? f.properties?.id;
+    if (id && f.geometry) {
+      areaById.set(id, { geometry: f.geometry, centroid: f.properties?.centroid });
     }
-
-    const zones: AvalancheZone[] = [];
-    const seen = new Set<string>();
-
-    for (const p of products) {
-      const areaId = p.area?.id;
-      const title = p.report?.title;
-      if (!areaId || !title || seen.has(areaId)) continue;
-      seen.add(areaId);
-
-      const areaMeta = areaById.get(areaId);
-      const { danger, dangerLevel, color } = mapCanadaDanger(
-        p.report?.dangerRatings?.[0]?.ratings
-      );
-      const highlights = stripHtmlBasic(p.report?.highlights);
-
-      zones.push({
-        id: `ca-${areaId.slice(0, 12)}`,
-        name: title,
-        center: 'Avalanche Canada',
-        centerId: 'AvCan',
-        state: inferCanadaProvince(title, areaMeta?.centroid),
-        continent: 'Canada',
-        danger,
-        dangerLevel,
-        color,
-        travelAdvice: highlights || 'Check official Avalanche Canada forecast before heading into backcountry terrain.',
-        link: p.url ?? 'https://avalanche.ca/map',
-        centerLink: 'https://avalanche.ca/',
-        startDate: p.report?.dateIssued ?? null,
-        endDate: p.report?.validUntil ?? null,
-        offSeason: dangerLevel < 1,
-        hasWarning: dangerLevel >= 4,
-        geometry: areaMeta?.geometry ?? null,
-      });
-    }
-    return zones;
-  } catch {
-    return [];
   }
+
+  const zones: AvalancheZone[] = [];
+  const seen = new Set<string>();
+
+  for (const p of products) {
+    const areaId = p.area?.id;
+    const title = p.report?.title;
+    if (!areaId || !title || seen.has(areaId)) continue;
+    seen.add(areaId);
+
+    const areaMeta = areaById.get(areaId);
+    const { danger, dangerLevel, color } = mapCanadaDanger(canadaRatingsForToday(p.report, Date.now()));
+    const highlights = stripHtmlBasic(p.report?.highlights);
+
+    zones.push({
+      id: `ca-${areaId.slice(0, 12)}`,
+      feed: 'canada',
+      name: title,
+      center: 'Avalanche Canada',
+      centerId: 'AvCan',
+      state: inferCanadaProvince(title, areaMeta?.centroid),
+      continent: 'Canada',
+      danger,
+      dangerLevel,
+      color,
+      travelAdvice: highlights || 'Check official Avalanche Canada forecast before heading into backcountry terrain.',
+      link: p.url ?? 'https://avalanche.ca/map',
+      centerLink: 'https://avalanche.ca/',
+      startDate: p.report?.dateIssued ?? null,
+      endDate: p.report?.validUntil ?? null,
+      offSeason: false,
+      warning: null,
+      geometry: areaMeta?.geometry ?? null,
+    });
+  }
+  return zones;
 }
 
-export async function fetchAvalancheZones(force = false): Promise<Snapshot<AvalancheZone[]>> {
-  const loader = async (): Promise<AvalancheZone[]> => {
-    const [usZones, canadaZones, slfZones, euregioZones] = await Promise.all([
-      fetchUsAvalancheZones(),
-      fetchCanadaAvalancheZones(),
-      fetchSlfSwitzerlandZones(),
-      fetchEuregioZones(),
-    ]);
-    const combined = [...usZones, ...canadaZones, ...slfZones, ...euregioZones];
-    if (combined.length === 0) {
-      throw new Error('Failed to load avalanche zones from upstream feeds');
-    }
-    return combined;
-  };
+export const AVALANCHE_FEEDS: {
+  id: AvalancheFeedId;
+  name: string;
+  link: string;
+  load: () => Promise<AvalancheZone[]>;
+}[] = [
+  { id: 'us', name: 'Avalanche.org (US)', link: 'https://avalanche.org/', load: fetchUsAvalancheZones },
+  { id: 'canada', name: 'Avalanche Canada', link: 'https://avalanche.ca/map', load: fetchCanadaAvalancheZones },
+  { id: 'slf', name: 'SLF (Switzerland)', link: 'https://www.slf.ch/en/avalanche-bulletin-and-snow-situation.html', load: fetchSlfSwitzerlandZones },
+  { id: 'euregio', name: 'Avalanche.report (Tyrol)', link: 'https://avalanche.report/bulletin/latest', load: fetchEuregioZones },
+];
 
-  if (force) return persistentCache.forceRefresh('avalanche-v3.json', loader);
+const MAX_REUSE_MS = 48 * 60 * 60 * 1000;
+
+/** Each feed succeeds or fails alone. A failed one keeps its last zones, marked with their age. */
+export async function loadAvalancheReport(previous: AvalancheReport | null): Promise<AvalancheReport> {
+  const now = Date.now();
+  const results = await Promise.allSettled(AVALANCHE_FEEDS.map((feed) => feed.load()));
+  if (results.every((r) => r.status === 'rejected')) throw new Error('No avalanche feed could be loaded');
+
+  const zones: AvalancheZone[] = [];
+  const feeds = AVALANCHE_FEEDS.map(({ id, name, link }, i): AvalancheFeedStatus => {
+    const result = results[i];
+    if (result.status === 'fulfilled') {
+      zones.push(...result.value);
+      return { id, name, link, state: 'ok', updatedAt: new Date(now).toISOString() };
+    }
+    console.warn(`Avalanche feed ${id} failed:`, result.reason instanceof Error ? result.reason.message : result.reason);
+    const updatedAt = previous?.feeds.find((f) => f.id === id)?.updatedAt ?? null;
+    const kept = previous?.zones.filter((z) => z.feed === id) ?? [];
+    if (!updatedAt || kept.length === 0 || now - Date.parse(updatedAt) > MAX_REUSE_MS) {
+      return { id, name, link, state: 'failed', updatedAt: null };
+    }
+    zones.push(...kept);
+    return { id, name, link, state: 'stale', updatedAt };
+  });
+  return { zones, feeds };
+}
+
+export async function fetchAvalancheReport(force = false): Promise<Snapshot<AvalancheReport>> {
+  const name = 'avalanche-v4.json';
+  if (force) return persistentCache.forceRefresh(name, loadAvalancheReport);
   const minute = 60 * 1000;
   return persistentCache.getOrRefresh(
-    'avalanche-v3.json',
+    name,
     { freshMs: 25 * minute, maxStaleMs: 3 * 60 * minute, maxFallbackMs: 24 * 60 * minute },
-    loader
+    loadAvalancheReport
   );
+}
+
+/** Beyond this a neighboring forecast zone says little about the resort. */
+const MAX_NEAREST_ZONE_KM = 35;
+
+/**
+ * Finds a resort's zone by position. Ids can't be stored, because some centers (Colorado's CAIC)
+ * redraw and renumber their zones every day.
+ */
+export function findAvalancheZone(
+  place: { lat: number; lon: number; eawsRegionId?: string },
+  zones: AvalancheZone[]
+): { zone: AvalancheZone; distanceKm: number | null } | null {
+  if (place.eawsRegionId) {
+    const zone = zones.find((z) => z.id === place.eawsRegionId);
+    return zone ? { zone, distanceKm: distanceToAreaKm(place.lat, place.lon, zone.geometry) } : null;
+  }
+  let best: { zone: AvalancheZone; distanceKm: number } | null = null;
+  for (const zone of zones) {
+    const distanceKm = distanceToAreaKm(place.lat, place.lon, zone.geometry);
+    if (distanceKm === null) continue;
+    // Only a few European zones are loaded, so the nearest of those may not be the right neighbor.
+    if (distanceKm > (zone.continent === 'Europe' ? 0 : MAX_NEAREST_ZONE_KM)) continue;
+    if (!best || distanceKm < best.distanceKm) best = { zone, distanceKm };
+  }
+  return best;
 }

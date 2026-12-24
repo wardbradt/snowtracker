@@ -265,7 +265,8 @@ export function buildLittleCottonwoodRoadStatus(params: {
   const { hourly, nowIndex, alerts, avyBrief } = params;
   const forecast = forecastNext12h(hourly, nowIndex);
   const hasWinterWarning = alerts.some((a) => /winter|blizzard|avalanche|snow|\bice\b/i.test(a.event));
-  const dangerLevel = avyBrief && avyBrief.dangerLevel >= 1 ? avyBrief.dangerLevel : null;
+  const expired = Boolean(avyBrief?.expiresAt && Date.parse(avyBrief.expiresAt) < Date.now());
+  const dangerLevel = avyBrief && !expired && avyBrief.dangerLevel >= 1 ? avyBrief.dangerLevel : null;
   const highAvy = dangerLevel !== null && dangerLevel >= 3;
 
   let overallStatus: RoadAccessStatus['overallStatus'];

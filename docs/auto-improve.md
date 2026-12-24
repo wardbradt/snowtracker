@@ -24,8 +24,8 @@ Screenshots of the five main screens at 390 px and 1440 px were taken for compar
 
 Safety and honesty
 1. ~~Road status~~ done
-2. Avalanche: failed regional feeds vanish; unrated zones labeled off-season
-3. Data age: `generatedAt` is response time; offline data is not labeled
+2. ~~Avalanche~~ done
+3. ~~Data age~~ done
 4. Missing weather becomes 0", 26°F, 10 mph; overnight snow is today × 0.65
 5. Invented forecast ranges (±30%, ±25%)
 6. NWS alert feed failure reads as "no alerts"
@@ -53,8 +53,28 @@ Found while reading, not yet confirmed
   After: each resort lists its own roads. Failed, stale (over 60 minutes), out-of-service or missing
   readings show as unknown. Every sensor at a location counts, not only the first. The Little Cottonwood
   card says it is an estimate. Tests: `tests/roads.test.ts`. `tests/` is now typechecked.
+- **Data age.** Before: `generatedAt` was the response time, so 24-hour-old data looked current, and the
+  service worker served offline copies silently. After: a 20-hour-old snapshot with Open-Meteo down shows
+  "Updated Dec 23, 8:48 PM EST · 20 hours old" in amber. With the server unreachable a banner says the data
+  is saved. Failures are never cached as empty data. Tests: `tests/cache.test.ts`, `tests/sw.test.ts`.
+- **Avalanche.** Before: a failed feed's zones vanished; unrated Canadian and Alpine zones said
+  "off-season"; danger 4 was shown as an issued warning; Canadian bulletins always showed their first day
+  (Waterton: Tuesday's rating on Thursday); US times were read as local instead of UTC; expired bulletins
+  kept their rating. Worst, Colorado zone ids were hard-coded although CAIC renumbers its zones daily: on
+  2026-12-24 five of nine Colorado resorts showed another area's rating and three showed none. After: zones
+  are found by the resort's position, which also gives Whistler, Revelstoke, Banff Sunshine and custom pins a
+  rating. Failed and stale feeds are named on the avalanche page, the map and the resort page. Resorts
+  outside the nearest zone say so with the distance. Tests: `tests/avalanche.test.ts`.
+- **Daily Snow and avalanche pages** showed an empty page when loading failed, and Daily Snow retried in an
+  endless loop. Both now show the error with Try again.
 
 ## Decisions
+
+- A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
+  keeps the zones already chosen for Cannon, Bretton Woods and Gore. European zones must contain the resort
+  or be named in `resorts.ts`, because only a few of them are loaded.
+- A failed avalanche feed keeps its last zones for up to 48 hours, labeled with their age. Bulletins also
+  lose their rating once they expire.
 
 - `npm` in the default shell is a broken lazy-load function, so checks call Node 26 directly.
 

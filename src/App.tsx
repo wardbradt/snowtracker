@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  AvalancheZone,
+  AvalancheReport,
   CustomLocationResult,
   DailySnowReport,
   MeteorologistPost,
@@ -9,13 +9,14 @@ import type {
 } from '../shared/types.ts';
 import { RESORT_BY_ID } from '../shared/resorts.ts';
 import {
-  getAvalancheZones,
+  getAvalancheReport,
   getDailySnowReports,
   getForecasterBlogs,
   getLeaderboard,
   getRadarFrames,
   watchDataSource,
 } from './api.ts';
+import { describeFeedProblem } from './utils/avalanche.ts';
 import { Navbar, type ActiveTab } from './components/Navbar.tsx';
 import { LeaderboardView } from './components/LeaderboardView.tsx';
 import { ResortDetailView } from './components/ResortDetailView.tsx';
@@ -41,6 +42,7 @@ const DEFAULT_ALERTS: PowderAlertConfig = {
 const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const BOARD_CACHE_PREFIX = 'wadesnow:cache:leaderboard:';
 const BOARD_CACHE_KEY = BOARD_CACHE_PREFIX + 'v11';
+const NO_ZONES: AvalancheReport['zones'] = [];
 const NOTIF_DEDUPE_MS = 6 * 60 * 60 * 1000;
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -203,9 +205,12 @@ export const App: React.FC = () => {
   const [dailySnow, setDailySnow] = useState<DailySnowReport[]>([]);
   const [blogPosts, setBlogPosts] = useState<MeteorologistPost[]>([]);
   const [loadingDailySnow, setLoadingDailySnow] = useState(false);
+  const [dailySnowError, setDailySnowError] = useState<string | null>(null);
+  const dailySnowRequestedRef = useRef(false);
 
-  const [avyZones, setAvyZones] = useState<AvalancheZone[]>([]);
+  const [avalanche, setAvalanche] = useState<(AvalancheReport & { generatedAt: string }) | null>(null);
   const [loadingAvy, setLoadingAvy] = useState(false);
+  const [avyError, setAvyError] = useState<string | null>(null);
   const avyRequestedRef = useRef(false);
 
   const [radarFrames, setRadarFrames] = useState<RadarFrame[]>([]);
@@ -269,34 +274,40 @@ export const App: React.FC = () => {
     loadLeaderboard();
   }, [loadLeaderboard]);
 
-  // Lazily load Daily Snow + Local Meteorologist Blogs
-  useEffect(() => {
-    if (activeTab === 'daily-snow' && dailySnow.length === 0 && !loadingDailySnow) {
-      setLoadingDailySnow(true);
-      Promise.all([
-        getDailySnowReports().catch(() => ({ reports: [] as DailySnowReport[] })),
-        getForecasterBlogs().catch(() => ({ posts: [] as MeteorologistPost[] })),
-      ])
-        .then(([ds, blogs]) => {
-          setDailySnow(ds.reports);
-          setBlogPosts(blogs.posts);
-        })
-        .finally(() => setLoadingDailySnow(false));
+  const loadDailySnow = useCallback(async () => {
+    dailySnowRequestedRef.current = true;
+    setLoadingDailySnow(true);
+    setDailySnowError(null);
+    const [reports, blogs] = await Promise.allSettled([getDailySnowReports(), getForecasterBlogs()]);
+    if (reports.status === 'fulfilled') {
+      setDailySnow(reports.value.reports);
+    } else {
+      setDailySnowError(reports.reason instanceof Error ? reports.reason.message : 'Failed to load discussions');
+      dailySnowRequestedRef.current = false;
     }
-  }, [activeTab, dailySnow.length, loadingDailySnow]);
+    if (blogs.status === 'fulfilled') setBlogPosts(blogs.value.posts);
+    setLoadingDailySnow(false);
+  }, []);
 
-  // Lazily load Avalanche + Radar when map or avalanche tab opened
-  useEffect(() => {
-    if ((activeTab === 'avalanche' || activeTab === 'map') && !avyRequestedRef.current) {
-      avyRequestedRef.current = true;
-      setLoadingAvy(true);
-      getAvalancheZones()
-        .then((r) => setAvyZones(r.zones))
-        .catch(() => {
-          avyRequestedRef.current = false;
-        })
-        .finally(() => setLoadingAvy(false));
+  const loadAvalanche = useCallback(async () => {
+    avyRequestedRef.current = true;
+    setLoadingAvy(true);
+    setAvyError(null);
+    try {
+      setAvalanche(await getAvalancheReport());
+    } catch (err) {
+      setAvyError(err instanceof Error ? err.message : 'Failed to load avalanche forecasts');
+      avyRequestedRef.current = false;
+    } finally {
+      setLoadingAvy(false);
     }
+  }, []);
+
+  // Load the other tabs' data the first time they are opened. A failed load is tried again on the
+  // next visit or from the page's own button.
+  useEffect(() => {
+    if (activeTab === 'daily-snow' && !dailySnowRequestedRef.current) loadDailySnow();
+    if ((activeTab === 'avalanche' || activeTab === 'map') && !avyRequestedRef.current) loadAvalanche();
     if (activeTab === 'map' && !radarRequestedRef.current) {
       radarRequestedRef.current = true;
       getRadarFrames()
@@ -305,7 +316,7 @@ export const App: React.FC = () => {
           radarRequestedRef.current = false;
         });
     }
-  }, [activeTab]);
+  }, [activeTab, loadDailySnow, loadAvalanche]);
 
   const toggleFavorite = useCallback((resortId: string) => {
     setFavorites((prev) =>
@@ -505,18 +516,32 @@ export const App: React.FC = () => {
             reports={dailySnow}
             blogPosts={blogPosts}
             loading={loadingDailySnow}
+            error={dailySnowError}
+            onRetry={loadDailySnow}
             onSelectResort={handleSelectResort}
           />
         ) : activeTab === 'map' ? (
           <RadarMapView
             leaderboard={leaderboard}
-            avalancheZones={avyZones}
+            avalancheZones={avalanche?.zones ?? NO_ZONES}
+            avalancheProblem={
+              avyError
+                ? 'Avalanche zones could not be loaded.'
+                : avalanche?.feeds.map(describeFeedProblem).filter(Boolean).join(' ') || null
+            }
             radarFrames={radarFrames}
             onSelectResort={handleSelectResort}
             onSelectCustomLocation={handleSelectCustom}
           />
         ) : (
-          <AvalancheView zones={avyZones} loading={loadingAvy} />
+          <AvalancheView
+            zones={avalanche?.zones ?? NO_ZONES}
+            feeds={avalanche?.feeds ?? []}
+            updatedAt={avalanche?.generatedAt ?? null}
+            loading={loadingAvy || !(avalanche || avyError)}
+            error={avyError}
+            onRetry={loadAvalanche}
+          />
         )}
       </main>
 

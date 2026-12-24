@@ -5,25 +5,37 @@ import {
   ExternalLink,
   ShieldAlert,
 } from 'lucide-react';
-import type { AvalancheZone } from '../../shared/types.ts';
+import type { AvalancheFeedStatus, AvalancheZone } from '../../shared/types.ts';
+import { currentRating, describeFeedProblem, warningLabel } from '../utils/avalanche.ts';
+import { formatClock } from '../utils/weather.ts';
+import { DataAge } from './DataAge.tsx';
 
 interface AvalancheViewProps {
   zones: AvalancheZone[];
+  feeds: AvalancheFeedStatus[];
+  updatedAt: string | null;
   loading: boolean;
+  error: string | null;
+  onRetry: () => void;
 }
 
-const DANGER_LABELS: Record<number, { label: string; color: string }> = {
-  5: { label: 'Extreme (5)', color: '#111827' },
-  4: { label: 'High (4)', color: '#ef4444' },
-  3: { label: 'Considerable (3)', color: '#f97316' },
-  2: { label: 'Moderate (2)', color: '#facc15' },
-  1: { label: 'Low (1)', color: '#22c55e' },
-};
-
-export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) => {
+export const AvalancheView: React.FC<AvalancheViewProps> = ({
+  zones: allZones,
+  feeds,
+  updatedAt,
+  loading,
+  error,
+  onRetry,
+}) => {
   const [continentFilter, setContinentFilter] = useState<'ALL' | 'US' | 'Canada' | 'Europe'>('ALL');
   const [stateFilter, setStateFilter] = useState<string>('ALL');
   const [minDanger, setMinDanger] = useState<number>(-1);
+
+  const zones = useMemo(
+    () => allZones.map((z) => ({ ...z, rating: currentRating(z, z.endDate) })),
+    [allZones]
+  );
+  const problems = feeds.map(describeFeedProblem).filter((p) => p !== null);
 
   const continentZones = useMemo(() => {
     if (continentFilter === 'ALL') return zones;
@@ -36,13 +48,13 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
   );
 
   const counts = useMemo(() => {
-    const c = { highPlus: 0, considerable: 0, moderate: 0, low: 0, warnings: 0 };
+    const c = { highPlus: 0, considerable: 0, moderate: 0, low: 0, unrated: 0 };
     for (const z of continentZones) {
-      if (z.hasWarning) c.warnings++;
-      if (z.dangerLevel >= 4) c.highPlus++;
-      else if (z.dangerLevel === 3) c.considerable++;
-      else if (z.dangerLevel === 2) c.moderate++;
-      else if (z.dangerLevel === 1) c.low++;
+      if (z.rating.level >= 4) c.highPlus++;
+      else if (z.rating.level === 3) c.considerable++;
+      else if (z.rating.level === 2) c.moderate++;
+      else if (z.rating.level === 1) c.low++;
+      else c.unrated++;
     }
     return c;
   }, [continentZones]);
@@ -51,10 +63,11 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
     return continentZones
       .filter((z) => {
         if (stateFilter !== 'ALL' && z.state !== stateFilter) return false;
-        if (minDanger > 0 && z.dangerLevel < minDanger) return false;
+        if (minDanger > 0 && z.rating.level < minDanger) return false;
         return true;
       })
-      .sort((a, b) => b.dangerLevel - a.dangerLevel || a.name.localeCompare(b.name));
+      
+      .sort((a, b) => Number(Boolean(b.warning)) - Number(Boolean(a.warning)) || b.rating.level - a.rating.level || a.name.localeCompare(b.name));
   }, [continentZones, stateFilter, minDanger]);
 
   const usCount = useMemo(() => zones.filter((z) => (z.continent ?? 'US') === 'US').length, [zones]);
@@ -66,8 +79,27 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-12 text-center">
         <ShieldAlert className="w-8 h-8 text-amber-400 animate-pulse mx-auto mb-3" />
         <p className="text-slate-200 font-medium">
-          Loading live US & European Avalanche Forecasts (Avalanche.org · SLF · EAWS)...
+          Loading avalanche forecasts for the US, Canada and the Alps...
         </p>
+      </div>
+    );
+  }
+
+  if (zones.length === 0) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-12 text-center space-y-4">
+        <p role="alert" className="text-rose-300">
+          {error ?? 'No avalanche forecasts are available right now.'}
+        </p>
+        <p className="text-sm text-slate-300">
+          This does not mean conditions are safe. Read the official bulletin at{' '}
+          <a href="https://avalanche.org/" target="_blank" rel="noreferrer" className="text-sky-400 underline">avalanche.org</a>,{' '}
+          <a href="https://avalanche.ca/map" target="_blank" rel="noreferrer" className="text-sky-400 underline">avalanche.ca</a> or{' '}
+          <a href="https://www.avalanches.org/" target="_blank" rel="noreferrer" className="text-sky-400 underline">avalanches.org</a>.
+        </p>
+        <button onClick={onRetry} className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-sm cursor-pointer">
+          Try again
+        </button>
       </div>
     );
   }
@@ -86,6 +118,7 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
             Official US (NAC), Canadian (Avalanche Canada), and European (EAWS) 5-level Avalanche Danger ratings. Always read the full bulletin before entering backcountry terrain.
           </p>
+          <DataAge at={updatedAt} className="block text-xs text-slate-400 mt-1" />
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
           <a
@@ -115,6 +148,14 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
         </div>
       </div>
 
+      {problems.length > 0 && (
+        <div role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 space-y-1">
+          {problems.map((p) => (
+            <p key={p}>{p}</p>
+          ))}
+        </div>
+      )}
+
       {/* Danger Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3">
         <div className="p-3 sm:p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30">
@@ -142,9 +183,9 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
           </div>
         </div>
         <div className="p-3 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800 col-span-2 sm:col-span-1 flex sm:block items-center justify-between">
-          <div className="text-xs text-slate-400 font-semibold">Active Warnings</div>
-          <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-amber-300 sm:mt-1">
-            {counts.warnings}
+          <div className="text-xs text-slate-400 font-semibold">No Current Rating</div>
+          <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-white sm:mt-1">
+            {counts.unrated}
           </div>
         </div>
       </div>
@@ -222,7 +263,6 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
       {/* Zones Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {filtered.map((z) => {
-          const dangerMeta = DANGER_LABELS[z.dangerLevel];
           return (
             <div
               key={z.id}
@@ -241,34 +281,36 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({ zones, loading }) 
                   <span
                     className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold uppercase shrink-0"
                     style={{
-                      backgroundColor: z.color || '#334155',
-                      color: z.dangerLevel === 2 ? '#0f172a' : '#ffffff',
+                      backgroundColor: z.rating.color,
+                      color: z.rating.textColor,
                     }}
                   >
-                    {dangerMeta?.label ?? z.danger}
+                    {z.rating.label}
                   </span>
                 </div>
 
-                {z.hasWarning && (
+                {z.warning && !z.rating.expired && (
                   <div className="mt-2.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-xs font-bold text-rose-300 flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    Active Avalanche Warning / Watch
+                    {warningLabel(z.warning)}
                   </div>
                 )}
 
                 <p className="text-xs text-slate-300 mt-3 leading-relaxed">
-                  {z.travelAdvice || 'No active danger rating issued for this period.'}
+                  {z.rating.expired
+                    ? 'This bulletin has expired and no newer one was found. Check the full bulletin.'
+                    : z.travelAdvice || 'No active danger rating issued for this period.'}
                 </p>
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-[11px]">
-                <span className="text-slate-500 font-mono-num flex items-center gap-1">
+                <span className="text-slate-400 font-mono-num flex items-center gap-1">
                   <Clock className="w-3 h-3" />
                   {z.endDate
-                    ? `Exp ${new Date(z.endDate).toLocaleDateString([], { month: 'short', day: 'numeric' })}`
+                    ? `${z.rating.expired ? 'Expired' : 'Expires'} ${formatClock(z.endDate)}`
                     : z.offSeason
                     ? 'Off-season'
-                    : 'Current'}
+                    : 'No dates given'}
                 </span>
                 <a
                   href={z.link}
