@@ -26,12 +26,12 @@ Safety and honesty
 1. ~~Road status~~ done
 2. ~~Avalanche~~ done
 3. ~~Data age~~ done
-4. Missing weather becomes 0", 26°F, 10 mph; overnight snow is today × 0.65
-5. Invented forecast ranges (±30%, ±25%)
+4. ~~Missing weather becomes 0", 26°F, 10 mph; overnight snow is today × 0.65~~ done
+5. ~~Invented forecast ranges (±30%, ±25%)~~ done
 6. NWS alert feed failure reads as "no alerts"
 
 Accuracy
-7. Leaderboard 24h/48h totals include hours already past
+7. ~~Leaderboard 24h/48h totals include hours already past~~ done
 8. Backtest model weights, snow ratios and summit multipliers
 
 Reliability and speed
@@ -40,7 +40,6 @@ Reliability and speed
 11. "PWA Push Notifications" only fire while the app is open
 
 Found while reading, not yet confirmed
-- Summit 5-day total can be lower than mid-mountain (Snowbird, 2026-12-24: 5.3" vs 5.5")
 - Server-written sentences use inches, °F and mph for metric users
 
 ## Done
@@ -67,6 +66,15 @@ Found while reading, not yet confirmed
   outside the nearest zone say so with the distance. Tests: `tests/avalanche.test.ts`.
 - **Daily Snow and avalanche pages** showed an empty page when loading failed, and Daily Snow retried in an
   endless loop. Both now show the error with Try again.
+- **Missing weather, ranges and the 24h/48h totals.** Before: hours and days without data became 0", 25°F and
+  10 mph; missing current conditions became 26°F; "overnight" was today's snow × 0.65; ranges were ±25% or
+  ±30% when too few models had data; the leaderboard's 24h and 48h totals started at midnight. After: missing
+  values stay empty and show "—", a range needs two models, overnight is the 16 hours from 4 PM to 8 AM, and
+  the totals start at the current hour. Alerts ignore missing totals. Measured on all 83 resorts on
+  2026-12-24: the 24h total moved by 3.7" on average and the 48h total by 1.8"; the 5-day total by 0.08".
+  Crystal Mountain at 2 PM went from 17.1" to 3.1" for the next 24 hours: GFS and ECMWF had 10 to 11" of the
+  old figure falling before 2 PM. The base/mid/summit rows now scale from one forecast, so Snowbird's summit
+  (6.3") is no longer below mid-mountain (5.6"). Tests: `tests/missing-weather.test.ts`.
 
 ## Decisions
 
@@ -76,6 +84,9 @@ Found while reading, not yet confirmed
 - A failed avalanche feed keeps its last zones for up to 48 hours, labeled with their age. Bulletins also
   lose their rating once they expire.
 
+- The leaderboard's hourly split follows the models' own hourly snowfall, scaled to the daily blend, so the
+  24h, 48h and 5-day figures agree with each other.
+- A detail page needs data for the current hour and today. Without it the page shows an error with Try again.
 - `npm` in the default shell is a broken lazy-load function, so checks call Node 26 directly.
 
 ## Rejected ideas

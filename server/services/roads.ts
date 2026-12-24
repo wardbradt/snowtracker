@@ -180,7 +180,8 @@ export function summarizeCorridor(
 }
 
 function forecastNext12h(hourly: HourlyForecastPoint[], nowIndex: number): RoadAccessStatus['forecast'] {
-  const next12 = hourly.slice(nowIndex, nowIndex + 12);
+  // Snowfall is stamped at the end of its hour, so the current stamp is already past.
+  const next12 = hourly.slice(nowIndex + 1, nowIndex + 13);
   if (next12.length < 12) return null;
   return {
     snow12hIn: round1(next12.reduce((a, h) => a + h.snowIn, 0)),

@@ -6,6 +6,7 @@ import type {
   Resort,
   SnotelData,
 } from '../../shared/types.ts';
+import { completeSum } from '../../shared/weatherExplorer.ts';
 import { round1 } from './snowEngine.ts';
 
 function compassFromDeg(deg: number): string {
@@ -26,7 +27,7 @@ export function computeFirstChairBrief(params: {
   nowIndex: number;
   resort: Resort;
   snotel: SnotelData | null;
-}): FirstChairBrief {
+}): FirstChairBrief | null {
   const { hourly, nowIndex, resort, snotel } = params;
   const current = hourly[nowIndex] ?? hourly[0];
   const currentHour = Number(current.time.slice(11, 13));
@@ -43,17 +44,17 @@ export function computeFirstChairBrief(params: {
   const fc = hourly[firstChairIdx] ?? current;
   const isToday = fc.time.slice(0, 10) === current.time.slice(0, 10);
 
-  // Overnight window: 4 PM (16:00) prior to firstChairIdx through 8 AM (08:00)
-  const start4pmIdx = Math.max(0, firstChairIdx - 17);
-  const end8amIdx = Math.max(start4pmIdx, firstChairIdx - 1);
-  let overnightSnow = 0;
-  for (let i = start4pmIdx; i <= end8amIdx; i++) {
-    overnightSnow += hourly[i]?.snowIn ?? 0;
-  }
-  overnightSnow = round1(overnightSnow);
+  // 4 PM to 8 AM. Snowfall is stamped at the end of its hour, so that is the 16 stamps up to 08:00.
+  const overnight = completeSum(
+    hourly.slice(Math.max(0, firstChairIdx - 16), firstChairIdx).map((h) => h.snowIn),
+    16
+  );
+  if (overnight === null) return null;
+  const overnightSnow = round1(overnight);
 
   let visibilityLabel: FirstChairBrief['visibilityLabel'] = 'Partly Cloudy';
-  if (fc.snowIn >= 0.2 || fc.weatherCode >= 71) visibilityLabel = 'Storm / Low Vis';
+  if (fc.snowIn >= 0.2 || (fc.weatherCode ?? 0) >= 71) visibilityLabel = 'Storm / Low Vis';
+  else if (fc.cloudCoverPct === null) visibilityLabel = 'Visibility unknown';
   else if (fc.cloudCoverPct >= 80) visibilityLabel = 'Flat Light / Overcast';
   else if (fc.cloudCoverPct <= 30) visibilityLabel = 'Bluebird / Clear';
 
@@ -388,11 +389,12 @@ export function computeAspectGuidance(params: {
   resort: Resort;
   hourly: HourlyForecastPoint[];
   nowIndex: number;
-}): AspectGuidance {
+}): AspectGuidance | null {
   const { resort, hourly, nowIndex } = params;
   const slice = hourly.slice(nowIndex, nowIndex + 36);
   const snowyHours = slice.filter((h) => h.snowIn >= 0.05);
-  const target = snowyHours.length > 0 ? snowyHours : slice.slice(0, 12);
+  const target = (snowyHours.length > 0 ? snowyHours : slice.slice(0, 12)).filter((h) => h.windDirDeg !== null);
+  if (target.length === 0) return null;
 
   // Average wind vector
   let sinSum = 0;
@@ -401,7 +403,7 @@ export function computeAspectGuidance(params: {
   let minTemp = 99;
   let avgSnowLvl = 0;
   for (const h of target) {
-    const rad = (h.windDirDeg * Math.PI) / 180;
+    const rad = (h.windDirDeg! * Math.PI) / 180;
     sinSum += Math.sin(rad);
     cosSum += Math.cos(rad);
     if (h.tempF > maxTemp) maxTemp = h.tempF;

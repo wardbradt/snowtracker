@@ -66,6 +66,7 @@ import {
   formatShortDate,
   formatSnow,
   formatSnowInt,
+  formatSnowRange,
   formatTemp,
   formatWind,
   formatWindShort,
@@ -241,8 +242,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
 
   // Unit-aware First Chair summary so Metric users don't see hardcoded °F / mph / " / ft
   const firstChairSummaryText =
-    units === 'imperial'
-      ? firstChair.summary
+    !firstChair || units === 'imperial'
+      ? firstChair?.summary
       : `${formatSnow(firstChair.overnightForecastSnowIn, units)} overnight refill (4 PM → 8 AM) · ${firstChair.visibilityLabel} · ${formatTemp(firstChair.firstChairTempF, units)} and gusts to ${formatWind(firstChair.firstChairGustMph, units)} at 9 AM (snow line ${formatElevation(firstChair.firstChairSnowLevelFt, units)}).`;
 
   const hourly72 = hourly.slice(0, 72).map((h) => ({
@@ -475,6 +476,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
       )}
 
       {/* 5:30 AM First Chair Quick Call Strip */}
+      {firstChair && (
       <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-sky-950/40 border border-slate-800 p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -515,6 +517,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Top KPI Cards — Balanced 2-col grid on mobile (no orphan cards), 6-col on desktop */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-2.5 sm:gap-3">
@@ -522,7 +525,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           <div className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
             Next 24h
           </div>
-          <div className={`text-2xl font-extrabold font-mono-num mt-1 ${snowTextClass(totals.next24hIn * 2)}`}>
+          <div className={`text-2xl font-extrabold font-mono-num mt-1 ${snowTextClass(totals.next24hIn === null ? null : totals.next24hIn * 2)}`}>
             {formatSnow(totals.next24hIn, units, true)}
           </div>
           <div className="text-xs text-slate-500 mt-1 font-mono-num">
@@ -535,19 +538,21 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             <span className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-sky-300 font-semibold">
               5-Day APEX
             </span>
-            <span
-              className={`text-[10px] px-1.5 py-0.5 rounded border ${confidenceBadgeClass(
-                data.confidence5d
-              )}`}
-            >
-              {data.confidence5d}
-            </span>
+            {data.confidence5d && (
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded border ${confidenceBadgeClass(
+                  data.confidence5d
+                )}`}
+              >
+                {data.confidence5d}
+              </span>
+            )}
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold font-mono-num text-cyan-300 mt-1">
             {formatSnow(totals.next5dIn, units, true)}
           </div>
           <div className="text-[11px] sm:text-xs text-slate-400 mt-0.5 font-mono-num">
-            {formatSnow(totals.next5dMinIn, units, true)}–{formatSnow(totals.next5dMaxIn, units, true)}
+            {formatSnowRange(totals.next5dMinIn, totals.next5dMaxIn, units)}
           </div>
         </div>
 
@@ -555,10 +560,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           <div className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
             10d / 15d Forecast
           </div>
-          <div className={`text-2xl font-extrabold font-mono-num mt-1 ${snowTextClass(totals.next10dIn * 0.7)}`}>
+          <div className={`text-2xl font-extrabold font-mono-num mt-1 ${snowTextClass(totals.next10dIn === null ? null : totals.next10dIn * 0.7)}`}>
             {formatSnow(totals.next10dIn, units, true)}
             <span className="text-sm font-bold text-amber-300 ml-1">
-              /{formatSnowInt(totals.next15dIn ?? totals.next10dIn, units)}
+              /{formatSnowInt(totals.next15dIn, units)}
             </span>
           </div>
           <div className="text-xs text-indigo-300 mt-1 font-mono-num">
@@ -584,7 +589,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               {convertWind(current.windMph, units)}g{formatWindShort(current.windGustMph, units)} {windDirectionLabel(current.windDirDeg)}
             </div>
             <div className="text-sky-300 truncate">
-              RH {current.humidityPct}% · {aspectGuidance.snowLineStatus}
+              RH {current.humidityPct}%{aspectGuidance && ` · ${aspectGuidance.snowLineStatus}`}
             </div>
           </div>
         </div>
@@ -594,27 +599,31 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             <span className="text-[10.5px] sm:text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
               5-Day Powder Quality (Wet-Bulb SLR)
             </span>
-            <span className="text-xs font-mono-num font-bold text-cyan-300 shrink-0">
-              {data.powderQuality5d.avgSlr}:1 SLR
-            </span>
-          </div>
-          <div className="flex items-center gap-2 mt-1.5">
-            <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: data.powderQuality5d.color }}
-            />
-            <span className="text-base font-bold text-white">
-              {data.powderQuality5d.label}
-            </span>
-            {data.powderQuality5d.score > 0 && (
-              <span className="text-xs font-mono-num text-slate-400">
-                ({data.powderQuality5d.score}/100)
+            {data.powderQuality5d && (
+              <span className="text-xs font-mono-num font-bold text-cyan-300 shrink-0">
+                {data.powderQuality5d.avgSlr}:1 SLR
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-400 mt-1 line-clamp-2">
-            {data.powderQuality5d.summary}
-          </p>
+          {data.powderQuality5d ? (
+            <>
+              <div className="flex items-center gap-2 mt-1.5">
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: data.powderQuality5d.color }}
+                />
+                <span className="text-base font-bold text-white">{data.powderQuality5d.label}</span>
+                {data.powderQuality5d.score > 0 && (
+                  <span className="text-xs font-mono-num text-slate-400">
+                    ({data.powderQuality5d.score}/100)
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 mt-1 line-clamp-2">{data.powderQuality5d.summary}</p>
+            </>
+          ) : (
+            <p className="text-xs text-slate-400 mt-1.5">Not available without a full 5-day forecast.</p>
+          )}
         </div>
       </div>
 
@@ -760,7 +769,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                         {formatSnow(d.snowIn, units, true)}
                       </div>
                       <div className="text-[10px] font-mono-num text-slate-500 mb-1.5">
-                        {formatSnow(d.snowMinIn, units, true)}–{formatSnow(d.snowMaxIn, units, true)}
+                        {formatSnowRange(d.snowMinIn, d.snowMaxIn, units)}
                       </div>
                       <div className="w-full h-14 bg-slate-900 rounded-md flex items-end p-1">
                         <div
@@ -1076,6 +1085,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               )}
 
               {/* Aspect Wind-Loading & Surface Guidance */}
+              {aspectGuidance && (
               <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3">
                 <h2 className="text-base font-bold text-white flex items-center gap-2">
                   <Compass className="w-4 h-4 text-cyan-400" /> Aspect Wind-Loading & Surface Guide
@@ -1096,6 +1106,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">{aspectGuidance.surfaceNote}</p>
               </div>
+              )}
             </div>
           </div>
 

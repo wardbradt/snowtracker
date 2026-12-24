@@ -708,9 +708,11 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           <div><div style="font-size:10px;color:#64748b">5-Day</div><div style="font-size:13px;font-weight:800;color:#22d3ee">${formatSnow(item.snow5dIn, units, true)}</div></div>
           <div><div style="font-size:10px;color:#64748b">15-Day</div><div style="font-size:13px;font-weight:700;color:#fbbf24">${formatSnow(item.snow15dIn, units, true)}</div></div>
         </div>
-        <div style="margin-top:8px;font-size:11px;color:#cbd5e1">
-          Quality: <strong>${item.powderQuality.label}</strong> (${item.powderQuality.avgSlr}:1)
-        </div>
+        ${
+          item.powderQuality
+            ? `<div style="margin-top:8px;font-size:11px;color:#cbd5e1">Quality: <strong>${item.powderQuality.label}</strong> (${item.powderQuality.avgSlr}:1)</div>`
+            : ''
+        }
       `;
 
       if (metric === 'report24h' || metric === 'report7d') {

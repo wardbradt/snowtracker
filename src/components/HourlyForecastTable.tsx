@@ -227,7 +227,7 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                     {formatElevationShort(h.snowLevelFt, units)}
                   </td>
                   <td className="py-2 px-2.5 text-right text-slate-400">
-                    {h.cloudCoverPct}%
+                    {h.cloudCoverPct === null ? '—' : `${h.cloudCoverPct}%`}
                   </td>
                 </tr>
               );

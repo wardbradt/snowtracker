@@ -17,6 +17,7 @@ import {
   watchDataSource,
 } from './api.ts';
 import { describeFeedProblem } from './utils/avalanche.ts';
+import { formatSnow } from './utils/weather.ts';
 import { Navbar, type ActiveTab } from './components/Navbar.tsx';
 import { LeaderboardView } from './components/LeaderboardView.tsx';
 import { ResortDetailView } from './components/ResortDetailView.tsx';
@@ -41,7 +42,7 @@ const DEFAULT_ALERTS: PowderAlertConfig = {
 };
 const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const BOARD_CACHE_PREFIX = 'wadesnow:cache:leaderboard:';
-const BOARD_CACHE_KEY = BOARD_CACHE_PREFIX + 'v11';
+const BOARD_CACHE_KEY = BOARD_CACHE_PREFIX + 'v12';
 const NO_ZONES: AvalancheReport['zones'] = [];
 const NOTIF_DEDUPE_MS = 6 * 60 * 60 * 1000;
 
@@ -361,7 +362,7 @@ export const App: React.FC = () => {
       if (now - lastSent < NOTIF_DEDUPE_MS) continue;
 
       new Notification(`❄️ Powder Alert: ${item.resort.name}`, {
-        body: `${item.snow48hIn}" / 48h · ${item.snow5dIn}" / 5d (${evalRes.reasons.join(', ')})`,
+        body: `${formatSnow(item.snow48hIn)} / 48h · ${formatSnow(item.snow5dIn)} / 5d (${evalRes.reasons.join(', ')})`,
         icon: '/icon.svg',
       });
       notifiedMap[item.resort.id] = now;

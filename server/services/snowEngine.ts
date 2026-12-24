@@ -3,6 +3,7 @@ import type {
   DailyForecastPoint,
   HourlyForecastPoint,
   ModelSummary,
+  Confidence,
   PowderQuality,
   Resort,
   WeatherModelId,
@@ -370,9 +371,9 @@ export function computePowderQuality(params: {
   };
 }
 
-export function computeConfidence(values: number[]): 'High' | 'Medium' | 'Low' {
+export function computeConfidence(values: number[]): Confidence | null {
   const valid = values.filter((v) => Number.isFinite(v));
-  if (valid.length < 2) return 'Medium';
+  if (valid.length < 2) return null;
   const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
   if (mean < 0.8) return 'High';
   const variance =
@@ -382,6 +383,12 @@ export function computeConfidence(values: number[]): 'High' | 'Medium' | 'Low' {
   if (cv <= 0.25 || std <= 1.2) return 'High';
   if (cv <= 0.50 || std <= 3.0) return 'Medium';
   return 'Low';
+}
+
+/** The lowest and highest model. One model alone has no spread to show. */
+export function modelRange(totals: number[]): { min: number | null; max: number | null } {
+  if (totals.length < 2) return { min: null, max: null };
+  return { min: round1(Math.min(...totals)), max: round1(Math.max(...totals)) };
 }
 
 export function round1(n: number): number {
@@ -410,7 +417,11 @@ function getSeries(
 }
 
 /**
- * Core APEX Blend Engine (v2 with Wet-Bulb Snow Level & Kuchera SLR):
+ * Core APEX Blend Engine (v2 with Wet-Bulb Snow Level & Kuchera SLR).
+ *
+ * Hours and days that no model covers are left out instead of being filled in. The hours returned
+ * run without gaps around `nowIndex`, and the days run without gaps from today. Throws when there
+ * is no data for right now or for today.
  */
 export function buildApexForecast(params: {
   hourly: OpenMeteoHourlyPayload;
@@ -419,6 +430,8 @@ export function buildApexForecast(params: {
   profile?: ModelProfile;
 }): {
   hourlyPoints: HourlyForecastPoint[];
+  /** Position of the current hour in `hourlyPoints`. */
+  nowIndex: number;
   dailyPoints: DailyForecastPoint[];
   modelSummaries: ModelSummary[];
 } {
@@ -437,7 +450,7 @@ export function buildApexForecast(params: {
     jma_seamless: [],
   };
 
-  const hourlyPoints: HourlyForecastPoint[] = [];
+  const points: (HourlyForecastPoint | null)[] = [];
   let cumulativeSnow = 0;
 
   for (let i = 0; i < times.length; i++) {
@@ -499,11 +512,9 @@ export function buildApexForecast(params: {
         maxGust = g;
       }
 
-      if (p !== null && p !== undefined && t !== null && t !== undefined) {
-        const windVal = w ?? 10;
-        const rhVal = rh ?? 78;
-        const tw = computeWetBulbF(t, rhVal);
-        const slr = computeDynamicSLR(tw, windVal);
+      if (p != null && t != null && rh != null && w != null) {
+        const tw = computeWetBulbF(t, rh);
+        const slr = computeDynamicSLR(tw, w);
         const snowFrac = computeSnowFraction(tw);
         const slrSnow = p * snowFrac * slr;
         const nativeSnow = rs !== null && rs !== undefined ? rs : slrSnow;
@@ -537,20 +548,24 @@ export function buildApexForecast(params: {
       }
     }
 
-    const tempF = tempWeightSum > 0 ? weightedTemp / tempWeightSum : 25;
-    const humidityPct = rhWeightSum > 0 ? weightedRh / rhWeightSum : 75;
+    if (!(tempWeightSum > 0 && rhWeightSum > 0 && windWeightSum > 0 && precipWeightSum > 0)) {
+      points.push(null);
+      continue;
+    }
+    const tempF = weightedTemp / tempWeightSum;
+    const humidityPct = weightedRh / rhWeightSum;
     const wetBulbF = computeWetBulbF(tempF, humidityPct);
-    const windMph = windWeightSum > 0 ? weightedWind / windWeightSum : 10;
+    const windMph = weightedWind / windWeightSum;
     const feelsLikeF = computeFeelsLikeF(tempF, windMph);
-    const precipIn = precipWeightSum > 0 ? weightedPrecip / precipWeightSum : 0;
+    const precipIn = weightedPrecip / precipWeightSum;
     const precipProbPct =
       popWeightSum > 0
         ? Math.round(weightedPop / popWeightSum)
         : precipModelCount > 0
         ? Math.round((wetModelCount / precipModelCount) * 100)
         : null;
-    const snowIn = weightSum > 0 ? weightedSnow / weightSum : 0;
-    const rawModelSnowIn = weightSum > 0 ? weightedRawSnow / weightSum : 0;
+    const snowIn = weightedSnow / weightSum;
+    const rawModelSnowIn = weightedRawSnow / weightSum;
     const slr = computeDynamicSLR(wetBulbF, windMph);
     const snowFrac = computeSnowFraction(wetBulbF);
     const rainIn = precipIn * (1 - snowFrac);
@@ -578,16 +593,16 @@ export function buildApexForecast(params: {
       Math.round((Math.max(0, freezingLevelFt - 900) * 0.45 + wetBulbSnowLevelFt * 0.55) / 100) * 100
     );
 
-    const windDirDeg = pickFirstValid('wind_direction_10m') ?? 270;
-    const cloudCoverPct = pickFirstValid('cloud_cover') ?? 50;
-    const weatherCode = pickFirstValid('weather_code') ?? 0;
+    const windDirDeg = pickFirstValid('wind_direction_10m');
+    const cloudCoverPct = pickFirstValid('cloud_cover');
+    const weatherCode = pickFirstValid('weather_code');
 
-    // Accumulate forward from current local hour
-    if (i >= nowIndex) {
+    // Snowfall is stamped at the end of its hour, so the current stamp is already past.
+    if (i > nowIndex) {
       cumulativeSnow += snowIn;
     }
 
-    hourlyPoints.push({
+    points.push({
       time: times[i],
       tempF: round1(tempF),
       feelsLikeF,
@@ -600,15 +615,22 @@ export function buildApexForecast(params: {
       slr: round1(slr),
       windMph: round1(windMph),
       windGustMph: round1(Math.max(windMph, maxGust)),
-      windDirDeg: Math.round(windDirDeg),
+      windDirDeg: windDirDeg === null ? null : Math.round(windDirDeg),
       freezingLevelFt,
       snowLevelFt,
-      cloudCoverPct: Math.round(cloudCoverPct),
+      cloudCoverPct: cloudCoverPct === null ? null : Math.round(cloudCoverPct),
       humidityPct: Math.round(humidityPct),
-      weatherCode: Math.round(weatherCode),
-      cumulativeSnowIn: i >= nowIndex ? round1(cumulativeSnow) : 0,
+      weatherCode,
+      cumulativeSnowIn: i > nowIndex ? round1(cumulativeSnow) : 0,
     });
   }
+
+  if (!points[nowIndex]) throw new Error('No weather model has data for the current hour');
+  let first = nowIndex;
+  let end = nowIndex + 1;
+  while (first > 0 && points[first - 1]) first--;
+  while (end < points.length && points[end]) end++;
+  const hourlyPoints = points.slice(first, end).filter((p) => p !== null);
 
   // Group hourly points into days (YYYY-MM-DD)
   const dayIndicesMap = new Map<string, number[]>();
@@ -620,9 +642,13 @@ export function buildApexForecast(params: {
   }
 
   const dailyPoints: DailyForecastPoint[] = [];
+  const today = times[nowIndex].slice(0, 10);
 
   for (const [date, indices] of dayIndicesMap.entries()) {
-    if (indices.length < 6) continue;
+    if (date < today) continue;
+    const dayHours = indices.map((i) => points[i]).filter((p) => p !== null);
+    // Stop at the first day with missing hours, so totals never skip over a day.
+    if (dayHours.length !== indices.length || dayHours.length < 23) break;
 
     let snowIn = 0;
     let amSnowIn = 0;
@@ -638,10 +664,9 @@ export function buildApexForecast(params: {
     let slrWeightedSum = 0;
     let slrWeightTotal = 0;
     let tempSnowWeighted = 0;
-    let worstCode = 0;
+    let worstCode: number | null = null;
 
-    for (const idx of indices) {
-      const h = hourlyPoints[idx];
+    for (const h of dayHours) {
       const hourNum = Number(h.time.slice(11, 13));
       snowIn += h.snowIn;
       if (hourNum >= 6 && hourNum < 12) amSnowIn += h.snowIn;
@@ -660,7 +685,7 @@ export function buildApexForecast(params: {
         tempSnowWeighted += h.wetBulbF * h.snowIn;
         slrWeightTotal += h.snowIn;
       }
-      if (h.weatherCode > worstCode) worstCode = h.weatherCode;
+      if (h.weatherCode !== null && h.weatherCode > (worstCode ?? -1)) worstCode = h.weatherCode;
     }
 
     const modelSnow: DailyForecastPoint['modelSnow'] = {};
@@ -692,17 +717,14 @@ export function buildApexForecast(params: {
         ? tempSnowWeighted / slrWeightTotal
         : (tempHighF + tempLowF) / 2;
 
-    const snowMinIn =
-      validModelTotals.length > 0 ? Math.min(...validModelTotals) : round1(snowIn * 0.7);
-    const snowMaxIn =
-      validModelTotals.length > 0 ? Math.max(...validModelTotals) : round1(snowIn * 1.3);
+    const range = modelRange(validModelTotals);
 
     dailyPoints.push({
       date,
       dayName: getDayName(date),
       snowIn: round1(snowIn),
-      snowMinIn: round1(snowMinIn),
-      snowMaxIn: round1(snowMaxIn),
+      snowMinIn: range.min,
+      snowMaxIn: range.max,
       amSnowIn: round1(amSnowIn),
       pmSnowIn: round1(pmSnowIn),
       nightSnowIn: round1(nightSnowIn),
@@ -726,6 +748,8 @@ export function buildApexForecast(params: {
       modelSnow,
     });
   }
+
+  if (dailyPoints.length === 0) throw new Error('No weather model has complete data for today');
 
   const sumRange = (arr: (number | null)[], days: number) => {
     const sum = completeSum(arr.slice(0, days), days);
@@ -789,5 +813,5 @@ export function buildApexForecast(params: {
     }),
   ];
 
-  return { hourlyPoints, dailyPoints, modelSummaries };
+  return { hourlyPoints, nowIndex: nowIndex - first, dailyPoints, modelSummaries };
 }

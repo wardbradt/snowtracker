@@ -59,8 +59,12 @@ test('expired models do not inherit consensus snowfall', () => {
     hourly: {
       time: hours,
       temperature_2m_gfs_seamless: hours.map(() => 20),
+      relative_humidity_2m_gfs_seamless: hours.map(() => 80),
+      wind_speed_10m_gfs_seamless: hours.map(() => 10),
       precipitation_gfs_seamless: hours.map(() => 0.1),
       temperature_2m_icon_seamless: hours.map(() => 20),
+      relative_humidity_2m_icon_seamless: hours.map(() => 80),
+      wind_speed_10m_icon_seamless: hours.map(() => 10),
       precipitation_icon_seamless: hours.map((_, i) => (i < 30 ? 0 : null)),
     },
     queriedElevationFt: 9000,

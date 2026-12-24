@@ -55,10 +55,10 @@ export function evaluateResortAlert(
   if (config.minReportInches && recent != null && recent >= config.minReportInches) {
     reasons.push(report.source + ' 24h report ' + recent + '"');
   }
-  if (item.snow48hIn >= rule.min48hInches) {
+  if (item.snow48hIn !== null && item.snow48hIn >= rule.min48hInches) {
     reasons.push(`48h ≥ ${rule.min48hInches}"`);
   }
-  if (item.snow5dIn >= rule.min5dInches) {
+  if (item.snow5dIn !== null && item.snow5dIn >= rule.min5dInches) {
     reasons.push(`5d ≥ ${rule.min5dInches}"`);
   }
   if (config.alertOnNwsWarning !== false && item.topAlertEvent) {

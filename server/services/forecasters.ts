@@ -1,6 +1,7 @@
 import type {
   AvalancheFeedId,
   AvalancheForecasterBrief,
+  Confidence,
   DailyForecastPoint,
   DailySnowReport,
   FirstChairBrief,
@@ -9,6 +10,7 @@ import type {
   MeteorologistPost,
   PowderQuality,
   Resort,
+  ResortDetailResponse,
   SnotelData,
 } from '../../shared/types.ts';
 import { cache } from './cache.ts';
@@ -229,10 +231,10 @@ export async function fetchAvalancheForecasterBrief(
 
 function buildApexSynthesis(params: {
   resort: Resort;
-  totals: { next24hIn: number; next48hIn: number; next5dIn: number; next10dIn: number; next5dMinIn: number; next5dMaxIn: number };
-  firstChair: FirstChairBrief;
-  powderQuality: PowderQuality;
-  confidence: 'High' | 'Medium' | 'Low';
+  totals: ResortDetailResponse['totals'];
+  firstChair: FirstChairBrief | null;
+  powderQuality: PowderQuality | null;
+  confidence: Confidence | null;
   daily: DailyForecastPoint[];
   windHolds: LiftZoneWindHold[];
   snotel: SnotelData | null;
@@ -254,7 +256,9 @@ function buildApexSynthesis(params: {
   const upperHold = windHolds[0];
 
   let headline: string;
-  if (totals.next5dIn >= 18) {
+  if (totals.next5dIn === null || !powderQuality) {
+    headline = `A complete 5-day forecast for ${resort.name} is not available right now.`;
+  } else if (totals.next5dIn >= 18) {
     headline = `Major storm cycle targeting ${resort.name}: ${totals.next5dIn}" projected over the next 5 days (${powderQuality.label}).`;
   } else if (totals.next5dIn >= 8) {
     headline = `Active powder window ahead for ${resort.name} with ${totals.next5dIn}" expected over 5 days (peak on ${bestDay?.dayName ?? 'mid-week'}).`;
@@ -262,7 +266,7 @@ function buildApexSynthesis(params: {
     headline = `Light refresher snowfall (${totals.next5dIn}" / 5d) for ${resort.name}; watch surface quality and wind transport.`;
   } else {
     headline = `Mostly dry pattern for ${resort.name} over the next 5 days (${totals.next5dIn}"); ${
-      totals.next10dIn >= 6
+      totals.next10dIn !== null && totals.next10dIn >= 6
         ? `longer-range models hint at ${totals.next10dIn}" by Day 10.`
         : 'expect sunny cruiser & groomer conditions.'
     }`;
@@ -273,9 +277,11 @@ function buildApexSynthesis(params: {
   // 1. Storm Timing & Best Day
   if (bestDay && bestDay.snowIn >= 1) {
     bullets.push(
-      `Best ski window: ${bestDay.dayName} (${bestDay.date.slice(5)}) leads the week with ~${bestDay.snowIn}" (${bestDay.snowMinIn}"–${bestDay.snowMaxIn}" across models) at ${bestDay.avgSlr}:1 SLR (${bestDay.powderQuality.label}).`
+      `Best ski window: ${bestDay.dayName} (${bestDay.date.slice(5)}) leads the week with ~${bestDay.snowIn}"${
+        bestDay.snowMinIn === null ? '' : ` (${bestDay.snowMinIn}"–${bestDay.snowMaxIn}" across models)`
+      } at ${bestDay.avgSlr}:1 SLR (${bestDay.powderQuality.label}).`
     );
-  } else {
+  } else if (totals.next48hIn !== null && firstChair) {
     bullets.push(
       `Next 48h stays mostly quiet (${totals.next48hIn}" forecast). Overnight refill (4 PM → 8 AM): ${firstChair.overnightForecastSnowIn}".`
     );
@@ -284,7 +290,11 @@ function buildApexSynthesis(params: {
   // 2. Confidence & Snow Level
   const rainDays = daily.slice(0, 5).filter((d) => d.rainIn >= 0.08);
   bullets.push(
-    `Model consensus is ${confidence} (${totals.next5dMinIn}"–${totals.next5dMaxIn}" 5-day spread). ${
+    `${
+      confidence === null
+        ? 'Too few models cover the next 5 days to compare them.'
+        : `Model consensus is ${confidence} (${totals.next5dMinIn}"–${totals.next5dMaxIn}" 5-day spread).`
+    } ${
       rainDays.length > 0
         ? `Watch wet-bulb snow levels near ${rainDays[0].snowLevelAvgFt.toLocaleString()} ft on ${rainDays[0].dayName} — lower elevations may see wet mix.`
         : `Wet-bulb snow levels stay comfortably cold for all-snow accumulation at upper/mid terrain.`
@@ -324,10 +334,10 @@ function buildApexSynthesis(params: {
 
 export async function buildLocalForecasterHub(params: {
   resort: Resort;
-  totals: { next24hIn: number; next48hIn: number; next5dIn: number; next10dIn: number; next5dMinIn: number; next5dMaxIn: number };
-  firstChair: FirstChairBrief;
-  powderQuality: PowderQuality;
-  confidence: 'High' | 'Medium' | 'Low';
+  totals: ResortDetailResponse['totals'];
+  firstChair: FirstChairBrief | null;
+  powderQuality: PowderQuality | null;
+  confidence: Confidence | null;
   daily: DailyForecastPoint[];
   windHolds: LiftZoneWindHold[];
   snotel: SnotelData | null;

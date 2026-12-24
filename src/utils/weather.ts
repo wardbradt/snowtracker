@@ -1,4 +1,4 @@
-import type { UnitSystem } from '../../shared/types.ts';
+import type { Confidence, UnitSystem } from '../../shared/types.ts';
 
 export const IN_TO_CM = 2.54;
 export const IN_TO_MM = 25.4;
@@ -6,15 +6,17 @@ export const FT_TO_M = 0.3048;
 export const MPH_TO_KMH = 1.60934;
 export const MI_TO_KM = 1.60934;
 
-export function windDirectionLabel(deg: number): string {
+export function windDirectionLabel(deg: number | null): string {
+  if (deg === null) return '—';
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 }
 
-export function weatherCodeLabel(code: number): {
+export function weatherCodeLabel(code: number | null): {
   label: string;
   emoji: string;
 } {
+  if (code === null) return { label: 'Not available', emoji: '—' };
   if (code === 0) return { label: 'Clear', emoji: '☀️' };
   if (code <= 2) return { label: 'Partly Cloudy', emoji: '⛅' };
   if (code === 3) return { label: 'Overcast', emoji: '☁️' };
@@ -88,12 +90,14 @@ export function convertElevation(ft: number, units: UnitSystem = 'imperial'): nu
   return units === 'metric' ? Math.round(ft * FT_TO_M) : Math.round(ft);
 }
 
-export function formatElevation(ft: number, units: UnitSystem = 'imperial'): string {
+export function formatElevation(ft: number | null, units: UnitSystem = 'imperial'): string {
+  if (ft === null) return '—';
   if (units === 'metric') return `${Math.round(ft * FT_TO_M).toLocaleString()} m`;
   return `${Math.round(ft).toLocaleString()} ft`;
 }
 
-export function formatElevationShort(ft: number, units: UnitSystem = 'imperial'): string {
+export function formatElevationShort(ft: number | null, units: UnitSystem = 'imperial'): string {
+  if (ft === null) return '—';
   if (units === 'metric') return `${Math.round(ft * FT_TO_M).toLocaleString()}m`;
   return `${(ft / 1000).toFixed(1)}k`;
 }
@@ -102,7 +106,8 @@ export function convertTemp(tempF: number, units: UnitSystem = 'imperial'): numb
   return units === 'metric' ? Math.round(((tempF - 32) * 5) / 9) : Math.round(tempF);
 }
 
-export function formatTemp(tempF: number, units: UnitSystem = 'imperial'): string {
+export function formatTemp(tempF: number | null, units: UnitSystem = 'imperial'): string {
+  if (tempF === null) return '—';
   return units === 'metric' ? `${convertTemp(tempF, 'metric')}°C` : `${Math.round(tempF)}°F`;
 }
 
@@ -110,11 +115,13 @@ export function convertWind(mph: number, units: UnitSystem = 'imperial'): number
   return units === 'metric' ? Math.round(mph * MPH_TO_KMH) : Math.round(mph);
 }
 
-export function formatWind(mph: number, units: UnitSystem = 'imperial'): string {
+export function formatWind(mph: number | null, units: UnitSystem = 'imperial'): string {
+  if (mph === null) return '—';
   return units === 'metric' ? `${convertWind(mph, 'metric')} km/h` : `${Math.round(mph)} mph`;
 }
 
-export function formatWindShort(mph: number, units: UnitSystem = 'imperial'): string {
+export function formatWindShort(mph: number | null, units: UnitSystem = 'imperial'): string {
+  if (mph === null) return '—';
   return units === 'metric' ? `${convertWind(mph, 'metric')}k` : `${Math.round(mph)}m`;
 }
 
@@ -159,7 +166,8 @@ export function formatHourLabel(isoTime: string): string {
   return hour > 12 ? `${hour - 12}p` : `${hour}a`;
 }
 
-export function snowHeatColor(inches: number): string {
+export function snowHeatColor(inches: number | null): string {
+  if (inches === null) return '#475569';
   if (inches >= 24) return '#c084fc'; // purple epic dump
   if (inches >= 12) return '#38bdf8'; // bright sky powder
   if (inches >= 6) return '#0ea5e9'; // solid storm
@@ -168,7 +176,8 @@ export function snowHeatColor(inches: number): string {
   return '#1e293b';
 }
 
-export function snowTextClass(inches: number): string {
+export function snowTextClass(inches: number | null): string {
+  if (inches === null) return 'text-slate-500';
   if (inches >= 20) return 'text-fuchsia-300';
   if (inches >= 10) return 'text-cyan-300';
   if (inches >= 4) return 'text-sky-300';
@@ -176,7 +185,18 @@ export function snowTextClass(inches: number): string {
   return 'text-slate-500';
 }
 
-export function confidenceBadgeClass(c: 'High' | 'Medium' | 'Low'): string {
+/** The spread between the lowest and highest model. */
+export function formatSnowRange(min: number | null, max: number | null, units: UnitSystem = 'imperial'): string {
+  if (min === null || max === null) return 'No model range';
+  return `${formatSnow(min, units, true)}–${formatSnow(max, units, true)}`;
+}
+
+/** Sorts missing values last, whatever the direction. */
+export function byMostSnow(a: number | null, b: number | null): number {
+  return (b ?? -1) - (a ?? -1);
+}
+
+export function confidenceBadgeClass(c: Confidence): string {
   if (c === 'High') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
   if (c === 'Medium') return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
   return 'bg-rose-500/15 text-rose-300 border-rose-500/30';

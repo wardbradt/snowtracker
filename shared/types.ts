@@ -104,12 +104,12 @@ export interface HourlyForecastPoint {
   slr: number;
   windMph: number;
   windGustMph: number;
-  windDirDeg: number;
+  windDirDeg: number | null;
   freezingLevelFt: number;
   snowLevelFt: number;
-  cloudCoverPct: number;
+  cloudCoverPct: number | null;
   humidityPct: number;
-  weatherCode: number;
+  weatherCode: number | null;
   cumulativeSnowIn: number;
 }
 
@@ -150,17 +150,21 @@ export interface ElevationBandSummary {
   elevationFt: number;
   tempNowF: number;
   wetBulbNowF: number;
-  snow5dIn: number;
-  snow10dIn: number;
-  snow15dIn: number;
+  snow5dIn: number | null;
+  snow10dIn: number | null;
+  snow15dIn: number | null;
 }
+
+/** How closely the models agree. Null when fewer than two models cover the period. */
+export type Confidence = 'High' | 'Medium' | 'Low';
 
 export interface DailyForecastPoint {
   date: string;
   dayName: string;
   snowIn: number; // APEX Blend
-  snowMinIn: number;
-  snowMaxIn: number;
+  /** Lowest and highest model. Null when fewer than two models cover the day. */
+  snowMinIn: number | null;
+  snowMaxIn: number | null;
   amSnowIn: number;
   pmSnowIn: number;
   nightSnowIn: number;
@@ -173,8 +177,8 @@ export interface DailyForecastPoint {
   snowLevelAvgFt: number;
   avgSlr: number;
   powderQuality: PowderQuality;
-  confidence: 'High' | 'Medium' | 'Low';
-  weatherCode: number;
+  confidence: Confidence | null;
+  weatherCode: number | null;
   modelSnow: Partial<Record<WeatherModelId, number>>;
 }
 
@@ -258,7 +262,7 @@ export interface FirstChairBrief {
   firstChairWindMph: number;
   firstChairGustMph: number;
   firstChairSnowLevelFt: number;
-  visibilityLabel: 'Bluebird / Clear' | 'Partly Cloudy' | 'Flat Light / Overcast' | 'Storm / Low Vis';
+  visibilityLabel: 'Bluebird / Clear' | 'Partly Cloudy' | 'Flat Light / Overcast' | 'Storm / Low Vis' | 'Visibility unknown';
   verdict: 'Powder Alert — Early Alarm' | 'Great Refill Day' | 'Storm Skiing / Wind Watch' | 'Cruiser / Groomer Day' | 'Warm / Watch Snow Line';
   verdictColor: string;
   summary: string;
@@ -358,8 +362,8 @@ export interface LocalForecasterHub {
 
 export interface SnowTimelineDay {
   date: string; // YYYY-MM-DD
-  snowIn: number; // Mid-mountain snowfall
-  summitSnowIn: number; // Summit snowfall (elevation-adjusted)
+  snowIn: number | null; // Mid-mountain snowfall, null when no source has data for the day
+  summitSnowIn: number | null; // Summit snowfall (elevation-adjusted)
 }
 
 export interface SnowReport {
@@ -381,28 +385,29 @@ export interface SnowTimeline30d {
 
 export interface ResortLeaderboardItem {
   resort: Resort;
-  snow24hIn: number;
-  snow48hIn: number;
-  snow72hIn: number;
-  snow5dIn: number;
-  snow10dIn: number;
-  snow15dIn: number;
-  snow5dSummitIn: number;
-  snow10dSummitIn: number;
-  snow15dSummitIn: number;
+  /** From the current hour, not from midnight. */
+  snow24hIn: number | null;
+  snow48hIn: number | null;
+  snow72hIn: number | null;
+  snow5dIn: number | null;
+  snow10dIn: number | null;
+  snow15dIn: number | null;
+  snow5dSummitIn: number | null;
+  snow10dSummitIn: number | null;
+  snow15dSummitIn: number | null;
   seasonSnowIn: number | null;
-  past15dSnowIn: number;
-  snow5dMinIn: number;
-  snow5dMaxIn: number;
-  overnightRefillIn: number;
-  daily5d: { date: string; snowIn: number }[];
+  past15dSnowIn: number | null;
+  snow5dMinIn: number | null;
+  snow5dMaxIn: number | null;
+  overnightRefillIn: number | null;
+  daily5d: { date: string; snowIn: number | null }[];
   timeline: SnowTimeline30d;
-  tempNowF: number;
-  wetBulbNowF: number;
-  windNowMph: number;
-  snowLevelNowFt: number;
-  powderQuality: PowderQuality;
-  confidence: 'High' | 'Medium' | 'Low';
+  tempNowF: number | null;
+  wetBulbNowF: number | null;
+  windNowMph: number | null;
+  snowLevelNowFt: number | null;
+  powderQuality: PowderQuality | null;
+  confidence: Confidence | null;
   snotelDepthIn: number | null;
   snotelChange24hIn: number | null;
   snotelPctNormal: number | null;
@@ -451,28 +456,28 @@ export interface ResortDetailResponse {
     wetBulbF: number;
     windMph: number;
     windGustMph: number;
-    windDirDeg: number;
+    windDirDeg: number | null;
     freezingLevelFt: number;
     snowLevelFt: number;
-    weatherCode: number;
+    weatherCode: number | null;
     humidityPct: number;
   };
   totals: {
-    next24hIn: number;
-    next48hIn: number;
-    next72hIn: number;
-    next5dIn: number;
-    next10dIn: number;
-    next15dIn: number;
-    next5dMinIn: number;
-    next5dMaxIn: number;
+    next24hIn: number | null;
+    next48hIn: number | null;
+    next72hIn: number | null;
+    next5dIn: number | null;
+    next10dIn: number | null;
+    next15dIn: number | null;
+    next5dMinIn: number | null;
+    next5dMaxIn: number | null;
   };
-  firstChair: FirstChairBrief;
+  firstChair: FirstChairBrief | null;
   windHolds: LiftZoneWindHold[];
   roadAccess: RoadAccessStatus | null;
-  aspectGuidance: AspectGuidance;
-  powderQuality5d: PowderQuality;
-  confidence5d: 'High' | 'Medium' | 'Low';
+  aspectGuidance: AspectGuidance | null;
+  powderQuality5d: PowderQuality | null;
+  confidence5d: Confidence | null;
   timeline: SnowTimeline30d;
   daily: DailyForecastPoint[];
   hourly: HourlyForecastPoint[];

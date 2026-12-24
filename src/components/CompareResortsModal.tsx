@@ -19,6 +19,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { ResortLeaderboardItem } from '../../shared/types.ts';
+import { completeSum } from '../../shared/weatherExplorer.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import {
   confidenceBadgeClass,
@@ -71,10 +72,11 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
   const end = dates.includes(until) && until >= start ? until : dates.at(-1)!;
   const selected = dates.filter(date => date >= start && date <= end);
   const chartData = selected.map(date => {
-    const row: Record<string, string | number> = { date: formatShortDate(date) };
+    const row: Record<string, string | number | null> = { date: formatShortDate(date) };
     for (const item of items) {
       const day = item.timeline[period].find(d => d.date === date);
-      if (day) row[item.resort.id] = convertSnow(summit ? day.summitSnowIn : day.snowIn, units);
+      const snow = day && (summit ? day.summitSnowIn : day.snowIn);
+      if (day) row[item.resort.id] = snow == null ? null : convertSnow(snow, units);
     }
     return row;
   });
@@ -83,9 +85,9 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
 
   const sUnit = snowUnitSuffix(units);
 
-  const max5d = Math.max(...items.map((i) => i.snow5dIn), 0.1);
-  const max10d = Math.max(...items.map((i) => i.snow10dIn), 0.1);
-  const max15d = Math.max(...items.map((i) => i.snow15dIn), 0.1);
+  const max5d = Math.max(...items.map((i) => i.snow5dIn ?? 0), 0.1);
+  const max10d = Math.max(...items.map((i) => i.snow10dIn ?? 0), 0.1);
+  const max15d = Math.max(...items.map((i) => i.snow15dIn ?? 0), 0.1);
 
   return (
     <div
@@ -217,8 +219,7 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                   <td className="p-3 font-sans">Selected dates · {summit ? 'Summit' : 'Mid'}</td>
                   {items.map(i => {
                     const days = i.timeline[period].filter(d => selected.includes(d.date));
-                    const total = days.length && days.length === selected.length
-                      ? days.reduce((n,d)=>n + (summit ? d.summitSnowIn : d.snowIn),0) : null;
+                    const total = completeSum(days.map(d => summit ? d.summitSnowIn : d.snowIn), selected.length);
                     return <td className="p-3" key={i.resort.id}>{formatSnow(total,units)}</td>;
                   })}
                 </tr>
@@ -294,18 +295,24 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                   <td className="py-2.5 px-3.5 font-sans text-slate-400 font-semibold">Powder Quality</td>
                   {items.map((i) => (
                     <td key={i.resort.id} className="py-2.5 px-3.5 font-sans">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: i.powderQuality.color }}
-                        />
-                        <span className="font-semibold text-slate-100">{i.powderQuality.label}</span>
-                      </div>
+                      {i.powderQuality ? (
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: i.powderQuality.color }}
+                          />
+                          <span className="font-semibold text-slate-100">{i.powderQuality.label}</span>
+                        </div>
+                      ) : (
+                        '—'
+                      )}
                       <div className="text-[11px] font-mono-num text-slate-400 mt-0.5">
-                        {i.powderQuality.avgSlr}:1 SLR ·{' '}
-                        <span className={`px-1 rounded border text-[10px] ${confidenceBadgeClass(i.confidence)}`}>
-                          {i.confidence}
-                        </span>
+                        {i.powderQuality && `${i.powderQuality.avgSlr}:1 SLR · `}
+                        {i.confidence && (
+                          <span className={`px-1 rounded border text-[10px] ${confidenceBadgeClass(i.confidence)}`}>
+                            {i.confidence}
+                          </span>
+                        )}
                       </div>
                     </td>
                   ))}
@@ -356,7 +363,9 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                     <td key={i.resort.id} className="py-2.5 px-3.5">
                       <div
                         className={`font-bold ${
-                          i.snowLevelNowFt <= i.resort.baseElevationFt
+                          i.snowLevelNowFt === null
+                            ? 'text-slate-400'
+                            : i.snowLevelNowFt <= i.resort.baseElevationFt
                             ? 'text-emerald-300'
                             : i.snowLevelNowFt <= i.resort.midElevationFt
                             ? 'text-sky-300'

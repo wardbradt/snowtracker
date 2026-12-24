@@ -35,6 +35,8 @@ import {
   formatWindShort,
   snowHeatColor,
   snowTextClass,
+  byMostSnow,
+  formatSnowRange,
 } from '../utils/weather.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
@@ -90,11 +92,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const [viewMode, setViewMode] = useState<ViewMode>('timeline');
 
   const top5d = useMemo(
-    () => [...items].sort((a, b) => b.snow5dIn - a.snow5dIn)[0],
+    () => [...items].sort((a, b) => byMostSnow(a.snow5dIn, b.snow5dIn))[0],
     [items]
   );
   const top24h = useMemo(
-    () => [...items].sort((a, b) => b.snow24hIn - a.snow24hIn)[0],
+    () => [...items].sort((a, b) => byMostSnow(a.snow24hIn, b.snow24hIn))[0],
     [items]
   );
   const seasonLeader = useMemo(
@@ -114,14 +116,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     });
 
     return list.sort((a, b) => {
-      if (sortBy === 'snow24h') return b.snow24hIn - a.snow24hIn;
-      if (sortBy === 'snow10d') return b.snow10dIn - a.snow10dIn;
-      if (sortBy === 'snow15d') return b.snow15dIn - a.snow15dIn;
-      if (sortBy === 'seasonSnow') return (b.seasonSnowIn ?? -1) - (a.seasonSnowIn ?? -1);
-      if (sortBy === 'snotelDepth') return (b.snotelDepthIn ?? -1) - (a.snotelDepthIn ?? -1);
+      if (sortBy === 'snow24h') return byMostSnow(a.snow24hIn, b.snow24hIn);
+      if (sortBy === 'snow10d') return byMostSnow(a.snow10dIn, b.snow10dIn);
+      if (sortBy === 'snow15d') return byMostSnow(a.snow15dIn, b.snow15dIn);
+      if (sortBy === 'seasonSnow') return byMostSnow(a.seasonSnowIn, b.seasonSnowIn);
+      if (sortBy === 'snotelDepth') return byMostSnow(a.snotelDepthIn, b.snotelDepthIn);
       if (sortBy === 'pctNormal') return (b.snotelPctNormal ?? -1) - (a.snotelPctNormal ?? -1);
-      if (sortBy === 'quality') return b.powderQuality.score - a.powderQuality.score;
-      return b.snow5dIn - a.snow5dIn;
+      if (sortBy === 'quality') return (b.powderQuality?.score ?? -1) - (a.powderQuality?.score ?? -1);
+      return byMostSnow(a.snow5dIn, b.snow5dIn);
     });
   }, [items, region, passFilter, favoritesOnly, favorites, sortBy]);
 
@@ -169,7 +171,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   const maxDailyBar = Math.max(
     4,
-    ...filtered.flatMap((i) => i.daily5d.map((d) => d.snowIn))
+    ...filtered.flatMap((i) => i.daily5d.map((d) => d.snowIn ?? 0))
   );
 
   return (
@@ -221,9 +223,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               </div>
             </div>
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between gap-2">
-              <span className="truncate">{top5d.powderQuality.label}</span>
+              <span className="truncate">{top5d.powderQuality?.label}</span>
               <span className="font-mono-num shrink-0">
-                {formatSnow(top5d.snow5dMinIn, units, true)}–{formatSnow(top5d.snow5dMaxIn, units, true)}
+                {formatSnowRange(top5d.snow5dMinIn, top5d.snow5dMaxIn, units)}
               </span>
             </div>
           </button>
@@ -509,25 +511,29 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             <span className="font-mono-num">
                               {formatElevation(item.resort.midElevationFt, units)}
                             </span>
-                            <span className="flex items-center gap-1">
+                            {item.powderQuality && (
+                              <span className="flex items-center gap-1">
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: item.powderQuality.color }}
+                                />
+                                <span className="text-slate-200 font-medium">
+                                  {item.powderQuality.label}
+                                </span>
+                                <span className="font-mono-num text-slate-500">
+                                  ({item.powderQuality.avgSlr}:1)
+                                </span>
+                              </span>
+                            )}
+                            {item.confidence && (
                               <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{ backgroundColor: item.powderQuality.color }}
-                              />
-                              <span className="text-slate-200 font-medium">
-                                {item.powderQuality.label}
+                                className={`text-[10px] px-1.5 py-0.2 rounded border ${confidenceBadgeClass(
+                                  item.confidence
+                                )}`}
+                              >
+                                {item.confidence}
                               </span>
-                              <span className="font-mono-num text-slate-500">
-                                ({item.powderQuality.avgSlr}:1)
-                              </span>
-                            </span>
-                            <span
-                              className={`text-[10px] px-1.5 py-0.2 rounded border ${confidenceBadgeClass(
-                                item.confidence
-                              )}`}
-                            >
-                              {item.confidence}
-                            </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -582,7 +588,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           <div className="text-[9px] text-sky-400 uppercase font-sans font-semibold">5-Day</div>
                           <div className="text-xs sm:text-sm font-extrabold text-cyan-300 leading-tight mt-0.5">
                             {formatSnowInt(item.snow5dIn, units)}
-                            {item.snow5dSummitIn > item.snow5dIn + 0.5 && (
+                            {(item.snow5dSummitIn ?? 0) > (item.snow5dIn ?? 0) + 0.5 && (
                               <span className="block sm:inline text-[9px] sm:text-[10px] font-semibold text-slate-400">
                                 /{formatSnowInt(item.snow5dSummitIn, units)}
                               </span>
@@ -593,7 +599,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           <div className="text-[9px] text-slate-400 uppercase font-sans font-semibold">10-Day</div>
                           <div className="text-xs sm:text-sm font-extrabold text-sky-200 leading-tight mt-0.5">
                             {formatSnowInt(item.snow10dIn, units)}
-                            {item.snow10dSummitIn > item.snow10dIn + 0.5 && (
+                            {(item.snow10dSummitIn ?? 0) > (item.snow10dIn ?? 0) + 0.5 && (
                               <span className="block sm:inline text-[9px] sm:text-[10px] font-semibold text-slate-400">
                                 /{formatSnowInt(item.snow10dSummitIn, units)}
                               </span>
@@ -604,7 +610,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           <div className="text-[9px] text-amber-400 uppercase font-sans font-semibold">15-Day</div>
                           <div className="text-xs sm:text-sm font-extrabold text-amber-300 leading-tight mt-0.5">
                             {formatSnowInt(item.snow15dIn, units)}
-                            {item.snow15dSummitIn > item.snow15dIn + 0.5 && (
+                            {(item.snow15dSummitIn ?? 0) > (item.snow15dIn ?? 0) + 0.5 && (
                               <span className="block sm:inline text-[9px] sm:text-[10px] font-semibold text-slate-400">
                                 /{formatSnowInt(item.snow15dSummitIn, units)}
                               </span>
@@ -728,16 +734,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           {formatSnow(item.snow5dIn, units, true)}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          {formatSnow(item.snow5dMinIn, units, true)}–{formatSnow(item.snow5dMaxIn, units, true)}
+                          {formatSnowRange(item.snow5dMinIn, item.snow5dMaxIn, units)}
                         </div>
                       </td>
                       <td className="py-3.5 px-3">
                         <div className="flex items-end gap-1.5 h-9 w-32">
                           {item.daily5d.map((d) => {
+                            const snow = d.snowIn ?? 0;
                             const hPct =
-                              d.snowIn > 0.05
-                                ? Math.max(14, Math.min(100, (d.snowIn / maxDailyBar) * 100))
-                                : 6;
+                              snow > 0.05 ? Math.max(14, Math.min(100, (snow / maxDailyBar) * 100)) : 6;
                             return (
                               <div
                                 key={d.date}
@@ -748,7 +753,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                                   className="w-full rounded-t-sm"
                                   style={{
                                     height: `${hPct}%`,
-                                    backgroundColor: snowHeatColor(d.snowIn * 2),
+                                    backgroundColor: snowHeatColor(d.snowIn === null ? null : snow * 2),
                                   }}
                                 />
                               </div>
@@ -763,7 +768,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         {formatSnow(item.snow15dIn, units, true)}
                       </td>
                       <td className="py-3.5 px-3 hidden lg:table-cell text-xs text-slate-300">
-                        {item.powderQuality.label} ({item.powderQuality.avgSlr}:1)
+                        {item.powderQuality ? `${item.powderQuality.label} (${item.powderQuality.avgSlr}:1)` : '—'}
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono-num text-xs text-indigo-300">
                         {formatSnow(item.snotelDepthIn, units, true)}
