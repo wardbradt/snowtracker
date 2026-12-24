@@ -42,6 +42,8 @@ export function getEffectiveRule(
   };
 }
 
+const SNOW_WARNING = /(winter storm|blizzard|snow|ice storm|avalanche|squall).*warning/i;
+
 export function evaluateResortAlert(
   item: ResortLeaderboardItem,
   config: PowderAlertConfig
@@ -61,7 +63,7 @@ export function evaluateResortAlert(
   if (item.snow5dIn !== null && item.snow5dIn >= rule.min5dInches) {
     reasons.push(`5d ≥ ${rule.min5dInches}"`);
   }
-  if (config.alertOnNwsWarning !== false && item.topAlertEvent) {
+  if (config.alertOnNwsWarning !== false && item.topAlertEvent && SNOW_WARNING.test(item.topAlertEvent)) {
     reasons.push(`NWS ${item.topAlertEvent}`);
   }
   return { triggered: reasons.length > 0, reasons };
@@ -318,7 +320,7 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                 className="accent-amber-400 rounded"
               />
               <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-              Trigger on active NWS Winter Storm / Blizzard Warnings
+              Trigger on NWS snow warnings (Winter Storm, Blizzard)
             </label>
 
             {favItems.length > 0 && (

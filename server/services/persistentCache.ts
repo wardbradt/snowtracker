@@ -7,7 +7,7 @@ interface Envelope<T> {
 }
 
 const BUCKET = process.env.GCS_CACHE_BUCKET?.trim() || '';
-const LOCAL_CACHE_DIR = path.resolve(process.cwd(), process.env.SNOW_CACHE_DIR?.trim() || '.cache');
+const localCacheDir = () => path.resolve(process.cwd(), process.env.SNOW_CACHE_DIR?.trim() || '.cache');
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
@@ -57,7 +57,7 @@ async function readPersistent<T>(objectName: string): Promise<Envelope<T> | null
 
   // Local filesystem fallback during dev
   try {
-    const file = path.join(LOCAL_CACHE_DIR, objectName);
+    const file = path.join(localCacheDir(), objectName);
     const raw = await fs.readFile(file, 'utf8');
     return JSON.parse(raw) as Envelope<T>;
   } catch {
@@ -93,8 +93,8 @@ async function writePersistent<T>(objectName: string, envelope: Envelope<T>): Pr
   }
 
   try {
-    await fs.mkdir(LOCAL_CACHE_DIR, { recursive: true });
-    await fs.writeFile(path.join(LOCAL_CACHE_DIR, objectName), payload, 'utf8');
+    await fs.mkdir(localCacheDir(), { recursive: true });
+    await fs.writeFile(path.join(localCacheDir(), objectName), payload, 'utf8');
   } catch {
     // Ignore local disk write error
   }

@@ -85,6 +85,7 @@ import { HourlyForecastTable } from './HourlyForecastTable.tsx';
 import { EnsembleProbabilityCard } from './EnsembleProbabilityCard.tsx';
 import { ResortTrailMapCard } from './ResortTrailMapCard.tsx';
 import { LiveOpsAndWebcamsCard } from './LiveOpsAndWebcamsCard.tsx';
+import { AlertCoverageNotice } from './AlertCoverageNotice.tsx';
 import { DataAge } from './DataAge.tsx';
 
 type DetailSubTab = 'history' | 'forecast' | 'map' | 'ops' | 'forecasters' | 'models' | 'snotel';
@@ -234,6 +235,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
     snotel,
     multiStations,
     alerts,
+    alertsStatus,
     localForecasters,
   } = data;
   const wx = weatherCodeLabel(current.weatherCode);
@@ -429,6 +431,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           })}
         </div>
       </div>
+
+      {alertsStatus !== 'ok' && <AlertCoverageNotice status={alertsStatus} resort={resort} />}
 
       {/* Live NWS Weather Alerts Banner */}
       {alerts.length > 0 && (

@@ -260,12 +260,13 @@ export async function fetchCaltransRoadStatus(
 export function buildLittleCottonwoodRoadStatus(params: {
   hourly: HourlyForecastPoint[];
   nowIndex: number;
-  alerts: NwsAlert[];
+  /** Null when they could not be checked. */
+  alerts: NwsAlert[] | null;
   avyBrief: AvalancheForecasterBrief | null;
 }): RoadAccessStatus {
   const { hourly, nowIndex, alerts, avyBrief } = params;
   const forecast = forecastNext12h(hourly, nowIndex);
-  const hasWinterWarning = alerts.some((a) => /winter|blizzard|avalanche|snow|\bice\b/i.test(a.event));
+  const hasWinterWarning = (alerts ?? []).some((a) => /winter|blizzard|avalanche|snow|\bice\b/i.test(a.event));
   const expired = Boolean(avyBrief?.expiresAt && Date.parse(avyBrief.expiresAt) < Date.now());
   const dangerLevel = avyBrief && !expired && avyBrief.dangerLevel >= 1 ? avyBrief.dangerLevel : null;
   const highAvy = dangerLevel !== null && dangerLevel >= 3;
@@ -283,12 +284,14 @@ export function buildLittleCottonwoodRoadStatus(params: {
     overallStatus = 'Delays possible';
     severity = 'caution';
     summary = 'Conditions favor UDOT traction law (4WD or AWD with M+S or 3PMSF tires) and slow canyon traffic.';
-  } else if (!forecast || dangerLevel === null) {
+  } else if (!forecast || dangerLevel === null || alerts === null) {
     overallStatus = 'Risk unknown';
     severity = 'unknown';
     summary = !forecast
       ? 'The forecast needed to estimate canyon road risk is unavailable.'
-      : 'Little snow is forecast, but no avalanche rating is available for the slide paths above the road.';
+      : dangerLevel === null
+      ? 'Little snow is forecast, but no avalanche rating is available for the slide paths above the road.'
+      : 'Little snow is forecast, but NWS alerts could not be checked.';
   } else {
     overallStatus = 'Low forecast risk';
     severity = 'clear';
@@ -328,7 +331,8 @@ export async function fetchRoadAccessForResort(params: {
   resort: Resort;
   hourly: HourlyForecastPoint[];
   nowIndex: number;
-  alerts: NwsAlert[];
+  /** Null when they could not be checked. */
+  alerts: NwsAlert[] | null;
   avyBrief: AvalancheForecasterBrief | null;
 }): Promise<RoadAccessStatus | null> {
   const { resort, hourly, nowIndex, alerts, avyBrief } = params;

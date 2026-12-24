@@ -1,5 +1,11 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { RESORT_BY_ID } from '../shared/resorts.ts';
 import type { HourlyForecastPoint, Resort } from '../shared/types.ts';
+
+// Keeps tests away from the snapshots that the dev server saves.
+process.env.SNOW_CACHE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'snowtracker-test-'));
 
 export function resort(id: string): Resort {
   const found = RESORT_BY_ID.get(id);

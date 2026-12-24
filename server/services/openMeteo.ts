@@ -41,11 +41,8 @@ import {
   fetchMultiStationSnapshots,
   fetchSnotelForStation,
 } from './snotel.ts';
-import {
-  fetchDailySnowReports,
-  fetchNwsAlertsForPoint,
-  fetchWinterAlertsByState,
-} from './nws.ts';
+import { fetchDailySnowReports } from './nws.ts';
+import { fetchNwsAlertsForPoint, fetchResortAlerts } from './nwsAlerts.ts';
 import { fetchAvalancheReport } from './avalanche.ts';
 import { buildLocalForecasterHub } from './forecasters.ts';
 import {
@@ -659,7 +656,7 @@ export async function fetchResortDetail(
       ...(resort.secondarySnotels ?? []),
     ];
 
-    const [weatherRes, extendedRes, ensembleRes, snotel, multiStations, alerts] =
+    const [weatherRes, extendedRes, ensembleRes, snotel, multiStations, nws] =
       await Promise.all([
         fetchOpenMeteoWithRetry(hourlyUrl, 15000),
         fetchOpenMeteoWithRetry(extendedUrl, 12000).catch(() => null),
@@ -668,9 +665,10 @@ export async function fetchResortDetail(
         allStations.length > 1
           ? fetchMultiStationSnapshots(allStations)
           : Promise.resolve([]),
-        resort.country === 'US'
+        // Map pins are always labeled US, so NWS itself says whether it covers them.
+        resort.country === 'US' || resort.isCustom
           ? fetchNwsAlertsForPoint(resort.lat, resort.lon)
-          : Promise.resolve([]),
+          : { status: 'not-covered' as const, alerts: [] },
       ]);
 
     if (!weatherRes.ok) {
@@ -870,7 +868,7 @@ export async function fetchResortDetail(
       resort,
       hourly: hourlyPoints,
       nowIndex: nowIdx,
-      alerts,
+      alerts: nws.status === 'ok' ? nws.alerts : null,
       avyBrief: localForecasters.avalancheBrief,
     });
 
@@ -909,7 +907,8 @@ export async function fetchResortDetail(
       webcams: liveOps.webcams,
       snotel,
       multiStations,
-      alerts,
+      alerts: nws.alerts,
+      alertsStatus: nws.status,
       localForecasters,
     };
   });
@@ -1011,9 +1010,9 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
 
   // Run daily chunks BEFORE ensemble chunks so the core leaderboard never competes with ensemble
   // for Open-Meteo's per-minute burst limit.
-  const [snotelSummaries, stateAlerts, payloadsById] = await Promise.all([
+  const [snotelSummaries, alertsByResort, payloadsById] = await Promise.all([
     fetchAllSnotelSummaries(),
-    fetchWinterAlertsByState(),
+    fetchResortAlerts(),
     fetchAllDailyChunks(),
   ]);
   const ensById = await fetchAllEnsembleChunks().catch(
@@ -1106,7 +1105,7 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
         avgTempF: complete5.reduce((a, d) => a + d.avgTempF!, 0) / 5,
       });
     }
-    const stAlerts = resort.country === 'US' ? (stateAlerts.get(resort.state) ?? []) : [];
+    const alerts = alertsByResort.get(resort.id);
 
     items.push({
       resort,
@@ -1135,8 +1134,8 @@ async function computeLeaderboardLive(): Promise<ResortLeaderboardItem[]> {
       snotelDepthIn: snotelEntry?.depthIn ?? null,
       snotelChange24hIn: snotelEntry?.sweNewSnow24hIn ?? snotelEntry?.change24hIn ?? null,
       snotelPctNormal: snotelEntry?.pctNormal ?? null,
-      activeAlertCount: stAlerts.length,
-      topAlertEvent: stAlerts[0]?.event ?? null,
+      activeAlertCount: alerts?.length ?? null,
+      topAlertEvent: alerts?.[0]?.event ?? null,
     });
   });
 

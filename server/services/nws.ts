@@ -1,113 +1,11 @@
-import type { DailySnowReport, NwsAlert } from '../../shared/types.ts';
+import type { DailySnowReport } from '../../shared/types.ts';
 import { DAILY_SNOW_OFFICES } from '../../shared/resorts.ts';
-import { cache } from './cache.ts';
 import { persistentCache, type Snapshot } from './persistentCache.ts';
 
-const NWS_HEADERS = {
+export const NWS_HEADERS = {
   'User-Agent': 'SnowTracker/1.0 (open-source snow forecast prototype)',
   Accept: 'application/geo+json, application/ld+json, application/json',
 };
-
-interface NwsAlertsResponse {
-  features?: {
-    id: string;
-    properties: {
-      event: string;
-      severity: string;
-      urgency: string;
-      headline?: string;
-      description?: string;
-      onset?: string;
-      expires?: string;
-      senderName?: string;
-      areaDesc?: string;
-    };
-  }[];
-}
-
-export async function fetchNwsAlertsForPoint(
-  lat: number,
-  lon: number
-): Promise<NwsAlert[]> {
-  const key = `nws:alerts:${lat.toFixed(2)},${lon.toFixed(2)}`;
-  return cache.getOrSet(key, 10 * 60 * 1000, async () => {
-    try {
-      const url = `https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`;
-      const res = await fetch(url, {
-        headers: NWS_HEADERS,
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) return [];
-      const data = (await res.json()) as NwsAlertsResponse;
-      return (data.features ?? []).map((f) => ({
-        id: f.id,
-        event: f.properties.event,
-        severity: f.properties.severity,
-        urgency: f.properties.urgency,
-        headline: f.properties.headline ?? f.properties.event,
-        description: f.properties.description ?? '',
-        onset: f.properties.onset,
-        expires: f.properties.expires,
-        senderName: f.properties.senderName,
-      }));
-    } catch {
-      return [];
-    }
-  });
-}
-
-/**
- * Fetch active winter-related NWS alerts across major US ski states
- * for fast leaderboard badges.
- */
-export async function fetchWinterAlertsByState(): Promise<Map<string, NwsAlert[]>> {
-  return cache.getOrSet('nws:winter-alerts-states', 15 * 60 * 1000, async () => {
-    const map = new Map<string, NwsAlert[]>();
-    const states = ['UT', 'CO', 'CA', 'NV', 'WY', 'MT', 'ID', 'WA', 'OR', 'NM', 'VT', 'NH', 'ME', 'NY', 'AK'];
-    try {
-      const url = `https://api.weather.gov/alerts/active?area=${states.join(',')}&status=actual&message_type=alert`;
-      const res = await fetch(url, {
-        headers: NWS_HEADERS,
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!res.ok) return map;
-      const data = (await res.json()) as NwsAlertsResponse;
-      const winterKeywords = /winter|snow|blizzard|avalanche|wind|freeze|ice|storm|gale/i;
-
-      for (const f of data.features ?? []) {
-        const ev = f.properties.event ?? '';
-        if (!winterKeywords.test(ev)) continue;
-
-        const alert: NwsAlert = {
-          id: f.id,
-          event: ev,
-          severity: f.properties.severity,
-          urgency: f.properties.urgency,
-          headline: f.properties.headline ?? ev,
-          description: f.properties.description ?? '',
-          onset: f.properties.onset,
-          expires: f.properties.expires,
-          senderName: f.properties.senderName,
-        };
-
-        // Map to state from senderName or areaDesc heuristic
-        const sender = `${f.properties.senderName ?? ''} ${f.properties.areaDesc ?? ''}`;
-        for (const st of states) {
-          if (new RegExp(`\\b${st}\\b`).test(sender)) {
-            const list = map.get(st) ?? [];
-            if (!list.some((a) => a.event === alert.event)) {
-              list.push(alert);
-              map.set(st, list);
-            }
-          }
-        }
-      }
-    } catch {
-      // Non-fatal
-    }
-    return map;
-  });
-}
 
 function cleanAfdParagraphs(text: string): string {
   // Unwrap hard 70-char NWS line wraps while preserving paragraph breaks and bullet lists

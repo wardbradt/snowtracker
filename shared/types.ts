@@ -195,6 +195,9 @@ export interface ModelSummary {
   dailySnow: (number | null)[];
 }
 
+/** `not-covered` is anywhere outside the US, where NWS issues no alerts. */
+export type NwsAlertStatus = 'ok' | 'failed' | 'not-covered';
+
 export interface NwsAlert {
   id: string;
   event: string;
@@ -411,7 +414,8 @@ export interface ResortLeaderboardItem {
   snotelDepthIn: number | null;
   snotelChange24hIn: number | null;
   snotelPctNormal: number | null;
-  activeAlertCount: number;
+  /** Null when US alerts could not be checked, and outside the US. */
+  activeAlertCount: number | null;
   topAlertEvent: string | null;
 }
 
@@ -490,6 +494,7 @@ export interface ResortDetailResponse {
   snotel: SnotelData | null;
   multiStations: StationSnapshot[];
   alerts: NwsAlert[];
+  alertsStatus: NwsAlertStatus;
   localForecasters: LocalForecasterHub;
 }
 

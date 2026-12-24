@@ -28,7 +28,7 @@ Safety and honesty
 3. ~~Data age~~ done
 4. ~~Missing weather becomes 0", 26°F, 10 mph; overnight snow is today × 0.65~~ done
 5. ~~Invented forecast ranges (±30%, ±25%)~~ done
-6. NWS alert feed failure reads as "no alerts"
+6. ~~NWS alert feed failure reads as "no alerts"~~ done
 
 Accuracy
 7. ~~Leaderboard 24h/48h totals include hours already past~~ done
@@ -75,6 +75,15 @@ Found while reading, not yet confirmed
   Crystal Mountain at 2 PM went from 17.1" to 3.1" for the next 24 hours: GFS and ECMWF had 10 to 11" of the
   old figure falling before 2 PM. The base/mid/summit rows now scale from one forecast, so Snowbird's summit
   (6.3") is no longer below mid-mountain (5.6"). Tests: `tests/missing-weather.test.ts`.
+- **NWS alerts.** Before: the leaderboard gave a resort every alert whose text mentioned its state, left out
+  alerts that had been updated, and read a failed feed as "no alerts". Compared with NWS point lookups on
+  2026-12-24: Schweitzer's Winter Storm Warning was missing; Kirkwood, Heavenly, Palisades, Mt. Baker and
+  Crystal showed a lesser advisory instead of their Winter Storm Warning; ten Vermont resorts, Jackson Hole,
+  Grand Targhee and Big Sky showed alerts for other places. These also set off powder alerts. After: alerts
+  are matched to each resort's NWS zone, or to the warning's polygon, and agree with the point lookups for all
+  48 US resorts. Snow warnings outrank wind. The powder alert setting now does what its label says (snow
+  warnings only). A failed check is shown, and resorts abroad link to their own weather service. Tests:
+  `tests/nws-alerts.test.ts`.
 
 ## Decisions
 
@@ -87,6 +96,8 @@ Found while reading, not yet confirmed
 - The leaderboard's hourly split follows the models' own hourly snowfall, scaled to the daily blend, so the
   24h, 48h and 5-day figures agree with each other.
 - A detail page needs data for the current hour and today. Without it the page shows an error with Try again.
+- NWS zones are looked up weekly from each resort's position and saved, not written in `resorts.ts`: Colorado's
+  avalanche zones showed how copied ids go wrong silently.
 - `npm` in the default shell is a broken lazy-load function, so checks call Node 26 directly.
 
 ## Rejected ideas

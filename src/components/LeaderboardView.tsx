@@ -169,6 +169,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     );
   }
 
+  const uncheckedAlerts = items.filter((i) => i.resort.country === 'US' && i.activeAlertCount === null).length;
   const maxDailyBar = Math.max(
     4,
     ...filtered.flatMap((i) => i.daily5d.map((d) => d.snowIn ?? 0))
@@ -199,6 +200,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             Try again
           </button>
         </div>
+      )}
+
+      {uncheckedAlerts > 0 && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+          NWS weather alerts could not be checked for {uncheckedAlerts} US {uncheckedAlerts === 1 ? 'resort' : 'resorts'}, so
+          warnings may be missing below.
+        </p>
       )}
 
       {/* Top Hero Storm Summary Cards (Horizontal snap-carousel on mobile, 4-col grid on desktop) */}
