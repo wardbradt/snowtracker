@@ -20,19 +20,29 @@ export function watchDataSource(listener: (saved: boolean) => void): () => void 
   };
 }
 
+const TIMEOUT_MS = 45_000;
+
+function connectionError(err: unknown): Error {
+  return new Error(
+    err instanceof Error && err.name === 'TimeoutError'
+      ? 'The connection is too slow right now. Try again when the signal is better.'
+      : 'Could not reach WardSnow. Check your connection and try again.'
+  );
+}
+
 async function fetchJson<T>(url: string): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(url);
-  } catch {
-    throw new Error('Could not reach WardSnow. Check your connection and try again.');
-  }
+  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((err) => {
+    throw connectionError(err);
+  });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.error ?? `The server returned an error (${res.status}).`);
   }
   onSource(res.headers.has(SAVED_HEADER));
-  return res.json() as Promise<T>;
+  // The time limit covers the body too.
+  return res.json().catch((err) => {
+    throw connectionError(err);
+  });
 }
 
 export async function getLeaderboard(): Promise<{

@@ -159,6 +159,9 @@ Found while reading
   only praised for soft snow; the note now says avalanches are more likely there. "Expect sunny" ignored the cloud
   forecast, "all-snow accumulation" was shown for a dry 80°F pin, and 1.6" overnight was called dry.
   Tests: `tests/summaries.test.ts`.
+- **Hanging connections.** With a signal too weak to answer, opening the app waited for the network although a copy was
+  saved. It now opens from the saved copy after 4 seconds (4.3 s with a frozen server in Chrome; before, not within
+  20 s in the test). Requests give up after 45 seconds with a clear message instead of loading forever.
 
 ## Decisions
 

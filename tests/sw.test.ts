@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 function loadWorker(fetchImpl: () => Promise<Response>, clients: object = {}) {
   const stores = new Map<string, Map<string, Response>>();
-  const key = (r: Request | string) => new URL(typeof r === 'string' ? r : r.url, 'https://app.test').href;
+  const key = (r: Request | string) => new URL(typeof r === 'string' ? r : r.url, 'https://app.test/').href;
   const open = async (name: string) => {
     const store = stores.get(name) ?? new Map<string, Response>();
     stores.set(name, store);
@@ -48,11 +48,12 @@ function loadWorker(fetchImpl: () => Promise<Response>, clients: object = {}) {
       });
       await work;
     },
-    async get(path: string): Promise<Response> {
+    async get(path: string, mode = 'cors'): Promise<Response> {
       let answer: Promise<Response> | undefined;
       const work: Promise<unknown>[] = [];
       handlers.fetch({
-        request: new Request('https://app.test' + path),
+        // Node cannot create a request in navigate mode.
+        request: Object.defineProperty(new Request('https://app.test' + path), 'mode', { value: mode }),
         respondWith: (p: Promise<Response>) => (answer = p),
         waitUntil: (p: Promise<unknown>) => work.push(p),
       });
@@ -80,6 +81,15 @@ test('saved forecasts are marked so the app can say so', async () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('X-WardSnow-Saved'), '1');
     assert.equal((await res.json()).generatedAt, '2026-01-10T00:00:00Z');
+  }
+});
+
+test('the app opens from its saved copy when the connection fails or hangs', async () => {
+  const sw = loadWorker(async () => new Response('<app>'));
+  await sw.get('/', 'navigate');
+  for (const outage of [async () => Promise.reject(new TypeError('offline')), () => new Promise<Response>(() => {})]) {
+    sw.setFetch(outage);
+    assert.equal(await (await sw.get('/resort/alta', 'navigate')).text(), '<app>');
   }
 });
 

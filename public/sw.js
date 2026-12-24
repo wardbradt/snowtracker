@@ -3,6 +3,7 @@ const API_CACHE = 'wardsnow-api-v1';
 
 // Slow mountain connections: after this long, show the saved copy if there is one.
 const API_TIMEOUT_MS = 8000;
+const PAGE_TIMEOUT_MS = 4000;
 const MAX_API_ENTRIES = 80;
 const MAX_ASSET_ENTRIES = 60;
 
@@ -48,14 +49,24 @@ async function asSaved(cached) {
   return new Response(await cached.blob(), { status: 200, headers });
 }
 
+function withTimeout(network, ms) {
+  return Promise.race([
+    network,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+  ]);
+}
+
+// A connection that hangs is as common in the mountains as one that fails.
+async function answerPage(network) {
+  const cached = await caches.match('/index.html');
+  return cached ? withTimeout(network, PAGE_TIMEOUT_MS).catch(() => cached) : network;
+}
+
 async function answerApi(request, network) {
   const cached = await caches.match(request);
   try {
     if (!cached) return await network;
-    const res = await Promise.race([
-      network,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), API_TIMEOUT_MS)),
-    ]);
+    const res = await withTimeout(network, API_TIMEOUT_MS);
     return res.status >= 500 ? asSaved(cached) : res;
   } catch {
     if (cached) return asSaved(cached);
@@ -101,16 +112,16 @@ self.addEventListener('fetch', (event) => {
 
   // SPA navigation fallback when offline
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(SHELL_CACHE).then((c) => c.put('/index.html', copy));
-          }
-          return res;
+    const network = fetch(request);
+    event.respondWith(answerPage(network));
+    event.waitUntil(
+      network
+        .then(async (res) => {
+          if (!res.ok) return;
+          const copy = res.clone();
+          await (await caches.open(SHELL_CACHE)).put('/index.html', copy);
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => undefined)
     );
     return;
   }
