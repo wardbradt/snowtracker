@@ -321,9 +321,14 @@ export function extractDailySnowBlend(
       const slr = computeDynamicSLR(wetBulb, windProxy);
       const frac = computeSnowFraction(wetBulb);
       const slrSnow = adjPrecip * frac * slr;
+      // Lower down, warmer air turns part of a model's own snowfall into rain.
+      const stillSnow =
+        deltaKft < 0
+          ? Math.min(1, frac / Math.max(0.01, computeSnowFraction(computeWetBulbF(avgT - tempShiftF, 78))))
+          : 1;
       const nativeSnow =
         sf !== null && sf !== undefined
-          ? Math.max(0, sf * orographicMult)
+          ? Math.max(0, sf * orographicMult * stillSnow)
           : slrSnow;
 
       // Trust NOAA NBM 2.5km native snowfall heavily (85%), high-res Alpine/Japan regional
@@ -575,7 +580,7 @@ export function buildTimeline30d(params: {
     const summitSnow =
       Math.abs(summitDeltaFromQueried) < 100
         ? apexPt.snowIn
-        : estimateSummitFromDailyPoint(apexPt, summitDeltaFromMid);
+        : estimateSummitFromDailyPoint(apexPt, summitDeltaFromQueried);
     next15.push({
       date,
       snowIn: midSnow,
@@ -719,7 +724,7 @@ export async function fetchResortDetail(
     const next10dIn = sumDays(apexSnow, 10);
 
     // Base / Mid / Summit comparison without extra API calls. The other two elevations scale the
-    // forecast above by how the daily blend changes with height, so all three rows stay consistent.
+    // forecast above by how the daily blend changes with height, which docs/auto-improve.md compares with their own pages.
     const todayStr = localTimeIso.slice(0, 10);
     const dailyBlendSum = (deltaFt: number, from: number, to: number) =>
       sumDays(
@@ -754,7 +759,9 @@ export async function fetchResortDetail(
         const here = dailyBlendSum(0, 0, days);
         const there = dailyBlendSum(deltaFt, 0, days);
         if (here === null || there === null) return null;
-        return here > 0 ? round1((total * there) / here) : there;
+        const scaledTotal = here > 0 ? round1((total * there) / here) : there;
+        // Near freezing the base can have almost no snow, which leaves nothing to scale.
+        return elevationBand === 'base' ? Math.max(scaledTotal, there) : scaledTotal;
       };
       return {
         band: b,

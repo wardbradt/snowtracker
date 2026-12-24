@@ -190,6 +190,24 @@ Found while reading
   served for up to 2 h 15 min, with its road status and warnings. Simulated for Mammoth: R-2 and a Blizzard Warning came
   in, and the page still said "No chain controls" and showed no warning. Roads and warnings are now asked for on every
   request, with their own limits of 60 and 20 minutes. Test: `tests/stale-page.test.ts`.
+- **Base, Mid and Summit rows.** With Base selected on a storm that is rain at the base, mid-mountain and summit could show
+  0" (caused by my commit d7cfa56). The rows cannot be exact without tripling the forecast requests, because Open-Meteo
+  uses another grid cell for each height. Three rules were compared on ten resorts, each row against that height's own page:
+
+  | Mean difference over 10 days | before | now |
+  | :--- | ---: | ---: |
+  | Base page, mid row | 11.9" | 6.0" |
+  | Base page, summit row | 14.5" | 7.6" |
+  | Mid page, base row | 9.6" | 8.1" |
+  | Mid page, summit row | 4.9" | 4.9" |
+  | Base page, summit bars of the chart | 18.5" | 11.1" |
+
+  The card now says that the other two heights are estimates. This compares the app with itself on one stormy day, so it
+  shows consistency, not accuracy. The resort list and the backtest do not use this code. Test: `tests/elevation.test.ts`.
+- **Wind hold times.** The card named the first calm hour, even before the wind started ("ease around 2 AM" for gusts from
+  8 AM to 4 PM). It now names the start and the end, and no longer says "favorable all day" when gusts come after 12 hours.
+- **Cut-off NWS discussions.** Text stopped at the first capital Z, as in "12Z" or "VTZ001". On Dec 24 Burlington's page
+  lost a Winter Weather Advisory for New York and Riverton 1,912 characters. Tests: `tests/wind-and-text.test.ts`.
 
 ## Decisions
 

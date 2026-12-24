@@ -753,6 +753,9 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   </button>
                 );
               })}
+              <p className="sm:col-span-3 text-[11px] sm:text-xs text-slate-400">
+                The other two heights are estimated from this one. Tap one for its own forecast.
+              </p>
             </div>
           )}
 
