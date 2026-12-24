@@ -241,6 +241,10 @@ Found while reading
   see wet mix" even at Stowe with 47°F and the snow level above the summit; it now says how high the rain reaches. Blog
   titles showed codes such as `&#8211;`. The units, ranges and time spans of the weather and SNOTEL answers were compared
   with what the code assumes, and nothing else was off.
+- **Every kind of sentence read on 19 resort pages** (127 patterns). Only the snow level was too exact ("about 3,196 ft") and
+  is now rounded to 100 ft. The run hit Open-Meteo's rate limit because I sent it too fast.
+- **Known limit: half-hour time zones.** In India, Nepal, Iran or Newfoundland, Open-Meteo labels each hour 30 to 45 minutes early
+  (00:30 in Kashmir reads 00:00). Only custom places are affected, so it was left alone.
 
 ## Decisions
 

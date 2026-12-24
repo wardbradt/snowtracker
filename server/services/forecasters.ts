@@ -225,6 +225,8 @@ export async function fetchAvalancheForecasterBrief(
   return null;
 }
 
+const aboutFt = (feet: number) => `${(Math.round(feet / 100) * 100).toLocaleString()} ft`;
+
 export function buildApexSynthesis(params: {
   resort: Resort;
   totals: ResortDetailResponse['totals'];
@@ -289,7 +291,7 @@ export function buildApexSynthesis(params: {
   const next5 = daily.slice(0, 5);
   const [wettest] = next5.filter((d) => d.rainIn >= 0.08).sort((a, b) => b.rainIn - a.rainIn);
   const rainNote = (d: DailyForecastPoint) => {
-    const level = `${d.snowLevelAvgFt.toLocaleString()} ft`;
+    const level = aboutFt(d.snowLevelAvgFt);
     return d.snowLevelAvgFt <= resort.summitElevationFt
       ? `Rain or wet snow is likely below about ${level} on ${d.dayName}.`
       : `Rain is likely ${resort.isCustom ? '' : 'up to the summit '}on ${d.dayName}, with the snow level near ${level}.`;
@@ -308,7 +310,7 @@ export function buildApexSynthesis(params: {
         ? ''
         : warmest.snowLevelAvgFt <= resort.midElevationFt
         ? `Snow levels stay below ${middle}.`
-        : `Snow levels rise to about ${warmest.snowLevelAvgFt.toLocaleString()} ft on ${warmest.dayName}, above ${middle}.`
+        : `Snow levels rise to about ${aboutFt(warmest.snowLevelAvgFt)} on ${warmest.dayName}, above ${middle}.`
     }`.trim()
   );
 

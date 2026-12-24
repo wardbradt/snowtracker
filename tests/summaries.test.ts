@@ -42,7 +42,7 @@ test('rain on the whole mountain is not described as a wet mix lower down', () =
   const rain = (snowLevelAvgFt: number) =>
     week((i) => (i === 3 ? { rainIn: 0.9, snowLevelAvgFt } : { rainIn: i === 0 ? 0.1 : 0 })).bullets.join(' ');
   assert.match(rain(12_500), /Rain is likely up to the summit on Thu, with the snow level near 12,500 ft/);
-  assert.match(rain(9_500), /Rain or wet snow is likely below about 9,500 ft on Thu/);
+  assert.match(rain(9_536), /Rain or wet snow is likely below about 9,500 ft on Thu/);
 });
 
 test('a dry week is not called sunny, and warm days are not called cold', () => {
