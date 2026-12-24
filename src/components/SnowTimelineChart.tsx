@@ -45,9 +45,8 @@ function formatReadableDate(isoDate: string): string {
 }
 
 /** Null when any of the days is missing, so a partial total is never shown as the whole. */
-function sumRounded(days: SnowTimelineDay[], field: 'snowIn' | 'summitSnowIn'): number | null {
-  const sum = completeSum(days.map((d) => d[field]));
-  return sum === null ? null : Math.round(sum);
+function bracketSum(days: SnowTimelineDay[], field: 'snowIn' | 'summitSnowIn'): number | null {
+  return completeSum(days.map((d) => d[field]));
 }
 
 function bracketTotalColor(totalIn: number, isPast: boolean): string {
@@ -89,7 +88,7 @@ const BracketHeader: React.FC<{
   isPast: boolean;
   units: UnitSystem;
 }> = ({ label, midTotalIn, summitTotalIn, isPast, units }) => {
-  const color = bracketTotalColor(midTotalIn ?? 0, isPast);
+  const color = bracketTotalColor(Math.round(midTotalIn ?? 0), isPast);
   const midDisp = midTotalIn === null ? null : convertSnowInt(midTotalIn, units);
   const sumDisp = summitTotalIn === null ? null : convertSnowInt(summitTotalIn, units);
   const showSummit = midDisp !== null && sumDisp !== null && sumDisp > midDisp;
@@ -262,7 +261,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const centerRef = useRef<HTMLDivElement>(null);
   const dragStateRef = useRef({ startX: 0, dragged: false });
-  const [selectedDay, setSelectedDay] = useState<SnowTimelineDay | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [scrollSegment, setScrollSegment] = useState<'past' | 'now' | 'future'>('now');
 
   const {
@@ -274,6 +273,8 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
     midElevationFt,
     summitElevationFt,
   } = timeline;
+  // Looked up each time, so a refresh or another elevation also updates the tapped day.
+  const selectedDay = [...past15, ...next15].find((d) => d.date === selectedDate);
 
   // On narrow screens, auto-frame "24h Report + Next 1-10 Days" immediately on mount
   // so mobile users never land 2 weeks in the past!
@@ -440,22 +441,22 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
               <div className="grid grid-cols-3 gap-1 mb-1 relative z-10">
                 <BracketHeader
                   label="Prev 11-15 Days"
-                  midTotalIn={sumRounded(past11_15, 'snowIn')}
-                  summitTotalIn={sumRounded(past11_15, 'summitSnowIn')}
+                  midTotalIn={bracketSum(past11_15, 'snowIn')}
+                  summitTotalIn={bracketSum(past11_15, 'summitSnowIn')}
                   isPast={true}
                   units={units}
                 />
                 <BracketHeader
                   label="Prev 6-10 Days"
-                  midTotalIn={sumRounded(past6_10, 'snowIn')}
-                  summitTotalIn={sumRounded(past6_10, 'summitSnowIn')}
+                  midTotalIn={bracketSum(past6_10, 'snowIn')}
+                  summitTotalIn={bracketSum(past6_10, 'summitSnowIn')}
                   isPast={true}
                   units={units}
                 />
                 <BracketHeader
                   label="Prev 1-5 Days"
-                  midTotalIn={sumRounded(past1_5, 'snowIn')}
-                  summitTotalIn={sumRounded(past1_5, 'summitSnowIn')}
+                  midTotalIn={bracketSum(past1_5, 'snowIn')}
+                  summitTotalIn={bracketSum(past1_5, 'summitSnowIn')}
                   isPast={true}
                   units={units}
                 />
@@ -468,8 +469,8 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 barAreaHeightPx={barHeight}
                 midElevationFt={midElevationFt}
                 summitElevationFt={summitElevationFt}
-                selectedDate={selectedDay?.date ?? null}
-                onSelectDay={!compact ? setSelectedDay : undefined}
+                selectedDate={selectedDate}
+                onSelectDay={!compact ? (d) => setSelectedDate(d.date) : undefined}
                 units={units}
               />
               </>}
@@ -534,22 +535,22 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
               <div className="grid grid-cols-3 gap-1 mb-1 relative z-10">
                 <BracketHeader
                   label="Next 1-5 Days"
-                  midTotalIn={sumRounded(next1_5, 'snowIn')}
-                  summitTotalIn={sumRounded(next1_5, 'summitSnowIn')}
+                  midTotalIn={bracketSum(next1_5, 'snowIn')}
+                  summitTotalIn={bracketSum(next1_5, 'summitSnowIn')}
                   isPast={false}
                   units={units}
                 />
                 <BracketHeader
                   label="Next 6-10 Days"
-                  midTotalIn={sumRounded(next6_10, 'snowIn')}
-                  summitTotalIn={sumRounded(next6_10, 'summitSnowIn')}
+                  midTotalIn={bracketSum(next6_10, 'snowIn')}
+                  summitTotalIn={bracketSum(next6_10, 'summitSnowIn')}
                   isPast={false}
                   units={units}
                 />
                 <BracketHeader
                   label="Next 11-15 Days"
-                  midTotalIn={sumRounded(next11_15, 'snowIn')}
-                  summitTotalIn={sumRounded(next11_15, 'summitSnowIn')}
+                  midTotalIn={bracketSum(next11_15, 'snowIn')}
+                  summitTotalIn={bracketSum(next11_15, 'summitSnowIn')}
                   isPast={false}
                   units={units}
                 />
@@ -562,8 +563,8 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 barAreaHeightPx={barHeight}
                 midElevationFt={midElevationFt}
                 summitElevationFt={summitElevationFt}
-                selectedDate={selectedDay?.date ?? null}
-                onSelectDay={!compact ? setSelectedDay : undefined}
+                selectedDate={selectedDate}
+                onSelectDay={!compact ? (d) => setSelectedDate(d.date) : undefined}
                 units={units}
               />
             </div>

@@ -163,18 +163,18 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                     {wx.emoji}
                   </td>
                   <td className="py-2 px-2.5 text-right whitespace-nowrap">
-                    {hasSnow ? (
+                    {hasSnow && (
                       <span className={`font-bold ${snowTextClass(h.snowIn * 8)}`}>
                         {formatSnow(h.snowIn, units, true)}
                       </span>
-                    ) : hasRain ? (
-                      <span className="inline-flex items-center gap-0.5 text-amber-400">
+                    )}
+                    {hasRain && (
+                      <span className={`inline-flex items-center gap-0.5 text-amber-400 ${hasSnow ? 'ml-1.5' : ''}`}>
                         <Droplets className="w-3 h-3" />
                         {formatRain(h.rainIn, units)}
                       </span>
-                    ) : (
-                      <span className="text-slate-500">—</span>
                     )}
+                    {!hasSnow && !hasRain && <span className="text-slate-500">—</span>}
                   </td>
                   <td className="py-2 px-2 text-right">
                     {h.precipProbPct !== null ? (

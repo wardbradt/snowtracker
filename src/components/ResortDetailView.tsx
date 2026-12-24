@@ -61,6 +61,7 @@ import {
   convertWind,
   formatClock,
   formatDistance,
+  formatDepthChange,
   formatElevation,
   formatElevationShort,
   formatHourLabel,
@@ -882,7 +883,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                   {data.timeline.next15.slice(10, 15).map((td) => {
                     const ens = ensembleDaily.find((e) => e.date === td.date);
-                    const val = data.elevationBand === 'summit' ? td.summitSnowIn : td.snowIn;
+                    // Pages saved before this field existed do not have it.
+                    const val = data.days11to15?.find((d) => d.date === td.date)?.snowIn;
                     const [y, m, dayNum] = td.date.split('-').map(Number);
                     const wd = new Date(Date.UTC(y, m - 1, dayNum)).toLocaleDateString('en-US', {
                       weekday: 'short',
@@ -1156,10 +1158,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             </div>
           </div>
 
-          {/* 72h Ridge Wind & Gust Chart */}
+          {/* 72h Wind & Gust Chart */}
           <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
             <h3 className="text-sm font-bold text-white flex items-center gap-1.5 mb-3">
-              <Wind className="w-4 h-4 text-indigo-400" /> 72-Hour Ridge Wind & Gusts
+              <Wind className="w-4 h-4 text-indigo-400" /> 72-Hour Wind & Gusts at {formatElevation(data.queriedElevationFt, units)}
             </h3>
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
@@ -1516,14 +1518,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   <div className="text-xs text-slate-400 mt-1 font-mono-num">
                     4p→now:{' '}
                     <span className={(snotel.overnightGainIn ?? 0) > 0 ? 'text-cyan-300' : 'text-slate-400'}>
-                      {snotel.overnightGainIn !== null
-                        ? `${snotel.overnightGainIn > 0 ? '+' : ''}${formatSnow(snotel.overnightGainIn, units, true)}`
-                        : '—'}
+                      {formatDepthChange(snotel.overnightGainIn, units)}
                     </span>{' '}
                     · 24h:{' '}
-                    {snotel.change24hIn !== null
-                      ? `${snotel.change24hIn > 0 ? '+' : ''}${formatSnow(snotel.change24hIn, units, true)}`
-                      : '—'}
+                    {formatDepthChange(snotel.change24hIn, units)}
                   </div>
                 </div>
 
@@ -1601,9 +1599,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               {/* Multi-Station Ground-Truth Stack (Snowbird / Palisades) */}
               {multiStations.length > 1 && (
                 <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-                  <h3 className="text-sm font-bold text-white mb-3">
+                  <h3 className="text-sm font-bold text-white mb-1">
                     Regional Multi-Station Ground-Truth Stack
                   </h3>
+                  <p className="text-xs text-slate-400 mb-3">Once-a-day readings, so older than the live depth above</p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {multiStations.map((st) => (
                       <div key={st.station.triplet} className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 flex items-center justify-between">

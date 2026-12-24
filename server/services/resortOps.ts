@@ -418,7 +418,7 @@ export async function fetchLiveResortOpsAndWebcams(params: {
     isOfficial: false,
     operatingStatus: 'Unknown',
     updatedAt: timeline.last24hTimestamp,
-    overnightIn: snotel?.overnightGainIn ?? null,
+    overnightIn: null, // A station measures depth, and new snow settles.
     snow24hIn: timeline.last24hIn,
     snow48hIn: timeline.report.totals[2],
     baseDepthIn: snotel?.currentSnowDepthIn ?? null,

@@ -80,6 +80,12 @@ export function formatSnow(
   return '0"';
 }
 
+/** A change in snow depth. Unlike an amount of snow, it can be below zero. */
+export function formatDepthChange(val: number | null | undefined, units: UnitSystem = 'imperial'): string {
+  const size = formatSnow(val === null || val === undefined ? val : Math.abs(val), units, true);
+  return !val || /^0\D/.test(size) || size === '—' ? size : `${val > 0 ? '+' : '−'}${size}`;
+}
+
 export function formatSnowInt(val: number | null | undefined, units: UnitSystem = 'imperial'): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return '—';
   if (units === 'metric') return `${Math.round(val * IN_TO_CM)}cm`;

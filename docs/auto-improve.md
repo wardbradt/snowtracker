@@ -221,6 +221,21 @@ Found while reading
   terrain under 27°. A failed radar tile looked dry. Such tiles now count as failed, and both maps name the layer with Try
   again (slope, radar, snow depth, snow probability). The legend says what no color means. Tried in Chrome with tiles
   blocked and unblocked, and with all layers on without a false notice. There is no automated test: it needs a browser map.
+- **Slope map: wrong when zoomed far out or far in.** A second independent review found both. Zoomed out, elevation pixels
+  are so wide that steep faces average out: in a calculation with 38° faces, 30% got no color at map zoom 9 and 8% at 11.
+  Below zoom 11 the legend now says "Zoom in. Steep slopes are missing at this scale." Zoomed in past the last elevation
+  tile, smoothing the encoded heights invented "50°+" bands (an even 20° slope read 13° to 88°). The finished colors are
+  enlarged instead. "Next 24h" pins were colored for 2.5 times their snow and now match the legend.
+- **A saved resort list kept old warnings.** The fix for resort pages (c24e360) had missed the list: with Open-Meteo down,
+  a new Blizzard Warning stayed off it for up to 24 hours. Warnings are now added on every request, waiting 4 s at most.
+- **Base and Summit pages contradicted themselves.** With Base selected, the days 11 to 15 cards showed mid-mountain snow
+  (Whistler: 6.7" on the cards, 1.0" in the page's total). With Summit selected, the chart could show more than the
+  day card (Mt. Baker: 7.9" and 7.3"). Both now use the page's own forecast.
+- **SNOTEL "48-Hour" chart held 3 hours.** Hourly requests count `beginDate=-2` in hours, not days, so "4p→now" was blank
+  most of the day as well. Now 49 readings. The 24h change ends at the depth shown, and a drop reads −3.0" instead of 0".
+- **Smaller:** an hour with rain and snow shows both; the wind chart is titled with its elevation instead of "Ridge"; the
+  tapped day follows a refresh or another elevation; metric bracket totals are no longer rounded to inches first.
+  Four new tests were shown to fail on the old code. The map, table, title and tapped-day changes were checked in Chrome only.
 
 ## Decisions
 

@@ -320,7 +320,7 @@ export function buildApexSynthesis(params: {
         snotel.percentOfNormal ? ` (${snotel.percentOfNormal}% of 30-year median SWE)` : ''
       }${
         snotel.overnightGainIn !== null && snotel.overnightGainIn > 0
-          ? `, with +${snotel.overnightGainIn}" recorded since 4 PM.`
+          ? `, up ${snotel.overnightGainIn}" since 4 PM.`
           : '.'
       }`
     );

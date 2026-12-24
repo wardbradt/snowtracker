@@ -112,6 +112,7 @@ function formatMonthDay(md?: { month: number; day: number }): string | null {
 function parseHourlySeries(raw: AwdbStationResponse | undefined): {
   hourlyHistory: SnotelHourPoint[];
   overnightGainIn: number | null;
+  change24hIn: number | null;
   latestHourlyDepth: number | null;
   latestHourlyTemp: number | null;
   latestHourlyTime: string | null;
@@ -120,6 +121,7 @@ function parseHourlySeries(raw: AwdbStationResponse | undefined): {
     return {
       hourlyHistory: [],
       overnightGainIn: null,
+      change24hIn: null,
       latestHourlyDepth: null,
       latestHourlyTemp: null,
       latestHourlyTime: null,
@@ -146,13 +148,21 @@ function parseHourlySeries(raw: AwdbStationResponse | undefined): {
 
   const hourlyHistory = Array.from(timeMap.values())
     .sort((a, b) => a.time.localeCompare(b.time))
-    .slice(-48); // Last 48 hours
+    .slice(-49); // Both ends of 48 hours
 
   const validDepths = hourlyHistory.filter((h) => h.snowDepthIn !== null);
   const latest = validDepths[validDepths.length - 1];
   const latestTempPt = [...hourlyHistory].reverse().find((h) => h.tempF !== null);
 
   let overnightGainIn: number | null = null;
+  let change24hIn: number | null = null;
+
+  if (latest) {
+    // Station times look like "2026-12-24 17:00".
+    const dayBefore = new Date(Date.parse(`${latest.time.replace(' ', 'T')}Z`) - 86_400_000).toISOString().slice(0, 16).replace('T', ' ');
+    const before = timeMap.get(dayBefore)?.snowDepthIn ?? null;
+    if (before !== null) change24hIn = Math.round((latest.snowDepthIn! - before) * 10) / 10;
+  }
 
   if (latest && validDepths.length >= 2) {
     // Find most recent 16:00 (4 PM lifts close) reading prior to latest
@@ -170,6 +180,7 @@ function parseHourlySeries(raw: AwdbStationResponse | undefined): {
   return {
     hourlyHistory,
     overnightGainIn,
+    change24hIn,
     latestHourlyDepth: latest?.snowDepthIn ?? null,
     latestHourlyTemp: latestTempPt?.tempF ?? null,
     latestHourlyTime: latest?.time ?? null,
@@ -243,7 +254,11 @@ function parseStationData(
 
   const peakMeta = wteqSeries?.timingCentralTendencies?.medianPeak;
   const meltMeta = wteqSeries?.timingCentralTendencies?.medianMeltout;
-  const hourly = parseHourlySeries(hourlyRaw);
+  let hourly = parseHourlySeries(hourlyRaw);
+  // A depth sensor that stopped can leave an hourly reading older than the daily one.
+  if (latestWithDepth && (hourly.latestHourlyTime ?? '') < latestWithDepth.date) {
+    hourly = { ...hourly, latestHourlyDepth: null, latestHourlyTime: null, overnightGainIn: null };
+  }
 
   const dailyNewSnowMap = computeSnotelDailyNewSnowMap(history);
   const seasonStart = getCurrentSkiSeasonStartIso();
@@ -259,7 +274,8 @@ function parseStationData(
   return {
     station,
     currentSnowDepthIn: hourly.latestHourlyDepth ?? latestWithDepth?.snowDepthIn ?? null,
-    change24hIn,
+    // The change up to the depth shown, which is hourly when the station reports hourly.
+    change24hIn: hourly.latestHourlyDepth === null ? change24hIn : hourly.change24hIn,
     change72hIn,
     overnightGainIn: hourly.overnightGainIn,
     seasonSnowIn: hasSeasonPoints ? Math.round(seasonSum) : null,
@@ -291,14 +307,15 @@ export async function fetchSnotelForStation(
   station: SnotelStationRef,
   days = 30
 ): Promise<SnotelData | null> {
-  return cache.getOrSet(`snotel:v3:${station.triplet}:${days}`, 20 * 60 * 1000, async () => {
+  return cache.getOrSet(`snotel:v4:${station.triplet}:${days}`, 20 * 60 * 1000, async () => {
     const query = `stationTriplets=${encodeURIComponent(station.triplet)}&elements=SNWD,WTEQ,TOBS,PREC`;
     const [daily, hourly] = await Promise.all([
       awdb(
         `${query}&duration=DAILY&beginDate=${getCurrentSkiSeasonStartIso()}&endDate=0&centralTendencyType=MEDIAN`,
         12000
       ),
-      awdb(`${query}&duration=HOURLY&beginDate=-2&endDate=0`, 12000).catch(() => []),
+      // Relative dates count hours here, not days.
+      awdb(`${query}&duration=HOURLY&beginDate=-48&endDate=0`, 12000).catch(() => []),
     ]);
     const parsed = parseStationData(station, daily[0], hourly[0]);
     // Keep the whole season in seasonHistory and trim the default view.

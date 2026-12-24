@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resort } from './helpers.ts';
 import { readableOn } from '../src/utils/avalanche.ts';
-import { bandLabel, formatShortDate, textInUnits } from '../src/utils/weather.ts';
+import { bandLabel, formatDepthChange, formatShortDate, textInUnits } from '../src/utils/weather.ts';
 
 test('server sentences follow the metric setting', () => {
   const metric = (text: string) => textInUnits(text, 'metric');
@@ -48,4 +48,9 @@ test('danger labels are readable on every danger color', () => {
 test('a short date can be taken from a date or a local time', () => {
   assert.equal(formatShortDate('2026-12-24'), '12/24');
   assert.equal(formatShortDate('2026-12-24T12:00'), '12/24');
+});
+
+test('a drop in snow depth is not shown as no change', () => {
+  assert.deepEqual([-3, 9.3, 0, -0.04, null].map((v) => formatDepthChange(v)), ['−3.0"', '+9.3"', '0"', '0"', '—']);
+  assert.equal(formatDepthChange(-3, 'metric'), '−8cm');
 });
