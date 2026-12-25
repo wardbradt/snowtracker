@@ -130,3 +130,14 @@ test('powder alerts fire on snow warnings, not on wind or advisories', () => {
   assert.equal(fires('High Wind Warning'), false);
   assert.equal(fires('Wind Advisory'), false);
 });
+
+test('a resort whose address lies in the valley gets the alerts of its mountain', () => {
+  // The base of Jackson Hole is in zone WYZ013, the lifts are in WYZ012 with Grand Targhee.
+  const jackson = resort('jackson-hole');
+  const valley = { [key(jackson)]: ['WYZ013'], '43.5966,-110.8705': ['WYZ012'] };
+  const events = (alert: ReturnType<typeof feature>) => matchAlerts([alert], valley, [jackson]).get(jackson.id)!.map((a) => a.event);
+  assert.deepEqual(events(feature('Winter Storm Warning', 'Severe', ['WYZ012'])), ['Winter Storm Warning']);
+  assert.deepEqual(events(feature('Dense Fog and Cold Advisory', 'Minor', ['WYZ013'])), []);
+  const tram = { type: 'Polygon', coordinates: [[[-110.9, 43.59], [-110.85, 43.59], [-110.85, 43.61], [-110.9, 43.61], [-110.9, 43.59]]] };
+  assert.deepEqual(events(feature('Snow Squall Warning', 'Severe', ['WYC039'], tram)), ['Snow Squall Warning']);
+});

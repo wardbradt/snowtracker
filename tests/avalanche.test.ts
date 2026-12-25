@@ -142,6 +142,17 @@ test('a resort just outside a zone gets the nearest one with its distance, and f
   assert.equal(findAvalancheZone(resort('stowe'), zones), null);
 });
 
+test('the avalanche area is the one of the lifts, not of the address in the valley', async () => {
+  const steamboat = resort('steamboat');
+  const { lat, lon } = steamboat.mountainPoint!;
+  // Two areas on either side, with the address nearer to the wrong one.
+  const { zones } = await load({
+    us: json({ features: [usFeature(1, 'CAIC', steamboat.lat, steamboat.lon - 0.23), usFeature(2, 'CAIC', lat, lon + 0.18)] }),
+  });
+  const found = findAvalancheZone(steamboat, zones)!;
+  assert.deepEqual([found.zone.id, found.distanceKm], ['2', 0]);
+});
+
 test('a hole in an area is outside it', () => {
   const area = { type: 'Polygon', coordinates: [square(0, 0, 2).coordinates[0], square(0, 0, 1).coordinates[0]] };
   assert.equal(distanceToAreaKm(0, 1.5, area), 0);

@@ -136,7 +136,7 @@ const FEATURED_EUREGIO_REGIONS: { id: string; labelOverride?: string }[] = [
   { id: 'AT-07-10', labelOverride: 'St. Anton / Verwall & Arlberg' },
   { id: 'AT-07-13', labelOverride: 'Ischgl / Samnaun Mountains' },
   { id: 'AT-07-17-02', labelOverride: 'Kitzbühel Alps (Brixental)' },
-  { id: 'AT-07-21', labelOverride: 'Sölden / Ötztal (Gurgler Group)' },
+  { id: 'AT-07-20', labelOverride: 'Sölden / Ötztal (Weißkugel Group)' },
   { id: 'AT-07-23-01', labelOverride: 'Zillertal Alps' },
   { id: 'IT-32-BZ-19', labelOverride: "Cortina / Prags Dolomites" },
   { id: 'IT-32-BZ-18-02', labelOverride: 'Val Gardena / Gröden Dolomites' },
@@ -147,7 +147,8 @@ function nameByResorts(zones: AvalancheZone[]): AvalancheZone[] {
   return zones.map((zone) => {
     if (!zones.some((other) => other !== zone && other.name === zone.name)) return zone;
     const resorts = RESORTS.filter((r) => r.country === 'US')
-      .map((r) => ({ name: r.name, km: distanceToAreaKm(r.lat, r.lon, zone.geometry) ?? Infinity }))
+      .map((r) => ({ name: r.name, at: r.mountainPoint ?? r }))
+      .map(({ name, at }) => ({ name, km: distanceToAreaKm(at.lat, at.lon, zone.geometry) ?? Infinity }))
       .sort((a, b) => a.km - b.km);
     const inside = resorts.filter((r) => r.km === 0).map((r) => r.name);
     const [nearest] = resorts;
@@ -492,7 +493,7 @@ export async function loadAvalancheReport(previous: AvalancheReport | null): Pro
 }
 
 export async function fetchAvalancheReport(force = false): Promise<Snapshot<AvalancheReport>> {
-  const name = 'avalanche-v4.json';
+  const name = 'avalanche-v5.json';
   if (force) return persistentCache.forceRefresh(name, loadAvalancheReport);
   const minute = 60 * 1000;
   return persistentCache.getOrRefresh(
@@ -510,16 +511,17 @@ const MAX_NEAREST_ZONE_KM = 35;
  * redraw and renumber their zones every day.
  */
 export function findAvalancheZone(
-  place: { lat: number; lon: number; eawsRegionId?: string },
+  place: { lat: number; lon: number; mountainPoint?: { lat: number; lon: number }; eawsRegionId?: string },
   zones: AvalancheZone[]
 ): { zone: AvalancheZone; distanceKm: number | null } | null {
+  const { lat, lon } = place.mountainPoint ?? place;
   if (place.eawsRegionId) {
     const zone = zones.find((z) => z.id === place.eawsRegionId);
-    return zone ? { zone, distanceKm: distanceToAreaKm(place.lat, place.lon, zone.geometry) } : null;
+    return zone ? { zone, distanceKm: distanceToAreaKm(lat, lon, zone.geometry) } : null;
   }
   let best: { zone: AvalancheZone; distanceKm: number } | null = null;
   for (const zone of zones) {
-    const distanceKm = distanceToAreaKm(place.lat, place.lon, zone.geometry);
+    const distanceKm = distanceToAreaKm(lat, lon, zone.geometry);
     if (distanceKm === null) continue;
     // Only a few European zones are loaded, so the nearest of those may not be the right neighbor.
     if (distanceKm > (zone.continent === 'Europe' ? 0 : MAX_NEAREST_ZONE_KM)) continue;

@@ -87,7 +87,8 @@ function byImportance(alerts: NwsAlert[]): NwsAlert[] {
 }
 
 const US_RESORTS = RESORTS.filter((r) => r.country === 'US');
-const pointKey = (r: Resort) => `${r.lat},${r.lon}`;
+const alertPoint = (r: Resort) => r.mountainPoint ?? r;
+const pointKey = (r: Resort) => `${alertPoint(r).lat},${alertPoint(r).lon}`;
 type ZonesByPoint = Record<string, string[]>;
 
 /**
@@ -105,7 +106,8 @@ async function fetchResortZones(): Promise<ZonesByPoint> {
         if (known) zones[key] = known;
         if (known && onlyMissing) continue;
         try {
-          const res = await nwsFetch(`/points/${r.lat.toFixed(4)},${r.lon.toFixed(4)}`);
+          const { lat, lon } = alertPoint(r);
+          const res = await nwsFetch(`/points/${lat.toFixed(4)},${lon.toFixed(4)}`);
           if (!res.ok) continue;
           const { properties: p } = (await res.json()) as {
             properties: { forecastZone?: string; county?: string };
@@ -146,7 +148,7 @@ export function matchAlerts(
     const hits = relevant.filter((f) =>
       // Short warnings name whole counties but draw a smaller polygon, so the polygon decides.
       f.geometry
-        ? distanceToAreaKm(r.lat, r.lon, f.geometry) === 0
+        ? distanceToAreaKm(alertPoint(r).lat, alertPoint(r).lon, f.geometry) === 0
         : f.properties.geocode?.UGC?.some((code) => codes.includes(code))
     );
     const unique = new Map(hits.map((f) => [f.properties.event, toAlert(f)]));

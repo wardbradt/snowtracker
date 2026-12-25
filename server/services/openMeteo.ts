@@ -687,10 +687,11 @@ export async function fetchResortDetail(
 
   // Alerts and roads change quickly and have their own short limits on old answers. They are not part
   // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.
+  const alertsAt = resort.mountainPoint ?? resort;
   const nwsRequest =
     // Map pins are always labeled US, so NWS itself says whether it covers them.
     resort.country === 'US' || resort.isCustom
-      ? atMost(8000, fetchNwsAlertsForPoint(resort.lat, resort.lon)).catch(() => ({ status: 'failed' as const, alerts: [] }))
+      ? atMost(8000, fetchNwsAlertsForPoint(alertsAt.lat, alertsAt.lon)).catch(() => ({ status: 'failed' as const, alerts: [] }))
       : { status: 'not-covered' as const, alerts: [] };
 
   // A page with a part missing is asked for again soon instead of being kept for 15 minutes.

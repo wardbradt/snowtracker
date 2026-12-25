@@ -59,6 +59,8 @@ export interface Resort {
   pass: PassType;
   lat: number;
   lon: number;
+  /** Among the lifts, for resorts whose lat/lon lies in the valley, where other weather alerts and avalanche areas apply. */
+  mountainPoint?: { lat: number; lon: number };
   baseElevationFt: number;
   midElevationFt: number;
   summitElevationFt: number;
