@@ -787,6 +787,15 @@ Found while reading
   - Tests: order of the pins, regions, dates, retries and the text for an old layer in `tests/map-layers.test.ts`. The rest was tried in the browser only.
   - Not tested: how often real phones drop the graphics.
 
+- **My own search after the map repairs** was clean: every control on the map pressed from a fresh page, 96 at 390 px and 98 at 1440 px.
+- **Twenty-fourth review (the map repairs, and a weekend planned on a slow phone in inches and in metric).** The planning found nothing new. Two gaps in my
+  repairs, both reproduced and fixed:
+  - **Losing the graphics during Play could still break the map** (`7a0466c`). An effect of the last render ran on a map that was already empty: the radar
+    stayed at "Loading" for good, or the map became an error page. A script that loses the graphics at exactly that moment did it every time. Now it
+    recovers at four different moments, in 14 runs with 3D and the NOAA layers on, and on the trail map.
+  - **"Japan" hid 6 to 7 of 15 resorts behind the radar bar on phones** (`839f2c6`), among them the two with the most snow. My check in the review before
+    had counted them as in view. Now no resort of the five regions is behind the bar at six screen sizes, one of them a phone held sideways.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
