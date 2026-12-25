@@ -378,7 +378,8 @@ Found while reading
   answers for 11 pages compared with the normal ones. Alerts, roads, stations, radar and Canadian or US avalanche feeds
   already said so when they were missing. Three cases did not: a maintenance page of the ensemble service took down whole
   resort pages; the Swiss and Tyrolean avalanche feeds counted as fine when they answered without zones, and Zermatt's
-  rating disappeared without a word; discussions and blogs without content replaced good ones. All fixed.
+  rating disappeared without a word; discussions and blogs without content replaced good ones. All fixed. The same test on Open-Meteo's own requests
+  showed that an empty answer turned the list into 0 resorts and replaced the last good one. It now counts as failed too.
   One test mock (`tests/pins.test.ts`) used empty lists for "answers, but has no zone nearby". An empty list now counts as
   failed, so the mock has zones far away instead. Its assertions are unchanged.
 

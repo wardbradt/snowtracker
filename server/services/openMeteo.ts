@@ -1007,7 +1007,7 @@ const HOUR = 60 * MINUTE;
 const RESORTS_PER_REQUEST = 30;
 
 /** One request per group of resorts that share their weather models, keyed by resort id. */
-async function fetchForAllResorts<T>(
+async function fetchForAllResorts<T extends { daily?: unknown }>(
   api: string,
   query: (profile: ModelProfile) => string
 ): Promise<Record<string, T>> {
@@ -1027,7 +1027,9 @@ async function fetchForAllResorts<T>(
       const json = (await res.json()) as T | T[];
       const results = Array.isArray(json) ? json : [json];
       resorts.forEach((resort, n) => {
-        if (results[n]) out[resort.id] = results[n];
+        // Without this, resorts would be missing from the list and replace the last complete one.
+        if (!results[n]?.daily) throw new Error(`Open-Meteo answered without data for ${resort.name}`);
+        out[resort.id] = results[n];
       });
     }
   }

@@ -135,3 +135,25 @@ test('the list opens without past snow when only that cannot be loaded', async (
     }
   );
 });
+
+test('an answer without data does not replace the last list with an empty one', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 1, 20, 12) });
+  const forecast = (answer: () => Response) =>
+    [
+      [/ensemble-api/, many(() => ({ daily: { time: [], snowfall_sum: [] } }))],
+      [/past_days=16/, many(() => place(-16, 1, 2))],
+      [/api\.open-meteo\.com/, answer],
+      [/./, json({}, 404)],
+    ] as [RegExp, () => Response][];
+  cache.clear();
+  await withFetch(forecast(many(() => place(-2, 15, 5))), () => fetchLeaderboard(true));
+  t.mock.timers.tick(2 * HOUR);
+  for (const answer of [json({}), json([])]) {
+    // A failed refresh is tried again after a minute.
+    t.mock.timers.tick(2 * 60_000);
+    await withFetch(forecast(answer), async () => {
+      await assert.rejects(fetchLeaderboard(true));
+      assert.equal((await fetchLeaderboard()).data.length, 83);
+    });
+  }
+});
