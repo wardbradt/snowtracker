@@ -810,6 +810,13 @@ Found while reading
   - Checked and fine: an extreme cold warning does not hide a winter storm warning. The NWS gives both the same severity (24 of 25 and 22 of 25 recent ones), and
     then the app puts snow first.
 
+- **My own search on that state** was clean, apart from what is named here: every control pressed in WebKit at 390 and 1440 px and in Firefox at 390 px, the
+  48 outages again without an all-clear, all 83 recorded pages without a contradiction to the list, and ten resorts live, without gaps or refused requests.
+- **Twenty-sixth review (the newest commits, and whether the app does what its words say).** No findings. One remark was worth a sentence: on storm days the Cottonwood
+  Canyons card named the traction law only for 4WD and AWD. By UDOT's page, 2WD cars may go up too, with 3PMSF tires or traction devices. The
+  card says so now.
+  - Left: if a station's daily value is still missing after 6 AM, the report switches to the model estimate and can be far from the bars. Not seen live.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
