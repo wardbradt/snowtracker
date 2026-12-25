@@ -27,7 +27,7 @@ import {
   type PowderAlertConfig,
 } from './components/PowderAlertModal.tsx';
 import { useUnits } from './context/UnitsContext.tsx';
-import { notify } from './utils/notify.ts';
+import { nextAlert, notify, type SentAlert } from './utils/notify.ts';
 import { useAutoRefresh } from './utils/useAutoRefresh.ts';
 import { closeTopDialog } from './utils/useDialog.ts';
 
@@ -63,7 +63,6 @@ const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const BOARD_CACHE_PREFIX = 'wadesnow:cache:leaderboard:';
 const BOARD_CACHE_KEY = BOARD_CACHE_PREFIX + 'v14';
 const NO_ZONES: AvalancheReport['zones'] = [];
-const NOTIF_DEDUPE_MS = 6 * 60 * 60 * 1000;
 const NOTIF_MAX_DATA_AGE_MS = 3 * 60 * 60 * 1000;
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -424,9 +423,11 @@ export const App: React.FC = () => {
     return ids;
   }, [leaderboard, favorites, alertConfig]);
 
-  // Tell the user when a favorite crosses a threshold, at most once every six hours per resort.
+  // Tell the user when a favorite crosses a threshold: once every six hours, or when a new reason appears.
   useEffect(() => {
     if (
+      // Moving a slider passes through limits that nobody chose.
+      alertsModalOpen ||
       !alertConfig.browserNotificationsEnabled ||
       !('Notification' in window) ||
       Notification.permission !== 'granted' ||
@@ -438,28 +439,27 @@ export const App: React.FC = () => {
     }
 
     const now = Date.now();
-    const notifiedMap = readStorage<Record<string, number>>('snowtracker:notified-map', {});
-    const due = leaderboard.filter(
-      (item) => favorites.includes(item.resort.id) && now - (notifiedMap[item.resort.id] ?? 0) >= NOTIF_DEDUPE_MS
-    );
-    for (const item of due) {
-      const { triggered, reasons } = evaluateResortAlert(item, alertConfig, units);
-      if (!triggered) continue;
-      const saveSent = (at: number) => {
-        notifiedMap[item.resort.id] = at;
-        writeStorage('snowtracker:notified-map', notifiedMap);
+    const sent = readStorage<Record<string, SentAlert | number>>('snowtracker:notified-map', {});
+    for (const item of leaderboard.filter((i) => favorites.includes(i.resort.id))) {
+      const { triggered, reasons, kinds } = evaluateResortAlert(item, alertConfig, units);
+      const before = sent[item.resort.id];
+      const next = triggered ? nextAlert(before, kinds, now) : null;
+      if (!next) continue;
+      const saveSent = (alert: SentAlert | number) => {
+        sent[item.resort.id] = alert;
+        writeStorage('snowtracker:notified-map', sent);
       };
       // Marked at once, so that a rerun of this effect does not send it twice.
-      saveSent(now);
+      saveSent(next);
       notify(
         `❄️ Powder Alert: ${item.resort.name}`,
         `${formatSnow(item.snow48hIn, units)} / 48h · ${formatSnow(item.snow5dIn, units)} / 5d (${reasons.join(', ')})`,
         `/resort/${item.resort.id}`
       ).then((shown) => {
-        if (!shown) saveSent(0);
+        if (!shown) saveSent(before ?? 0);
       });
     }
-  }, [leaderboard, leaderboardUpdated, favorites, alertConfig, units]);
+  }, [leaderboard, leaderboardUpdated, favorites, alertConfig, alertsModalOpen, units]);
 
   const handleSelectTab = useCallback((tab: ActiveTab) => navigate(tab, null), [navigate]);
   const handleSelectResort = useCallback(

@@ -59,26 +59,32 @@ export function evaluateResortAlert(
   item: ResortLeaderboardItem,
   config: PowderAlertConfig,
   units: UnitSystem = 'imperial'
-): { triggered: boolean; reasons: string[] } {
+): { triggered: boolean; reasons: string[]; kinds: string[] } {
   const rule = getEffectiveRule(item.resort.id, config);
-  if (!rule.enabled) return { triggered: false, reasons: [] };
+  if (!rule.enabled) return { triggered: false, reasons: [], kinds: [] };
 
   const reasons: string[] = [];
+  /** The reasons without amounts, to tell a new reason from the same one with another number. */
+  const kinds: string[] = [];
+  const add = (kind: string, reason: string) => {
+    kinds.push(kind);
+    reasons.push(reason);
+  };
   const report = item.timeline.report;
   const recent = report?.totals[1];
   if (config.minReportInches && recent != null && recent >= config.minReportInches) {
-    reasons.push(`${report.source} 24h report ${formatSnow(recent, units)}`);
+    add('report', `${report.source} 24h report ${formatSnow(recent, units)}`);
   }
   if (item.snow48hIn !== null && item.snow48hIn >= rule.min48hInches) {
-    reasons.push(`48h ≥ ${formatSnowInt(rule.min48hInches, units)}`);
+    add('48h', `48h ≥ ${formatSnowInt(rule.min48hInches, units)}`);
   }
   if (item.snow5dIn !== null && item.snow5dIn >= rule.min5dInches) {
-    reasons.push(`5d ≥ ${formatSnowInt(rule.min5dInches, units)}`);
+    add('5d', `5d ≥ ${formatSnowInt(rule.min5dInches, units)}`);
   }
   if (config.alertOnNwsWarning !== false && item.topAlertEvent && SNOW_WARNING.test(item.topAlertEvent)) {
-    reasons.push(`NWS ${item.topAlertEvent}`);
+    add(item.topAlertEvent, `NWS ${item.topAlertEvent}`);
   }
-  return { triggered: reasons.length > 0, reasons };
+  return { triggered: reasons.length > 0, reasons, kinds };
 }
 
 interface PowderAlertModalProps {

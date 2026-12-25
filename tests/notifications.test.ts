@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import type { ResortLeaderboardItem } from '../shared/types.ts';
 import { evaluateResortAlert, getEffectiveRule, withResortRule } from '../src/components/PowderAlertModal.tsx';
-import { notify } from '../src/utils/notify.ts';
+import { nextAlert, notify } from '../src/utils/notify.ts';
 import { shouldRefresh } from '../src/utils/useAutoRefresh.ts';
 import { snowToInches } from '../src/utils/weather.ts';
 
@@ -62,4 +62,21 @@ test('a resort keeps following the general limits, except for what was changed f
   config = withResortRule(config, 'x', { enabled: true, min5dInches: 20 });
   assert.deepEqual(getEffectiveRule('x', { ...config, min48hInches: 4 }), { enabled: true, min48hInches: 4, min5dInches: 20 });
   assert.deepEqual(getEffectiveRule('y', config), { enabled: true, min48hInches: 8, min5dInches: 12 });
+});
+
+test('a warning that comes after a snow alert is announced at once, the same storm only every six hours', () => {
+  const hour = 3_600_000;
+  const now = 1_000 * hour;
+  const snow = nextAlert(undefined, ['48h'], now)!;
+  assert.deepEqual(snow, { at: now, kinds: ['48h'] });
+  assert.equal(nextAlert(snow, ['48h'], now + 5 * hour), null);
+  const blizzard = nextAlert(snow, ['48h', 'Blizzard Warning'], now + hour)!;
+  assert.deepEqual(blizzard, { at: now + hour, kinds: ['48h', 'Blizzard Warning'] });
+  // A reason that comes and goes is not a new one.
+  assert.equal(nextAlert(blizzard, ['48h'], now + 2 * hour), null);
+  assert.equal(nextAlert(blizzard, ['Blizzard Warning'], now + 3 * hour), null);
+  assert.deepEqual(nextAlert(blizzard, ['48h'], now + 7 * hour), { at: now + 7 * hour, kinds: ['48h'] });
+  // Times saved by earlier versions keep their pause.
+  assert.equal(nextAlert(now, ['48h'], now + hour), null);
+  assert.ok(nextAlert(now, ['48h'], now + 6 * hour));
 });
