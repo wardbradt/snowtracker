@@ -24,12 +24,13 @@ import type {
 } from '../../shared/types.ts';
 import { getPointElevation } from '../api.ts';
 import { html, webLink } from '../utils/html.ts';
-import { formatClock, formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
+import { describeAge, formatClock, formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
 import { currentRating } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
 import { useExpiredCount } from '../utils/useExpiredCount.ts';
 import { MapLayerNotice, useFailedLayers } from './MapLayerNotice.tsx';
+import { baseDepthColor, OverlayKeys, PinScale } from './MapKeys.tsx';
 import { SLOPE_MIN_ZOOM, SlopeLegend } from './SlopeLegend.tsx';
 
 type MapMetric = 'report24h' | 'report7d' | 'snow24h' | 'snow5d' | 'snow10d' | 'snow15d' | 'snotelDepth';
@@ -402,8 +403,10 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       'top-left'
     );
 
-    const dropForecastPin = async (lngLat: maplibregl.LngLat) => {
+    const dropForecastPin = async (clicked: maplibregl.LngLat) => {
       customPinMarkerRef.current?.remove();
+      // Zoomed far out, the map repeats and longitudes run past 180°.
+      const lngLat = clicked.wrap();
 
       const lat = Math.round(lngLat.lat * 10000) / 10000;
       const lon = Math.round(lngLat.lng * 10000) / 10000;
@@ -691,11 +694,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
 
       const bg =
         metric === 'snotelDepth'
-          ? val >= 40
-            ? '#6366f1'
-            : val >= 20
-            ? '#0ea5e9'
-            : '#334155'
+          ? baseDepthColor(val)
           : snowHeatColor(val);
 
       const el = document.createElement('div');
@@ -773,6 +772,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   }, [leaderboard, metric, units, mapReady]);
 
   const activeFrame = radarFrames[frameIdx];
+  const radarAgeMin = (Date.now() / 1000 - (radarFrames.at(-1)?.time ?? 0)) / 60;
 
   const jumpToRegion = (center: [number, number], zoom: number) => {
     mapRef.current?.flyTo({
@@ -1011,15 +1011,16 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         </p>
       )}
 
-      {radarFailed && showRadar && (
+      {(radarFailed || (radarFrames.length > 0 && radarAgeMin > 30)) && showRadar && (
         <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
           {radarFrames.length > 0
-            ? 'The radar could not be updated, so it may be out of date.'
+            ? `The radar could not be updated. Its newest picture is ${describeAge(radarAgeMin)} old.`
             : 'The radar could not be loaded. A map without rain or snow does not mean it is dry.'}
         </p>
       )}
 
       <MapLayerNotice layers={failed.filter((id) => layersOn[id])} onRetry={retry} />
+      <OverlayKeys wpcDay={showForecastSnow && isForecast ? wpcDay : null} snowDepth={showSnowDepth} units={units} />
 
       {/* Interactive 3D WebGL Map Canvas */}
       <div
@@ -1084,50 +1085,18 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           </div>
         )}
 
-        {/* Desktop Snow Legend */}
-        <div className="hidden sm:flex absolute top-3 right-4 z-20 bg-slate-950/85 backdrop-blur-md border border-slate-700 rounded-xl px-3 py-2 items-center gap-2.5 text-[11px]">
-          <Snowflake className="w-3.5 h-3.5 text-sky-400" />
-          {units === 'metric' ? (
-            <>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#334155]" /> &lt;5cm</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#0284c7]" /> 5–15cm</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#0ea5e9]" /> 15–30cm</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8]" /> 30–60cm</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#c084fc]" /> 60cm+</span>
-            </>
-          ) : (
-            <>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#334155]" /> &lt;2&quot;</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#0284c7]" /> 2–6&quot;</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#0ea5e9]" /> 6–12&quot;</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8]" /> 12–24&quot;</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#c084fc]" /> 24&quot;+</span>
-            </>
-          )}
-        </div>
+        <PinScale
+          base={metric === 'snotelDepth'}
+          units={units}
+          className="hidden sm:flex absolute top-3 right-4 z-20 bg-slate-950/85 backdrop-blur-md border border-slate-700 rounded-xl px-3 py-2 items-center gap-2.5 text-[11px]"
+        />
       </div>
 
-      {/* Compact Mobile Snow Legend */}
-      <div className="flex sm:hidden items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-[10.5px] font-mono-num text-slate-300">
-        <Snowflake className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-        {units === 'metric' ? (
-          <>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#334155]" />&lt;5cm</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0284c7]" />5–15</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0ea5e9]" />15–30</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#38bdf8]" />30–60</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#c084fc]" />60+</span>
-          </>
-        ) : (
-          <>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#334155]" />&lt;2&quot;</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0284c7]" />2–6&quot;</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0ea5e9]" />6–12&quot;</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#38bdf8]" />12–24&quot;</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#c084fc]" />24&quot;+</span>
-          </>
-        )}
-      </div>
+      <PinScale
+        base={metric === 'snotelDepth'}
+        units={units}
+        className="flex sm:hidden items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-[10.5px] font-mono-num text-slate-300"
+      />
     </div>
   );
 };
