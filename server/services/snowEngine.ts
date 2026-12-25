@@ -74,9 +74,9 @@ const EUROPE_WEATHER_MODELS: WeatherModelConfig[] = [
   },
   {
     id: 'meteofrance_seamless',
-    name: 'Météo-France AROME (1.3km)',
-    shortName: 'AROME',
-    description: 'Météo-France 1.3 km Alpine / ARPEGE seamless blend',
+    name: 'Météo-France (AROME/ARPEGE)',
+    shortName: 'Météo-Fr.',
+    description: 'AROME at 1.3 km in and around France, the global ARPEGE elsewhere',
     color: '#fbbf24',
     weight: 0.22,
   },
@@ -90,9 +90,9 @@ const EUROPE_WEATHER_MODELS: WeatherModelConfig[] = [
   },
   {
     id: 'icon_seamless',
-    name: 'DWD ICON-D2 (2.2km)',
-    shortName: 'ICON-D2',
-    description: 'German Weather Service 2.2 km Central Europe & Alps model',
+    name: 'DWD ICON (D2/EU)',
+    shortName: 'ICON',
+    description: 'ICON-D2 at 2.2 km in Central Europe and the Alps, ICON-EU elsewhere',
     color: '#fb7185',
     weight: 0.16,
   },
@@ -822,7 +822,10 @@ export function buildApexForecast(params: {
   const hasNbm = activeModels.some((m) => m.id === 'ncep_nbm_conus');
 
   const apexMeta =
-    profile === 'europe'
+    profile === 'europe' && !activeModels.some((m) => m.id === 'meteoswiss_icon_seamless')
+      ? // ICON-CH ends a little beyond the Alps. The French and German series are global models further out.
+        { name: 'APEX Blend (Europe)', description: 'Météo-France + DWD ICON + Euro + GFS multi-model wet-bulb blend' }
+      : profile === 'europe'
       ? {
           name: 'APEX Blend (Alpine High-Res)',
           description: 'MeteoSwiss ICON-CH (1–2km) + Météo-France AROME + DWD ICON-D2 + Euro + GFS',

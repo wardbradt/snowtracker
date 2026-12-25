@@ -222,3 +222,15 @@ test('a dry, freezing day does not get the rain cloud of one model', () => {
   assert.equal(dailyPoints[0].rainIn, 0);
   assert.ok((dailyPoints[0].weatherCode ?? 99) < 51, `code ${dailyPoints[0].weatherCode}`);
 });
+
+test('the blend is described with the models that cover the place', () => {
+  const alps = ['meteoswiss_icon_seamless', 'meteofrance_seamless', 'icon_seamless', 'ecmwf_ifs025', 'gfs_seamless'];
+  const blend = (models: string[]) =>
+    buildApexForecast({
+      hourly: payload(stamps('2026-01-10', 48), models), queriedElevationFt: 6000, nowIndex: 5, profile: 'europe',
+    }).modelSummaries[0];
+  assert.match(blend(alps).description, /ICON-CH/);
+  // In Andorra, Norway and Scotland, ICON-CH has no data.
+  assert.equal(blend(alps.slice(1)).name, 'APEX Blend (Europe)');
+  assert.doesNotMatch(blend(alps.slice(1)).description, /ICON-CH|AROME|D2/);
+});
