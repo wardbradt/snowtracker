@@ -295,7 +295,6 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const mapLoadedRef = useRef(false);
   const resortMarkersRef = useRef<maplibregl.Marker[]>([]);
   const customPinMarkerRef = useRef<maplibregl.Marker | null>(null);
   const radarLayerIdsRef = useRef<Map<string, string>>(new Map());
@@ -475,10 +474,10 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     };
 
     // Not `load`, which waits for every tile, so one slow tile server would hold back pins and avalanche zones.
-    map.once('style.load', () => {
-      mapLoadedRef.current = true;
-      setMapReady(true);
-    });
+    // It comes again after the browser took the map's graphics away, as phones do with pages in the background.
+    map.on('style.load', () => setMapReady(true));
+    // Until then the map has no layers, and changing one throws.
+    map.on('webglcontextlost', () => setMapReady(false));
 
     // A tap on a pin also counts as a tap on the map under it. The pin opens its own popup.
     const onPin = (e: maplibregl.MapMouseEvent) =>
@@ -543,7 +542,6 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       resortMarkersRef.current = [];
       customPinMarkerRef.current?.remove();
       radarLayerIdsRef.current.clear();
-      mapLoadedRef.current = false;
       map.remove();
       mapRef.current = null;
     };
