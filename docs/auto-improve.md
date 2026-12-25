@@ -585,6 +585,21 @@ Found while reading
   - Back from a forecast put the map on the western US and "5-Day" again. It returns to the same place, zoom and metric.
   - Checked in Chrome at 390 and 1440 px, not on a real phone. There is no automatic test, because the map needs WebGL.
 
+- **Search after the fourteenth review: a server that runs for days.** One process, its clock moved ahead by 7 hours to 11 days, once
+  with sources that keep answering with old data and once with all sources down. Clean:
+  - All sources down: list and bulletins keep the time of their last update and are gone after a day, resort pages after
+    3 hours, forecaster texts after two days. Everything comes back when the sources do.
+  - Old answers: bulletins and forecaster texts keep their own dates, and the Little Cottonwood road becomes "Risk unknown"
+    once its bulletin has expired.
+  - Midnight in the eastern US on December 25: pages and list moved to the new day without a contradiction.
+  - A dead SNOTEL sensor would leave its last reading as the current one. In 87 station winters (2023 to 2026) snow depth
+    was never silent for more than 3 days and snow water on 0.2% of days. Grand Targhee's temperature was silent for 164 days,
+    but the app does not show it. Not changed.
+- **Fourteenth review, clean:** 45 odd or hostile requests, powder alerts from threshold to notification, memory with 1,000 pins
+  (600 cached entries, about 40 MB), all seven pin metrics against the list. Known and left: a pin in Davos is told that no
+  bulletin covers it (the app loads nine Swiss regions), unknown `/api` addresses answer with the app's page, and in a total
+  outage failed lookups are only trimmed after the next success.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
