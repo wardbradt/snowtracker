@@ -38,3 +38,13 @@ test('a script that no longer exists answers 404 instead of the home page', asyn
   assert.equal(res.statusCode, 404);
   assert.match(res.headers['content-type'] ?? '', /text\/plain/);
 });
+
+test('the highest mountains are forecast at their real height, and an unknown height is looked up', async () => {
+  const heightAsked = (elevationFt: number) =>
+    withFetch([[/\/v1\/elevation/, json({ elevation: [14] })], [/./, json({}, 404)]], async (calls) => {
+      await get(`/api/custom-forecast?lat=27.98&lon=${86 + elevationFt / 1e6}&elevationFt=${elevationFt}`);
+      return new URL(calls.find((url) => url.includes('/v1/forecast') && url.includes('elevation='))!).searchParams.get('elevation');
+    });
+  assert.equal(Math.round(Number(await heightAsked(29029))), 8848);
+  assert.equal(Math.round(Number(await heightAsked(-32805))), 14);
+});

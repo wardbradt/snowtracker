@@ -109,7 +109,8 @@ app.get('/api/custom-forecast', async (req, res) => {
   const { lat, lon } = point;
 
   let elevationFt = parseFloat(String(req.query.elevationFt));
-  if (!Number.isFinite(elevationFt)) {
+  // Older saved places can hold the place search's mark for an unknown height, -9999 m.
+  if (!Number.isFinite(elevationFt) || elevationFt < -1500) {
     try {
       elevationFt = await fetchPointElevation(lat, lon);
     } catch (err) {
@@ -118,7 +119,7 @@ app.get('/api/custom-forecast', async (req, res) => {
       return;
     }
   }
-  elevationFt = Math.max(0, Math.min(20000, elevationFt));
+  elevationFt = Math.max(0, Math.min(30000, elevationFt));
 
   const profile = getModelProfileForLocation({ lat, lon });
   const customResort: Resort = {

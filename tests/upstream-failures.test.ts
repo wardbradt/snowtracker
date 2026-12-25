@@ -38,6 +38,23 @@ test('a place without a known elevation says so', async () => {
   assert.equal(place.elevationFt, null);
 });
 
+test('the place search understands short names and the mark for an unknown height', async () => {
+  const known: Record<string, number> = { 'Mount Hood': 3425, 'St. Moritz': 1845, 'Saint Gervais': 860, Svolv: -9999 };
+  const heights = (query: string) =>
+    withFetch(
+      Object.entries(known).map(([name, elevation]): [RegExp, () => Response] => [
+        new RegExp(`name=${encodeURIComponent(name).replace('.', '\\.')}&`),
+        json({ results: [{ id: 1, name, country: 'X', country_code: 'X', latitude: 45, longitude: 6, elevation }] }),
+      ]).concat([[/geocoding/, json({})]]),
+      () => geocodeLocation(query)
+    ).then((places) => places.map((p) => p.elevationFt));
+  assert.deepEqual(await heights('mt. Hood'), [11237]);
+  assert.deepEqual(await heights('St Moritz'), [6053]);
+  assert.deepEqual(await heights('st. Gervais'), [2822]);
+  assert.deepEqual(await heights('Svolv'), [null]);
+  assert.deepEqual(await heights('Stowe'), []);
+});
+
 const skiUtah = (runs: string, comments: string) => `<div class="snowreport-resort-top-page">
   <span>updated</span><b>2026-12-24 12:17:40.341000+00:00</b>
   <p>Past 24 HR</p><p>3&rdquo;</p><p>base depth</p><p>63&rdquo;</p>

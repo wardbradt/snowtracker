@@ -1328,28 +1328,35 @@ export async function fetchPointElevation(lat: number, lon: number): Promise<num
   });
 }
 
+/** The place search knows "Mount Hood" but not "Mt Hood", and "St. Moritz" but not "St Moritz". Some saints are written out. */
+function spellings(query: string): string[] {
+  const [, short, rest] = /^(mt|st)\.?\s+(.+)$/i.exec(query) ?? [];
+  if (!short) return [query];
+  return short.toLowerCase() === 'mt' ? [`Mount ${rest}`, query] : [`St. ${rest}`, `Saint ${rest}`, query];
+}
+
 export async function geocodeLocation(query: string): Promise<CustomLocationResult[]> {
   if (!query || query.trim().length < 2) return [];
   const q = query.trim();
   return cache.getOrSet(`geo:${q.toLowerCase()}`, 60 * 60 * 1000, async () => {
-    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-      q
-    )}&count=8&language=en&format=json`;
-    const res = await fetchOpenMeteo(url, 8000);
-    if (!res.ok) throw new Error(`Geocoding answered ${res.status}`);
-    const data = (await res.json()) as {
-      results?: {
-        id: number;
-        name: string;
-        admin1?: string;
-        country: string;
-        country_code: string;
-        latitude: number;
-        longitude: number;
-        elevation?: number;
-      }[];
-    };
-    return (data.results ?? []).map((r) => ({
+    let results: {
+      id: number;
+      name: string;
+      admin1?: string;
+      country: string;
+      country_code: string;
+      latitude: number;
+      longitude: number;
+      elevation?: number;
+    }[] = [];
+    for (const name of spellings(q)) {
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=8&language=en&format=json`;
+      const res = await fetchOpenMeteo(url, 8000);
+      if (!res.ok) throw new Error(`Geocoding answered ${res.status}`);
+      results = ((await res.json()) as { results?: typeof results }).results ?? [];
+      if (results.length > 0) break;
+    }
+    return results.map((r) => ({
       id: `custom-${r.id}`,
       name: r.name,
       admin1: r.admin1,
@@ -1357,7 +1364,8 @@ export async function geocodeLocation(query: string): Promise<CustomLocationResu
       countryCode: r.country_code,
       lat: r.latitude,
       lon: r.longitude,
-      elevationFt: r.elevation == null ? null : Math.round(r.elevation * M_TO_FT),
+      // The search marks an unknown height with -9999. The forecast looks it up.
+      elevationFt: r.elevation == null || r.elevation < -500 ? null : Math.round(r.elevation * M_TO_FT),
     }));
   });
 }
