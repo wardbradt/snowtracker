@@ -744,6 +744,26 @@ Found while reading
   sideways and with a keyboard the bar lit up and nothing was explained. The line now shows at every width, tried at 390, 844, 820 and
   1440 px and with Enter.
 
+- **Twenty-second review (newest commits and the map).** The newest commits are clean apart from one small thing. The map had not been looked at this
+  closely before, and it had five faults, three of them in the radar that is on by default. All were reproduced before and tried again after the fix.
+  - **Heavy snow on the radar looked like light snow** (`0588640`). The app asked RainViewer for separate snow colors, which the map's scale does not
+    know, so snow at 40 dBZ was drawn like rain at 20 dBZ. Two tiles over the Sierra held about 2,800 such pixels. The tiles now come in one
+    scale. Test: `tests/map-layers.test.ts`.
+  - **Play went over RainViewer's limit** (`de9e483`). On a desktop it asked for 585 tiles in 9 seconds, and from the 301st the service refused, which
+    left holes that look like dry weather. Tiles of 512 px and frames that wait for each other bring this to 169 in 24 seconds with none refused,
+    measured against a stand-in with the same limits.
+  - **Nothing said that a layer was still loading** (`de9e483`). With slow tiles the bar showed the new time over an empty map. The old frame now stays
+    with its own time until the next one is there, and the radar and both NOAA layers say "Loading".
+  - **The NOAA layers had no date and never reloaded** (`de9e483`). After 14 hours "day 1" was still yesterday's. The keys now show the period or date that
+    NOAA gives, and the pictures load again every hour and when a phone wakes up.
+  - **The heatmap added up neighbors** (`04b3523`). Around Snowbird five resorts with about 5" looked hotter than Mt. Baker with 28". Each resort now has a
+    spot in the color of its own pin, which the key on the map explains.
+  - **A failed reload replaced the History table by an error** (`8a3c492`), a side effect of my own `9215241`. The table stays, with a line that it could
+    not be updated.
+  - The loading, playing and reloading was tried in a browser at 390 and 1440 px. It has no automatic tests, because the tests have no browser.
+  - One test of the reviewer sent about 750 requests to the real RainViewer, more than it allows in that time. All later runs used the stand-in.
+  - Known and left: a place typed in or pinned outside radar coverage looks dry there without a word. All 83 resorts are covered.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
