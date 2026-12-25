@@ -429,7 +429,24 @@ Found while reading
 
 - **The first resort opens 0.3 s faster.** React keeps a loading screen for at least 300 ms, also when the code of the page is
   already there, and the page asked for its data only after that. Views loaded in the background are now shown directly.
-  Median of 10 clicks from the list to the finished page: 372 ms before, 94 ms after (local server, answer already cached).
+  Median of 10 clicks from the list to the finished page: 372 ms before, 82 ms after (local server, answer already cached).
+
+- **Rain and snow on one day in the resort list: choice made on the tuning season (2024-12-13 to 2025-04-30).** The list decides
+  rain or snow from the day's mean temperature. A day with rain at 45°F and frost at night counted as all snow, and the list
+  showed up to 5" more than the resort page for five days in New Hampshire and Maine. SNOTEL has no stations there, so eight
+  stations with snowfall measured by observers (NOAA daily summaries) were added. Station rule, set before any score: 1,700 ft
+  or higher, at least 105 days, four states. Change in daily error against the list as it is, 95% interval:
+
+  | Variant | Northeast | Largest increase in a western region |
+  | :--- | ---: | ---: |
+  | Spread the day's precipitation over its temperature range | +0.005" (-0.001 to +0.011) | +0.003" |
+  | Mean of that and today's rule | +0.003" (-0.000 to +0.006) | +0.002" |
+  | Cap: with a high above 35°F, at most the larger of the model's own snowfall and half of the spread value | -0.020" (-0.037 to -0.006) | +0.002" |
+  | The model's own frozen share | -0.032" (-0.055 to -0.012) | +0.026" |
+
+  Rule, set before the Northeast scores were seen but after the western ones: better in the Northeast with an interval below
+  zero, and at most 0.02" worse in any western region. Only the cap passes. It is confirmed once on the held-out season with
+  the same rule: better in the Northeast, not worse in the West overall, no region more than 0.02" worse.
 
 ## Decisions
 
