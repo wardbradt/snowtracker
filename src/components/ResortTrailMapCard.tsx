@@ -116,8 +116,13 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
 
     // Not `load`, which waits for every tile, so one slow tile server would hold back all layers.
     // It comes again after the browser took the map's graphics away, as phones do with pages in the background.
-    map.on('webglcontextlost', () => setReady(false));
+    // Effects of the last render may still be due then, so the ref goes at once.
+    map.on('webglcontextlost', () => {
+      mapRef.current = null;
+      setReady(false);
+    });
     map.on('style.load', () => {
+      mapRef.current = map;
       map.setTerrain({ source: 'aws-terrarium', exaggeration: 1.35 });
       setReady(true);
     });

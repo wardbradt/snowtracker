@@ -473,9 +473,15 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
 
     // Not `load`, which waits for every tile, so one slow tile server would hold back pins and avalanche zones.
     // It comes again after the browser took the map's graphics away, as phones do with pages in the background.
-    map.on('style.load', () => setMapReady(true));
-    // Until then the map has no layers, and changing one throws.
-    map.on('webglcontextlost', () => setMapReady(false));
+    map.on('style.load', () => {
+      mapRef.current = map;
+      setMapReady(true);
+    });
+    // Until then the map has no layers, and changing one throws. Effects of the last render may still be due, so the ref goes at once.
+    map.on('webglcontextlost', () => {
+      mapRef.current = null;
+      setMapReady(false);
+    });
 
     // A tap on a pin also counts as a tap on the map under it. The pin opens its own popup.
     const onPin = (e: maplibregl.MapMouseEvent) =>
