@@ -61,36 +61,44 @@ export function computeFirstChairBrief(params: {
   else if (fc.cloudCoverPct >= 80) visibilityLabel = 'Flat Light / Overcast';
   else if (fc.cloudCoverPct <= 30) visibilityLabel = 'Bluebird / Clear';
 
-  let verdict: FirstChairBrief['verdict'] = 'Cruiser / Groomer Day';
+  // A map pin has no lifts, groomed runs or known trees.
+  const isPin = Boolean(resort.isCustom);
+  const at9 = isPin ? 'at 9 AM' : 'at first chair';
+  let verdict: FirstChairBrief['verdict'] = !isPin
+    ? 'Cruiser / Groomer Day'
+    : overnightSnow < 0.1
+      ? 'No New Snow'
+      : 'Little New Snow';
   let verdictColor = '#60a5fa';
   let summary = '';
 
   if (fc.snowLevelFt > resort.midElevationFt + 400 && fc.rainIn > 0.02) {
     verdict = 'Warm / Watch Snow Line';
     verdictColor = '#f97316';
-    summary =
-      fc.snowLevelFt > resort.summitElevationFt
+    summary = isPin
+      ? `Rain at 9 AM, with the snow line near ${fc.snowLevelFt.toLocaleString()} ft.`
+      : fc.snowLevelFt > resort.summitElevationFt
         ? `Rain up to the summit at 9 AM, with the snow line near ${fc.snowLevelFt.toLocaleString()} ft.`
         : `Snow line near ${fc.snowLevelFt.toLocaleString()} ft — stay high above mid-mountain for best snow.`;
   } else if (overnightRain >= 0.1 && overnightRain * 10 >= overnightSnow) {
     // More water falls as rain than as snow.
     verdict = 'Warm / Watch Snow Line';
     verdictColor = '#f97316';
-    summary = `${overnightSnow < 0.1 ? 'No new snow' : `${overnightSnow}" of snow`} overnight, ${Math.round(fc.tempF)}°F and gusts to ${Math.round(fc.windGustMph)} mph at first chair.`;
+    summary = `${overnightSnow < 0.1 ? 'No new snow' : `${overnightSnow}" of snow`} overnight, ${Math.round(fc.tempF)}°F and gusts to ${Math.round(fc.windGustMph)} mph ${at9}.`;
   } else if (overnightSnow >= 6 && fc.windGustMph < 45) {
     verdict = 'Powder Alert — Early Alarm';
     verdictColor = '#22d3ee';
-    summary = `${overnightSnow}" overnight refill expected by 8 AM with ${Math.round(fc.tempF)}°F temps at first chair.`;
+    summary = `${overnightSnow}" overnight refill expected by 8 AM with ${Math.round(fc.tempF)}°F temps ${at9}.`;
   } else if (fc.windGustMph >= 45 || (overnightSnow >= 4 && fc.windGustMph >= 38)) {
-    verdict = 'Storm Skiing / Wind Watch';
+    verdict = isPin || overnightSnow < 1 ? 'Wind Watch' : 'Storm Skiing / Wind Watch';
     verdictColor = '#eab308';
-    summary = `Gusty morning (${Math.round(fc.windGustMph)} mph gusts) with ${overnightSnow}" overnight — expect upper lift delays and stick to tree runs.`;
+    summary = `Gusty morning (${Math.round(fc.windGustMph)} mph gusts) with ${overnightSnow < 0.1 ? 'no new snow' : `${overnightSnow}"`} overnight${isPin ? '' : ' — expect upper lift delays and stick to tree runs'}.`;
   } else if (overnightSnow >= 2) {
     verdict = 'Great Refill Day';
     verdictColor = '#38bdf8';
     summary = `Fresh ${overnightSnow}" soft surface overnight; ${visibilityLabel.toLowerCase()} with ${Math.round(fc.tempF)}°F at 9 AM.`;
   } else {
-    summary = `${overnightSnow < 0.1 ? (overnightRain >= 0.02 ? 'Light rain overnight' : 'Dry overnight') : `${overnightSnow}" of snow overnight`}, ${visibilityLabel.toLowerCase()}, ${Math.round(fc.tempF)}°F and ${Math.round(fc.windMph)} mph winds at first chair.`;
+    summary = `${overnightSnow < 0.1 ? (overnightRain >= 0.02 ? 'Light rain overnight' : 'Dry overnight') : `${overnightSnow}" of snow overnight`}, ${visibilityLabel.toLowerCase()}, ${Math.round(fc.tempF)}°F and ${Math.round(fc.windMph)} mph winds ${at9}.`;
   }
   if (overnightRain >= 0.1) {
     summary += ` ${overnightRain.toFixed(1)}" of rain falls overnight too, so expect ${

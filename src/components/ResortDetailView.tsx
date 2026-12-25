@@ -1228,7 +1228,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   <ShieldAlert className="w-4 h-4 text-amber-400" /> No avalanche rating for this place
                 </h3>
                 <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
-                  None of the bulletins this app reads covers it. That does not mean the danger is low.{' '}
+                  {resort.region === 'europe'
+                    ? 'This app shows only some regions of the Alps, so another bulletin may cover it.'
+                    : 'None of the bulletins this app reads covers it.'}{' '}
+                  That does not mean the danger is low.{' '}
                   <a
                     href={resort.region === 'europe' ? 'https://www.avalanches.org/' : 'https://avalanche.org/'}
                     target="_blank"
