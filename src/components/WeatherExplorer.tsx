@@ -37,30 +37,36 @@ function useWeather<T>(data: ResortDetailResponse, kind: 'history' | 'runs', mon
   const [state, setState] = useState<{ url: string; result?: T; error?: string }>();
   useEffect(() => {
     const controller = new AbortController();
+    // What is on the screen stays there, with a line that says it is not the newest.
+    const fail = (error = 'Weather data unavailable.') =>
+      setState((last) => ({ url, error, result: last?.url === url ? last.result : undefined }));
     fetch(url, { signal: controller.signal })
       .then(async (response) => {
         const body = await response.json().catch(() => null);
         if (controller.signal.aborted) return;
         // The server says why, for example that the weather service limits requests for 10 minutes.
-        setState(response.ok && body ? { url, result: body } : { url, error: body?.error });
+        if (response.ok && body) setState({ url, result: body });
+        else fail(body?.error);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setState({ url });
+        if (!controller.signal.aborted) fail();
       });
     return () => controller.abort();
   }, [url, attempt, pageLoad]);
   const ready = state?.url === url;
   return {
     result: ready ? state.result : undefined,
+    outdated: ready && state.result && state.error !== undefined,
     status: (
       <div className="text-sm text-slate-400" role="status">
         {ready ? (
           <>
-            {state.error ?? 'Weather data unavailable.'}{' '}
+            {state.result && 'These numbers could not be updated. '}
+            {state.error}{' '}
             <button
               className={control}
               onClick={() => {
-                setState(undefined);
+                setState((last) => (last?.result ? last : undefined));
                 setAttempt((n) => n + 1);
               }}
             >
@@ -88,7 +94,7 @@ export function WeatherArchive({ data }: Props) {
   const [month, setMonth] = useState('');
   const [monthText, setMonthText] = useState('');
   const [expanded, setExpanded] = useState('');
-  const { result, status } = useWeather<WeatherHistory>(data, 'history', month);
+  const { result, outdated, status } = useWeather<WeatherHistory>(data, 'history', month);
   const maxMonth = lastCompletedMonth();
   const daily = result?.daily;
   const available = daily?.snowfall_sum.filter((v): v is number => v != null) ?? [];
@@ -137,6 +143,7 @@ export function WeatherArchive({ data }: Props) {
         status
       ) : (
         <>
+          {outdated && status}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {[
               ['Snowfall', formatSnow(completeSum(daily.snowfall_sum), units)],
@@ -261,7 +268,7 @@ export function WeatherArchive({ data }: Props) {
 
 export function RunComparison({ data }: Props) {
   const { units } = useUnits();
-  const { result, status } = useWeather<ModelRuns>(data, 'runs');
+  const { result, outdated, status } = useWeather<ModelRuns>(data, 'runs');
   const [interval, setIntervalHours] = useState(12);
   const [liquid, setLiquid] = useState(false);
   const [start, setStart] = useState(0);
@@ -336,6 +343,7 @@ export function RunComparison({ data }: Props) {
         hours before that time, so they only reach 24 and 48 hours ahead. A dash means that there is no complete forecast.
         The APEX blend below adjusts for mountain conditions.
       </p>
+      {outdated && status}
       {!result ? (
         status
       ) : (
