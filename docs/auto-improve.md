@@ -600,6 +600,25 @@ Found while reading
   bulletin covers it (the app loads nine Swiss regions), unknown `/api` addresses answer with the app's page, and in a total
   outage failed lookups are only trimmed after the next success.
 
+- **Fifteenth review (map after the last changes, avalanche screen, place search, browser history).** Ten findings, nine fixed, all
+  reproduced first:
+  - **Search showed "-32,805 ft"** for Tromsø, Svolvær and others. That is the geocoder's mark for an unknown height. It is a dash now,
+    and the forecast looks the height up (Tromsø 46 ft).
+  - **Everest was forecast at 20,000 ft**, 5.9°F, without saying so. The limit is 30,000 ft now: -24.5°F at 29,029 ft.
+  - **"Mt Rainier", "Mt Hood" and "St Moritz" found nothing.** The search tries "Mount", "St." and "Saint".
+  - **Replaced NWS alerts looked active.** The feed of active alerts keeps some for days, marked as past (3 of 200 that night). One at
+    a pin in Idaho had been replaced 31 hours before. They are dropped.
+  - **All 11 Colorado avalanche zones were named "CAIC zone"**, on one night between low and considerable. They carry the resorts inside
+    them now, or the distance to the nearest one. An expired zone with a warning no longer sorts to the top.
+  - **Map:** popups were cut off by up to 85 px at the sides of a phone (my change for the lower edge did not cover the sides). Measured
+    after the fix at 360, 390 and 1440 px, 12 positions each: 0 px. "3D Trails" goes to the resort on the first press (zoom
+    13.2, before 8). Pins open with Enter and tell screen readers the resort.
+  - **"Back to Resorts" lost the place in a list of 30,000 px.** It returns there (6,888 px before and after), and still leads to the
+    list when the page was opened from a link.
+  - Left: every page has the same title, because the unfinished `server/linkPreview.ts` already sets titles. See Questions.
+  - Known and left: a chosen height band is not in the address, a fifth resort in Compare replaces the first, invalid
+    links show the list without a word, distances in Colorado zone names are in miles for everyone.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
@@ -661,3 +680,6 @@ Found while reading
   days from 35" to 42", Palisades from 159" to 167") and halve the bias, but single forecasts get worse in Tahoe and the
   Pacific Northwest. The change is one factor on `ensCalibrated` in `buildTimeline30d` (`server/services/openMeteo.ts`). If
   you prefer the right average over the smaller error, check it once on the held-out season first.
+- **Page titles.** Your unfinished `server/linkPreview.ts` gives each page its title in the first answer, but the app does not
+  change the title when the user moves on, so a tab opened at Alta keeps "Alta" on the map. When you finish it, set `document.title`
+  in `src/App.tsx` from the same list.

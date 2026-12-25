@@ -175,6 +175,11 @@ function routePathFor(
   return `/${tab}`;
 }
 
+function pushPath(path: string): void {
+  const { pathname, search } = window.location;
+  if (pathname + search !== path) window.history.pushState({ fromList: pathname === '/' }, '', path);
+}
+
 export const App: React.FC = () => {
   const { units } = useUnits();
   const initialRoute = useMemo(
@@ -288,10 +293,7 @@ export const App: React.FC = () => {
     setActiveTab(tab);
     setSelectedResortId(resortId);
     setCustomLocation(null);
-    const targetPath = routePathFor(tab, resortId);
-    if (window.location.pathname + window.location.search !== targetPath) {
-      window.history.pushState({}, '', targetPath);
-    }
+    pushPath(routePathFor(tab, resortId));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -475,10 +477,7 @@ export const App: React.FC = () => {
     setCustomLocation(loc);
     setSelectedResortId(null);
     setActiveTab('forecasts');
-    const targetPath = routePathFor('forecasts', null, loc);
-    if (window.location.pathname + window.location.search !== targetPath) {
-      window.history.pushState({}, '', targetPath);
-    }
+    pushPath(routePathFor('forecasts', null, loc));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -584,7 +583,8 @@ export const App: React.FC = () => {
                   ? () => toggleSaveCustomLocation(customLocation)
                   : undefined
               }
-              onBack={() => navigate('forecasts', null)}
+              // The browser's own way back returns to the same place in the list.
+              onBack={() => (window.history.state?.fromList ? window.history.back() : navigate('forecasts', null))}
             />
           ) : activeTab === 'forecasts' ? (
             <LeaderboardView
