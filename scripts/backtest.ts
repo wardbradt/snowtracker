@@ -3,6 +3,7 @@
  *
  *   npm run backtest                 the tuning season
  *   npm run backtest -- --held-out   the season kept aside; look at it only to confirm a finished choice
+ *   npm run backtest -- --northeast  snowfall measured by observers in the Northeast, with either season
  *
  * The first run downloads about 65 files per season in roughly six minutes. Later runs use the copies in
  * .cache/backtest. docs/backtest.md explains the results and their limits.
@@ -10,6 +11,7 @@
 import { RESORTS } from '../shared/resorts.ts';
 import { getModelsForProfile } from '../server/services/snowEngine.ts';
 import { fetchArchive, fetchStationDays, fetchStations } from './backtestData.ts';
+import { loadNortheastRows, NORTHEAST_LEADS } from './backtestNortheast.ts';
 import { reportStations } from './backtestStations.ts';
 import {
   blockInterval,
@@ -56,7 +58,7 @@ export interface Row {
   region: string;
   date: string;
   lead: number;
-  obs: Observation;
+  obs: Pick<Observation, 'snowIn' | 'gaugeIn'>;
   forecast: DayForecast;
 }
 
@@ -119,27 +121,27 @@ function compare(rows: Row[], pick: (f: DayForecast) => number | undefined, obse
   );
 }
 
-function report(rows: Row[], season: keyof typeof SEASONS) {
+function report(rows: Row[], season: keyof typeof SEASONS, leads = LEADS) {
   const { begin, end } = SEASONS[season];
   const atLead = (lead: number) => rows.filter((r) => r.lead === lead);
   console.log(`## ${season} season, ${begin} to ${end}`);
-  console.log(`\nSnow in inches per day. ${LEADS.map((l) => `${atLead(l).length} station-days at ${l}d`).join(', ')}.`);
+  console.log(`\nSnow in inches per day. ${leads.map((l) => `${atLead(l).length} station-days at ${l}d`).join(', ')}.`);
   console.log(`Mean observed: ${mean(atLead(1).map((r) => r.obs.snowIn)).toFixed(2)}.`);
 
   const cell = (subset: Row[], pick: (f: DayForecast) => number | undefined) => {
     const s = compare(subset, pick);
     return s.n ? `${s.mae.toFixed(2)} (${signed(s.bias)})` : '—';
   };
-  const leadColumns = LEADS.map((l) => `${l} d`);
+  const leadColumns = leads.map((l) => `${l} d`);
   table(
     'Mean absolute error (bias) by days ahead',
     ['Forecast', ...leadColumns],
-    FORECASTERS.map(([name, pick]) => [name, ...LEADS.map((l) => cell(atLead(l), pick))])
+    FORECASTERS.map(([name, pick]) => [name, ...leads.map((l) => cell(atLead(l), pick))])
   );
   const weights = new Map(getModelsForProfile('north-america').map((m) => [m.id as string, m.weight]));
   const water = (name: string, pick: (f: DayForecast) => number | undefined) => [
     name,
-    ...LEADS.map((l) => {
+    ...leads.map((l) => {
       const measured = atLead(l).filter((r) => r.obs.gaugeIn !== null);
       const s = compare(measured, pick, (r) => r.obs.gaugeIn!);
       return s.n ? `${s.mae.toFixed(3)} (${signed(s.bias)})` : '—';
@@ -162,7 +164,7 @@ function report(rows: Row[], season: keyof typeof SEASONS) {
     ['Forecast', ...leadColumns],
     FORECASTERS.map(([name, pick]) => [
       name,
-      ...LEADS.map((l) =>
+      ...leads.map((l) =>
         cell(atLead(l).filter((r) => r.obs.snowIn >= 3 || mean(values(r.forecast.native)) >= 3), pick)
       ),
     ])
@@ -185,7 +187,7 @@ function report(rows: Row[], season: keyof typeof SEASONS) {
     ['Compared with', ...leadColumns],
     FORECASTERS.slice(1).map(([name, pick]) => [
       name,
-      ...LEADS.map((l) => {
+      ...leads.map((l) => {
         const diffs = atLead(l).flatMap((r) => {
           const other = pick(r.forecast);
           if (other === undefined) return [];
@@ -202,7 +204,12 @@ function report(rows: Row[], season: keyof typeof SEASONS) {
 
 if (process.argv[1]?.endsWith('backtest.ts')) {
   const season = process.argv.includes('--held-out') ? 'held-out' : 'tuning';
-  report(await loadRows(season), season);
-  // Uses earlier winters only, so it does not touch the held-out season.
-  if (season === 'tuning') await reportStations();
+  const { begin, end } = SEASONS[season];
+  if (process.argv.includes('--northeast')) {
+    report(await loadNortheastRows(begin, end, NOT_ARCHIVED), season, NORTHEAST_LEADS);
+  } else {
+    report(await loadRows(season), season);
+    // Uses earlier winters only, so it does not touch the held-out season.
+    if (season === 'tuning') await reportStations();
+  }
 }

@@ -283,6 +283,20 @@ const DAILY_BLEND_MODELS: Record<ModelProfile, { id: WeatherModelId; weight: num
   ],
 };
 
+/** Above this high, part of the day's precipitation can fall as rain although its mean is below freezing. */
+const MIXED_DAY_HIGH_F = 35;
+
+/** Snow per inch of water when precipitation falls evenly over all temperatures between the low and the high. */
+function snowPerInchOverRange(lowF: number, highF: number, windMph: number): number {
+  const steps = 12;
+  let sum = 0;
+  for (let i = 0; i < steps; i++) {
+    const wetBulb = computeWetBulbF(lowF + ((i + 0.5) / steps) * (highF - lowF), 78);
+    sum += computeSnowFraction(wetBulb) * computeDynamicSLR(wetBulb, windMph);
+  }
+  return sum / steps;
+}
+
 /** Blends one day of the daily forecast. Null when no model covers the day. */
 export function extractDailySnowBlend(
   daily: OpenMeteoDailyExtendedResponse['daily'],
@@ -340,17 +354,27 @@ export function extractDailySnowBlend(
       const wetBulb = computeWetBulbF(avgT, 78);
       const adjPrecip = pr * orographicMult;
       const slr = computeDynamicSLR(wetBulb, windProxy);
-      const frac = computeSnowFraction(wetBulb);
-      const slrSnow = adjPrecip * frac * slr;
+      const meanFrac = computeSnowFraction(wetBulb);
+      const meanSnow = adjPrecip * meanFrac * slr;
       // Lower down, warmer air turns part of a model's own snowfall into rain.
       const stillSnow =
         deltaKft < 0
-          ? Math.min(1, frac / Math.max(0.01, computeSnowFraction(computeWetBulbF(avgT - tempShiftF, 78))))
+          ? Math.min(1, meanFrac / Math.max(0.01, computeSnowFraction(computeWetBulbF(avgT - tempShiftF, 78))))
           : 1;
       const nativeSnow =
         sf !== null && sf !== undefined
           ? Math.max(0, sf * orographicMult * stillSnow)
-          : slrSnow;
+          : meanSnow;
+      // Rain by day and frost by night average out to snow. Measured in the Northeast and the western US,
+      // see docs/backtest.md, so it is not used elsewhere.
+      const slrSnow =
+        profile === 'north-america' && tMax + tempShiftF > MIXED_DAY_HIGH_F
+          ? Math.min(
+              meanSnow,
+              Math.max(nativeSnow, 0.5 * adjPrecip * snowPerInchOverRange(tMin + tempShiftF, tMax + tempShiftF, windProxy))
+            )
+          : meanSnow;
+      const frac = meanSnow > 0 ? meanFrac * (slrSnow / meanSnow) : meanFrac;
 
       // Trust NOAA NBM 2.5km native snowfall heavily (85%), high-res Alpine/Japan regional
       // models at 65% native + 35% wet-bulb SLR, and coarse global models at 45% native + 55% SLR.

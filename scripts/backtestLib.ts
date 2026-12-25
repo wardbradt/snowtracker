@@ -53,8 +53,13 @@ const complete = (values: Series): values is number[] => values.length === 24 &&
 const total = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /** Runs the app's own forecast code on one archived day. Null when any expected model is incomplete. */
-export function forecastDay(archive: Archive, date: string, elevationFt: number, expected: readonly Model[]): DayForecast | null {
-  const start = snotelDayStart(archive.time, date);
+export function forecastDay(
+  archive: Archive,
+  date: string,
+  elevationFt: number,
+  expected: readonly Model[],
+  start = snotelDayStart(archive.time, date)
+): DayForecast | null {
   if (start < 0) return null;
   const hourly: Record<string, string[] | Series> = {
     // The hours are relabeled as one calendar day, because the app groups by date.

@@ -4,11 +4,17 @@
 npm run backtest
 ```
 
+```bash
+npm run backtest -- --northeast
+```
+
 This compares archived forecasts with snowfall estimated from 13 SNOTEL stations next to US resorts. It runs the
 app's own forecast code (`buildApexForecast` for resort pages, `extractDailySnowBlend` for the resort list) on
 what each model said 1, 2, 3, 5 and 7 days ahead. The first run downloads for about six minutes, later runs take
 seconds. `npm run backtest -- --held-out` scores the season that was kept aside. It was scored once, on
 2026-12-24, after the decision below was made. Don't tune against it.
+
+The second command does the same with snowfall measured by observers at eight Northeast stations.
 
 - Tuning season: 2024-12-13 to 2025-04-30. The archive has no NBM or GFS snowfall before December 2024.
 - Held-out season: 2025-11-15 to 2026-04-30.
@@ -28,7 +34,35 @@ seconds. `npm run backtest -- --held-out` scores the season that was kept aside.
    averaging models flattens storms.
 5. **The resort list is slightly worse than resort pages** (0.05" a day), mostly in the Pacific Northwest, where it
    was 0.6" a day too high in the held-out season. It uses one mean temperature per day, which misses rain
-   during warm hours.
+   during warm hours. The next section describes the change that came out of this.
+
+## Decision: a cap for days with rain and snow in the resort list
+
+A day at 45°F with rain and frost at night has a mean near freezing, so the list counted much of the rain as snow.
+Since 2026-12-24, a North American day with a high above 35°F gets at most the larger of two amounts: the model's
+own snowfall, and half of what falls as snow when the day's precipitation is spread evenly from its low to its high.
+Four variants were scored on the tuning season, and only this one was then scored on the held-out season, once.
+
+| Change in mean absolute error, inches a day (95% interval) | Tuning season | Held-out season |
+| :--- | ---: | ---: |
+| Northeast, 8 stations (7 in the held-out season) | -0.020 (-0.037 to -0.006) | -0.029 (-0.057 to -0.009) |
+| West, 13 stations | -0.004 (-0.013 to +0.005) | -0.020 (-0.033 to -0.011) |
+| Pacific Northwest, the western region with the largest change in the held-out season | +0.002 | -0.085 |
+
+No western region got worse in the held-out season. The errors there, before and after:
+
+| Held-out season | 1 d | 2 d | 3 d | 5 d | 7 d |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Resort list before, West | 1.04 | 1.11 | 1.25 | 1.53 | 1.87 |
+| Resort list now, West | 1.03 | 1.09 | 1.23 | 1.51 | 1.85 |
+| Resort page, West | 1.00 | 1.07 | 1.19 | 1.48 | 1.85 |
+| Resort list before, Northeast | 0.58 | — | 0.65 | 1.01 | — |
+| Resort list now, Northeast | 0.55 | — | 0.63 | 0.98 | — |
+| Resort page, Northeast | 0.53 | — | 0.61 | 0.96 | — |
+
+The gain is small on average, because few days have both rain and snow. On those days the held-out error in the
+Northeast fell from 1.33" to 1.10". Europe and Japan are unchanged, because nothing was measured there. The tables
+below were made before this change.
 
 ## Decision: weights unchanged
 
@@ -149,7 +183,9 @@ The resort list also assumes 78% humidity. Forecast humidity during precipitatio
   which on storm days is 2°F colder than the day's mean and makes the ratio about 8% too high.
 - **Stations are not at resort elevation.** Forecasts are made for the station's position and height, so the scores
   test the method and not the forecast for a particular lift or summit.
-- 13 stations and two seasons in the western US. No Northeast (no SNOTEL there), Alaska, Canada, Europe or Japan.
+- 13 stations and two seasons in the western US, and eight in the Northeast. No Alaska, Canada, Europe or Japan.
+- Northeast observers read once a day, and snow that melts before the reading is missing. Four of the eight stations are in
+  the White Mountains, and all are below the upper half of the ski areas near them.
 - The archive has no Euro snowfall. It is rebuilt as 7:1 snow below freezing, which is how Open-Meteo derives
   it, but hours near freezing differ.
 - GFS is left out at 5 and 7 days. The archive holds about a third of its precipitation after 120 hours. The live

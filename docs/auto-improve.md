@@ -447,6 +447,14 @@ Found while reading
   Rule, set before the Northeast scores were seen but after the western ones: better in the Northeast with an interval below
   zero, and at most 0.02" worse in any western region. Only the cap passes. It is confirmed once on the held-out season with
   the same rule: better in the Northeast, not worse in the West overall, no region more than 0.02" worse.
+  **Result on the held-out season: passed.** Northeast -0.029" (-0.057 to -0.009), West -0.020" (-0.033 to -0.011), no western
+  region worse. The app's code gave the same numbers as the scored variant on all 11,862 station-days of the tuning season.
+  On the evening of Dec 24 the list was 2.56" above the pages of 26 resorts on average (20 in the Northeast, 6 in the northern Rockies), and is 0.90"
+  above them now (Sugarloaf 13.3" to 8.7", page 8.1"; Hunter 16.4" to 13.1", page 8.5"). `npm run backtest -- --northeast`
+  repeats the Northeast scores.
+- **Check against the Weather Service (Dec 24, 48 hours, 16 US resorts):** the list agrees with the gridded NWS snowfall within
+  5" at 15. At Palisades it says 38.5", NWS 24" for a point 1,500 ft lower, the resort page 31". Water is similar
+  (2.7" and 2.4"). The list is high because of its one temperature per day (known, see the proposal about hourly data).
 
 - **Tenth review (three skier journeys): six findings, all fixed.** Each was reproduced in the browser by the reviewer, and the
   same scripts were run again on the fixed version.

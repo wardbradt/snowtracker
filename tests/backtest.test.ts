@@ -11,6 +11,7 @@ import {
   VARS,
   type Archive,
 } from '../scripts/backtestLib.ts';
+import { readingHourUtc } from '../scripts/backtestNortheast.ts';
 
 /** Two UTC days from `date`, with 1 inch of cold precipitation in the hour stamped `wetHour`. */
 function archive(date: string, wetHour: string): Archive {
@@ -55,6 +56,16 @@ test('a station reading closes the day it is stamped with', () => {
 
 test('Euro snowfall is rebuilt from frozen precipitation only', () => {
   assert.deepEqual(rebuildEuroSnowfall([0.1, 0.1, null, 0.1], [20, 33, 20, null]), [0.1 * 7, 0, null, null]);
+});
+
+test('a Northeast reading closes the 24 hours before its local time', () => {
+  assert.equal(readingHourUtc('2025-01-10', ',,7,0600'), '2025-01-10T11:00');
+  assert.equal(readingHourUtc('2025-04-10', 'T,,7,0700'), '2025-04-10T11:00', 'summer time');
+  assert.equal(readingHourUtc('2025-01-10', ',,N,'), '2025-01-10T12:00', 'no time given');
+  const a = archive('2025-01-10', '2025-01-10T12:00');
+  const snowAt = (hour: string) => forecastDay(a, '2025-01-11', 2000, MODELS, a.time.indexOf(hour) - 23)!.native.gfs_seamless;
+  assert.equal(snowAt('2025-01-11T11:00'), 10);
+  assert.equal(snowAt('2025-01-11T12:00'), 0);
 });
 
 test('scores and intervals', () => {

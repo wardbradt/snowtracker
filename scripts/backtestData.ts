@@ -11,7 +11,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 let nextForecastAt = 0;
 
 /** Downloads once and keeps the answer, so an interrupted run continues where it stopped. */
-async function cachedJson<T>(name: string, url: string, gapMs = 0): Promise<T> {
+export async function cachedJson<T>(name: string, url: string, gapMs = 0): Promise<T> {
   const file = path.join(CACHE_DIR, `${name}.json.gz`);
   if (fs.existsSync(file)) return JSON.parse(gunzipSync(fs.readFileSync(file)).toString()) as T;
   for (let attempt = 1; ; attempt++) {

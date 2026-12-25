@@ -49,6 +49,21 @@ test('snow at mid-mountain is not counted in full where it falls as rain', () =>
   assert.ok(at(-3000) < at(0) * 0.25, `base ${at(-3000)}`);
 });
 
+test('a day with rain at noon and frost at night does not count as all snow', () => {
+  const day = (lowF: number, highF: number, snowfall: number) => ({
+    time: ['2026-12-24'],
+    ...series(1, { snowfall_sum: snowfall, precipitation_sum: 1, temperature_2m_max: highF, temperature_2m_min: lowF, wind_speed_10m_max: 5 }),
+  }) as Parameters<typeof extractDailySnowBlend>[0];
+  const blend = (d: ReturnType<typeof day>, profile: 'north-america' | 'japan') => extractDailySnowBlend(d, 0, 0, profile)!.blended;
+  // The same rule applies everywhere to a day that stays cold, and the cap only where it was measured.
+  assert.equal(blend(day(12, 30, 9), 'north-america'), blend(day(12, 30, 9), 'japan'));
+  const [capped, uncapped] = [blend(day(12, 46, 2), 'north-america'), blend(day(12, 46, 2), 'japan')];
+  assert.ok(capped < uncapped * 0.8, `capped ${capped}, by the mean temperature ${uncapped}`);
+  assert.ok(capped >= 2, `capped ${capped}, the model itself expects 2`);
+  // A model that expects all of it as snow is believed.
+  assert.equal(blend(day(12, 46, 30), 'north-america'), blend(day(12, 46, 30), 'japan'));
+});
+
 test('the chart on a summit page shows the summit forecast of that page', async () => {
   const time = Array.from({ length: 11 * 24 }, (_, i) => `${date(Math.floor(i / 24) - 1)}T${String(i % 24).padStart(2, '0')}:00`);
   const hourly = {
