@@ -283,7 +283,9 @@ export function buildLittleCottonwoodRoadStatus(params: {
   } else if ((forecast && (forecast.peakSnowRateIn >= 0.35 || forecast.snow12hIn >= 2.5)) || hasWinterWarning || highAvy) {
     overallStatus = 'Delays possible';
     severity = 'caution';
-    summary = 'Conditions favor UDOT traction law (4WD or AWD with M+S or 3PMSF tires) and slow canyon traffic.';
+    // https://cottonwoodcanyons.udot.utah.gov/traction-law/
+    summary =
+      'Conditions favor slow canyon traffic and UDOT traction law: M+S or 3PMSF tires on 4WD and AWD, 3PMSF tires on 2WD, or traction devices such as chains.';
   } else if (!forecast || dangerLevel === null || alerts === null) {
     overallStatus = 'Risk unknown';
     severity = 'unknown';
