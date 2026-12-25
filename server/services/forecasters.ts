@@ -316,10 +316,10 @@ export function buildApexSynthesis(params: {
   );
 
   // 3. Wind Hold & Ground Truth
-  if (upperHold && upperHold.next12hRisk !== 'Low') {
+  if (upperHold && upperHold.next24hRisk !== 'Low') {
     bullets.push(
       `Wind watch: ${
-        upperHold.next12hRisk === 'Likely Hold'
+        upperHold.next24hRisk === 'Likely Hold'
           ? `wind holds are likely at ${upperHold.zoneName}`
           : `${upperHold.zoneName} faces elevated wind hold risk`
       } (peak gusts ${upperHold.peakGust24hMph} mph). ${upperHold.clearingWindow}.`

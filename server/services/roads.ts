@@ -232,7 +232,7 @@ export async function fetchCaltransRoadStatus(
   } else if (forecast && forecast.peakSnowRateIn >= 0.8) {
     overallStatus = 'Chain controls possible';
     severity = 'caution';
-    summary = 'No chain controls are reported now. Heavy snow is forecast at the resort in the next 12 hours, so controls are likely.';
+    summary = 'No chain controls are reported now. Heavy snow is forecast at the elevation below in the next 12 hours, so controls are likely.';
   } else {
     overallStatus = 'No chain controls';
     summary = `Caltrans reports no chain controls at these ${checkpoints.length} checkpoints.`;

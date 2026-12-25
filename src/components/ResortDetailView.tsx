@@ -1042,7 +1042,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <Wind className="w-4 h-4 text-indigo-400" /> Zone-by-Zone Lift Wind Hold Predictor
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Estimated from elevation-scaled ridge gusts over the next 12–24 hours
+                    Estimated from the highest gust of the next 24 hours, scaled to each zone
                   </p>
                 </div>
                 <div className="space-y-3">
@@ -1056,8 +1056,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                           <div className="text-sm font-bold text-white">{z.zoneName}</div>
                           <div className="text-xs text-slate-400">{z.lifts}</div>
                         </div>
-                        <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${riskPill(z.next12hRisk)}`}>
-                          {z.next12hRisk}
+                        <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${riskPill(z.next24hRisk)}`}>
+                          {z.next24hRisk}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num text-slate-400 pt-1 border-t border-slate-800/70">

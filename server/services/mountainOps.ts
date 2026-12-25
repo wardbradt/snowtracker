@@ -342,17 +342,11 @@ export function computeLiftWindHolds(params: {
   resort: Resort;
   hourly: HourlyForecastPoint[];
   nowIndex: number;
-  queriedElevationFt: number;
 }): LiftZoneWindHold[] {
-  const { resort, hourly, nowIndex, queriedElevationFt } = params;
+  const { resort, hourly, nowIndex } = params;
   const zones = getLiftZonesForResort(resort);
   const next24 = hourly.slice(nowIndex, nowIndex + 24);
-  const next12 = hourly.slice(nowIndex, nowIndex + 12);
   const cur = next24[0] ?? hourly[0];
-
-  // Normalize multiplier if user already queried summit or base
-  const midRatio = resort.midElevationFt / Math.max(1000, queriedElevationFt);
-  const baseFactor = Math.max(0.82, Math.min(1.18, midRatio));
 
   const classify = (gust: number, threshold: number): 'Low' | 'Elevated' | 'Likely Hold' => {
     if (gust >= threshold) return 'Likely Hold';
@@ -361,17 +355,15 @@ export function computeLiftWindHolds(params: {
   };
 
   return zones.map((z) => {
-    const scale = z.elevationScale * baseFactor;
+    // The models give the same wind for every elevation of a resort, so only the zone scales it.
+    const scale = z.elevationScale;
     const curGust = Math.round(cur.windGustMph * scale);
-    const max12 = Math.round(
-      Math.max(...next12.map((h) => h.windGustMph * scale), curGust)
-    );
     const max24 = Math.round(
       Math.max(...next24.map((h) => h.windGustMph * scale), curGust)
     );
 
     const currentRisk = classify(curGust, z.holdThresholdMph);
-    const next12hRisk = classify(max12, z.holdThresholdMph);
+    const next24hRisk = classify(max24, z.holdThresholdMph);
 
     const gusty = next24.map((h) => classify(Math.round(h.windGustMph * scale), z.holdThresholdMph) !== 'Low');
     const first = gusty.indexOf(true);
@@ -394,7 +386,7 @@ export function computeLiftWindHolds(params: {
       elevationFt: z.elevationFt,
       lifts: z.lifts,
       currentRisk,
-      next12hRisk,
+      next24hRisk,
       peakGust24hMph: max24,
       holdThresholdMph: z.holdThresholdMph,
       clearingWindow,

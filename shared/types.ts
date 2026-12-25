@@ -282,7 +282,7 @@ export interface LiftZoneWindHold {
   elevationFt: number;
   lifts: string;
   currentRisk: 'Low' | 'Elevated' | 'Likely Hold';
-  next12hRisk: 'Low' | 'Elevated' | 'Likely Hold';
+  next24hRisk: 'Low' | 'Elevated' | 'Likely Hold';
   peakGust24hMph: number;
   holdThresholdMph: number;
   clearingWindow: string;

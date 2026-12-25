@@ -8,7 +8,7 @@ test('the wind card says when gusts start and end, never that they ease before t
   const snowbird = resort('snowbird');
   const window = (gusty: (hour: number) => boolean) => {
     const hourly = hours(30).map((h, i) => ({ ...h, windGustMph: gusty(i) ? 50 : 12 }));
-    return computeLiftWindHolds({ resort: snowbird, hourly, nowIndex: 0, queriedElevationFt: snowbird.midElevationFt })[0].clearingWindow;
+    return computeLiftWindHolds({ resort: snowbird, hourly, nowIndex: 0 })[0].clearingWindow;
   };
   assert.equal(window(() => false), 'Winds favorable all day');
   assert.equal(window((h) => h >= 8 && h <= 16), 'Gusts pick up around 8 AM and ease around 5 PM');
@@ -40,4 +40,12 @@ test('a forecast discussion is not cut at a capital Z', async () => {
   const [shortTerm, warnings] = data[0].sections;
   assert.match(shortTerm.body, /Saturday night\.$/);
   assert.match(warnings.body, /NY\.\.\.Winter Weather Advisory from 6 AM Friday\.$/);
+});
+
+test('a lift with a peak above its limit is not rated low because the wind comes later', () => {
+  const hourly = hours(30).map((h, i) => ({ ...h, windGustMph: i === 16 ? 60 : 5 }));
+  for (const zone of computeLiftWindHolds({ resort: resort('snowbird'), hourly, nowIndex: 0 })) {
+    const reached = zone.peakGust24hMph >= zone.holdThresholdMph;
+    assert.equal(zone.next24hRisk === 'Likely Hold', reached, `${zone.zoneName} ${zone.next24hRisk} at ${zone.peakGust24hMph}`);
+  }
 });

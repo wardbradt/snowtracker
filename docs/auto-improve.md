@@ -279,6 +279,11 @@ Found while reading
   six pages showed a 5-day total below every full model (Andermatt 6.5" beside 8.8"–10.8"). The range now includes the
   blend.
 
+- **Wind hold pills.** A pill covered 12 hours without saying so, beside a 24 hour peak: 47 of 251 lifts were rated below
+  the peak shown next to them, and 10 read "Low" with a peak above the lift's own limit. Pills now use the 24 hours.
+  Gusts were also multiplied by an elevation factor, although the models give one wind for all elevations of a resort,
+  so the same lift was "Likely Hold" on the Base page and "Low" on the Summit page.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
