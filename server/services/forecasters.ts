@@ -21,15 +21,17 @@ import { AVALANCHE_FEEDS, fetchAvalancheReport, findAvalancheZone } from './aval
 
 const HEADERS = { 'User-Agent': 'SnowTracker/1.0 (open-source prototype)' };
 
+const stripTags = (html: string) =>
+  html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    // Only real tags, so that "winds <20 mph" stays.
+    .replace(/<!--[\s\S]*?-->|<\/?[a-z][^>]*>/gi, '');
+
 function stripHtml(html: string | null | undefined): string {
   if (!html) return '';
-  return decodeEntities(
-    html
-      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/p>/gi, '\n\n')
-      .replace(/<[^>]+>/g, '')
-  )
+  // Some feeds escape their HTML, so tags can appear only after decoding.
+  return stripTags(decodeEntities(stripTags(html.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1'))))
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

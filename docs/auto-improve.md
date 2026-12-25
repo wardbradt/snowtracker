@@ -359,6 +359,21 @@ Found while reading
   "considerable" rating without a notice. The last known shapes are now used. Without any, the map gives the number
   of zones it cannot draw, and the resort page says that the rating is unknown. Tyrol works the same way.
 
+- **Slope map called slopes flat while it was loading.** The legend said "No color: under 27°" before any shading had
+  arrived, up to 20 s on a slow phone, on faces of 35° to 50°. It now says "Loading. Areas without color can be steep."
+  until every tile is there. Both maps also waited for the last tile of every server before they showed anything: with the
+  elevation tiles hanging, the map had 0 of 83 pins and no avalanche zones, without a notice. Now 83 and all zones.
+  Known limit: when the ski trail server hangs, the slope shading waits too, because the map loads 16 pictures at a time.
+- **"Compare models" repeated the current run as "+24h" and "+48h".** An earlier forecast with that lead exists only for
+  the next 24 and 48 hours. In 90 recorded series the values differ up to 24 and 48 hours ahead and are identical after
+  that (except one). NBM's 79" / 79" / 78" for a storm at Palisades looked like three runs that agree. Now a dash. The
+  backtest is not affected, because it only uses past dates.
+- **Slope advice south of the equator** named the shady side the wrong way round (Portillo: "N/NE aspects preserve the
+  driest snow"). North and south are now swapped there.
+- **Smaller:** the wind axis cut "120 km/h" to "20 km/h"; blog texts of the Utah resorts showed raw HTML; a browser
+  without WebGL2 now gets the real reason; the snow chart no longer jumps back when a favorite or the units change;
+  a tapped day on a custom pin no longer lists a summit that the pin does not have.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

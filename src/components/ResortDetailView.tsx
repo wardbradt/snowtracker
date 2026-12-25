@@ -1174,7 +1174,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             </h3>
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={hourly72} margin={{ top: 5, right: 12, left: -12, bottom: 0 }}>
+                <LineChart data={hourly72} margin={{ top: 5, right: 12, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} interval={11} />
                   <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={wUnit} />

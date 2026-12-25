@@ -306,7 +306,8 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
       el.scrollLeft = Math.max(0, center.offsetLeft - 4);
       setScrollSegment('now');
     }
-  }, [timeline]);
+    // Only for another day or place. Changing units or favorites must not scroll back.
+  }, [timeline.next15[0]?.date, midElevationFt]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -400,11 +401,15 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
           </span>
           <span className="font-mono-num text-slate-300">
             Mid <strong className="text-sky-300">{formatSnow(selectedDay.snowIn, units, true)}</strong>
-            {' · '}
-            Summit{' '}
-            <strong className="text-cyan-300">
-              {formatSnow(selectedDay.summitSnowIn, units, true)}
-            </strong>
+            {summitElevationFt > midElevationFt && (
+              <>
+                {' · '}
+                Summit{' '}
+                <strong className="text-cyan-300">
+                  {formatSnow(selectedDay.summitSnowIn, units, true)}
+                </strong>
+              </>
+            )}
           </span>
         </div>
       )}

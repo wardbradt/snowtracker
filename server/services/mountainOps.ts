@@ -447,6 +447,7 @@ export function computeAspectGuidance(params: {
   const dry = afterRain(slice);
   const coldest = Math.min(...dry.map((h) => h.tempF));
 
+  const south = resort.lat < 0;
   let surfaceNote: string;
   if (rainIn >= 0.1) {
     surfaceNote = `${rainIn.toFixed(1)}" of rain is forecast at this elevation in the next 36 hours. Expect wet snow${
@@ -462,9 +463,9 @@ export function computeAspectGuidance(params: {
   } else if (maxTemp >= 36 && minTemp <= 28 && !thawsAgain) {
     surfaceNote = `Cooling from ${Math.round(maxTemp)}°F to ${Math.round(minTemp)}°F, so wet snow freezes hard where no new snow covers it.`;
   } else if (maxTemp >= 36 && minTemp <= 28) {
-    surfaceNote = `Diurnal freeze-thaw cycle (${Math.round(minTemp)}°–${Math.round(maxTemp)}°F): firm/crusty early on S/SE slopes; follow the sun mid-morning or stay on N-facing chalk.`;
+    surfaceNote = `Diurnal freeze-thaw cycle (${Math.round(minTemp)}°–${Math.round(maxTemp)}°F): firm/crusty early on ${south ? 'N/NE' : 'S/SE'} slopes; follow the sun mid-morning or stay on ${south ? 'S' : 'N'}-facing chalk.`;
   } else if (maxTemp >= 35) {
-    surfaceNote = `Mild temps near ${Math.round(maxTemp)}°F — higher N/NE aspects preserve the driest snow.`;
+    surfaceNote = `Mild temps near ${Math.round(maxTemp)}°F — higher ${south ? 'S/SE' : 'N/NE'} aspects preserve the driest snow.`;
   } else {
     surfaceNote = `Temperatures stay below ${Math.ceil(maxTemp + 0.01)}°F, so surfaces should change little. This says nothing about avalanche danger.`;
   }

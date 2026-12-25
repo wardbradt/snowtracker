@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { DailyForecastPoint } from '../shared/types.ts';
 import { hours, resort } from './helpers.ts';
 import { buildApexSynthesis } from '../server/services/forecasters.ts';
+import type { HourlyForecastPoint } from '../shared/types.ts';
 import { computeAspectGuidance, computeFirstChairBrief } from '../server/services/mountainOps.ts';
 import { buildApexForecast, computePowderQuality } from '../server/services/snowEngine.ts';
 
@@ -132,4 +133,16 @@ test('a wet storm is not announced as a powder window', () => {
   assert.equal(wet.label, 'Wet / Mixed');
   const { headline } = week((i) => ({ snowIn: i === 2 ? 9 : 0 }), 9, wet);
   assert.match(headline, /^Wet storm ahead for Snowbird: 9" of heavy snow or a rain and snow mix over 5 days \(most on Wed\)/);
+});
+
+test('the shady side of a mountain faces south in the southern hemisphere', () => {
+  const portillo = { ...snowbird, lat: -32.835, lon: -70.13 };
+  const note = (where: typeof snowbird, hourly: HourlyForecastPoint[]) =>
+    computeAspectGuidance({ resort: where, hourly, nowIndex: 0 })!.surfaceNote;
+  const mild = hours(48, { tempF: 45 });
+  assert.match(note(snowbird, mild), /higher N\/NE aspects/);
+  assert.match(note(portillo, mild), /higher S\/SE aspects/);
+  const freezeThaw = hours(48).map((h, i) => ({ ...h, tempF: i % 24 < 8 ? 24 : 42 }));
+  assert.match(note(snowbird, freezeThaw), /early on S\/SE slopes.*N-facing chalk/);
+  assert.match(note(portillo, freezeThaw), /early on N\/NE slopes.*S-facing chalk/);
 });
