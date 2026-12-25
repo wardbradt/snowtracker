@@ -20,13 +20,13 @@ const synthesis = (snowLevelAvgFt: number) =>
     })) as DailyForecastPoint[],
   });
 
-const week = (patch: (i: number) => Partial<DailyForecastPoint>, next5dIn = 0) =>
+const week = (patch: (i: number) => Partial<DailyForecastPoint>, next5dIn = 0, powderQuality = quality) =>
   buildApexSynthesis({
     resort: snowbird,
     totals: {
       next24hIn: 0, next48hIn: 0, next72hIn: 0, next5dIn, next10dIn: 60, next15dIn: 60, next5dMinIn: 5, next5dMaxIn: 20,
     },
-    firstChair: null, powderQuality: quality, confidence: 'Low', windHolds: [], snotel: null, nwsDiscussion: null,
+    firstChair: null, powderQuality, confidence: 'Low', windHolds: [], snotel: null, nwsDiscussion: null,
     daily: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((dayName, i) => ({
       date: `2026-01-1${i}`, dayName, snowIn: 0, rainIn: 0, avgSlr: 12, snowLevelAvgFt: 3000, powderQuality: quality, ...patch(i),
     })) as DailyForecastPoint[],
@@ -118,4 +118,18 @@ test('a cold front is not called a freeze-thaw cycle', () => {
     computeAspectGuidance({ resort: snowbird, hourly: hours(48).map((h, i) => ({ ...h, tempF: tempAt(i) })), nowIndex: 0 })!.surfaceNote;
   assert.match(note((i) => Math.max(20, 40 - i)), /^Cooling from 40°F to 20°F/);
   assert.match(note((i) => 30 + 10 * Math.cos((i / 24) * 2 * Math.PI)), /^Diurnal freeze-thaw cycle/);
+});
+
+test('surfaces are not said to stay the same while snow is forecast', () => {
+  const note = (snowIn: number, tempF: number) =>
+    computeAspectGuidance({ resort: snowbird, hourly: hours(48).map((h, i) => ({ ...h, tempF, snowIn: i % 6 ? 0 : snowIn })), nowIndex: 0 })!.surfaceNote;
+  assert.equal(note(0.7, 33), '4.2" of new snow is forecast at this elevation in the next 36 hours. Some of it falls wet and heavy, at up to 33°F.');
+  assert.match(note(0, 25), /surfaces should change little/);
+});
+
+test('a wet storm is not announced as a powder window', () => {
+  const wet = computePowderQuality({ snowIn: 9, rainIn: 2, avgSlr: 8, maxWindMph: 5, avgTempF: 36 });
+  assert.equal(wet.label, 'Wet / Mixed');
+  const { headline } = week((i) => ({ snowIn: i === 2 ? 9 : 0 }), 9, wet);
+  assert.match(headline, /^Wet storm ahead for Snowbird: 9" of heavy snow or a rain and snow mix over 5 days \(most on Wed\)/);
 });

@@ -260,6 +260,8 @@ export function buildApexSynthesis(params: {
     headline = `A complete 5-day forecast for ${resort.name} is not available right now.`;
   } else if (totals.next5dIn >= 18) {
     headline = `Major storm cycle targeting ${resort.name}: ${totals.next5dIn}" projected over the next 5 days (${powderQuality.label}).`;
+  } else if (totals.next5dIn >= 8 && powderQuality.label === 'Wet / Mixed') {
+    headline = `Wet storm ahead for ${resort.name}: ${totals.next5dIn}" of heavy snow or a rain and snow mix over 5 days (most on ${peakOf5.dayName}).`;
   } else if (totals.next5dIn >= 8) {
     headline = `Active powder window ahead for ${resort.name} with ${totals.next5dIn}" expected over 5 days (peak on ${peakOf5.dayName}).`;
   } else if (totals.next5dIn >= 2) {

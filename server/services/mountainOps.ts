@@ -441,6 +441,7 @@ export function computeAspectGuidance(params: {
   const maxTemp = Math.max(...slice.map((h) => h.tempF));
   const minTemp = Math.min(...slice.map((h) => h.tempF));
   const rainIn = slice.reduce((sum, h) => sum + h.rainIn, 0);
+  const newSnow = round1(slice.reduce((sum, h) => sum + h.snowIn, 0));
   const firstFreeze = slice.findIndex((h) => h.tempF <= 28);
   const thawsAgain = firstFreeze >= 0 && slice.slice(firstFreeze).some((h) => h.tempF >= 36);
   const dry = afterRain(slice);
@@ -453,6 +454,11 @@ export function computeAspectGuidance(params: {
     }.`;
   } else if (snowyHours.length >= 4 && Math.max(...snowyHours.map((h) => h.tempF)) <= 31) {
     surfaceNote = `Cold storm winds from the ${prevailingWindDir} will drift snow onto ${loadedAspects}-facing slopes. It is softest there, and avalanches are more likely.`;
+  } else if (newSnow >= 2) {
+    const warmest = Math.round(Math.max(...snowyHours.map((h) => h.tempF)));
+    surfaceNote = `${newSnow}" of new snow is forecast at this elevation in the next 36 hours${
+      warmest > 31 ? `. Some of it falls wet and heavy, at up to ${warmest}°F` : ''
+    }.`;
   } else if (maxTemp >= 36 && minTemp <= 28 && !thawsAgain) {
     surfaceNote = `Cooling from ${Math.round(maxTemp)}°F to ${Math.round(minTemp)}°F, so wet snow freezes hard where no new snow covers it.`;
   } else if (maxTemp >= 36 && minTemp <= 28) {
