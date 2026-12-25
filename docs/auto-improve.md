@@ -796,6 +796,20 @@ Found while reading
   - **"Japan" hid 6 to 7 of 15 resorts behind the radar bar on phones** (`839f2c6`), among them the two with the most snow. My check in the review before
     had counted them as in view. Now no resort of the five regions is behind the bar at six screen sizes, one of them a phone held sideways.
 
+- **My own search: Safari's engine and Firefox.** Until now everything had been tried in Chrome only. All main screens and resort tabs open in macOS's WebKit
+  and in Firefox 160 at 390 and 1440 px, without script errors and without anything wider than the screen. Not tested: a real iPhone, touch, and
+  the service worker there.
+  - **Fixed: the time axes of the charts were unreadable on phones** (`942553a`), in every browser. Each chart drew a fixed number of labels. At 390 px
+    5 of 6 overlapped on the 72-hour storm timeline, which is the chart that says when the snow comes, and on the snow level, wind and snow stake
+    charts, and 3 of 8 on the storm odds. Now none overlaps at 320, 390, 820 and 1440 px. Test: `tests/weather.test.ts`.
+- **Twenty-fifth review (the whole app away from the map, eight resorts read down to the source).** Nothing that would change a decision. From its remarks:
+  - The two default sliders in Powder Alerts have a name for screen readers now (`9f584b3`).
+  - **After midnight the snow report switched to the model estimate until the station's new value arrived** (`529ebed`), next to bars that still used the
+    station: Alta showed 21.5" in 15 days beside bars that add up to 58". Live, all 24 resorts with a station had the new value by 2:49 to 4:49 AM local time, so
+    this lasted a few hours each night. The last station report stays until then now, and until 6 AM at most. Test: `tests/weather.test.ts`.
+  - Checked and fine: an extreme cold warning does not hide a winter storm warning. The NWS gives both the same severity (24 of 25 and 22 of 25 recent ones), and
+    then the app puts snow first.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
