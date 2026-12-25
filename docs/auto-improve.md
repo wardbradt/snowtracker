@@ -374,6 +374,14 @@ Found while reading
   without WebGL2 now gets the real reason; the snow chart no longer jumps back when a favorite or the units change;
   a tapped day on a custom pin no longer lists a summit that the pin does not have.
 
+- **Every data source failed once, alone.** 21 sources, each with an error, an empty answer and a maintenance page, and the
+  answers for 11 pages compared with the normal ones. Alerts, roads, stations, radar and Canadian or US avalanche feeds
+  already said so when they were missing. Three cases did not: a maintenance page of the ensemble service took down whole
+  resort pages; the Swiss and Tyrolean avalanche feeds counted as fine when they answered without zones, and Zermatt's
+  rating disappeared without a word; discussions and blogs without content replaced good ones. All fixed.
+  One test mock (`tests/pins.test.ts`) used empty lists for "answers, but has no zone nearby". An empty list now counts as
+  failed, so the mock has zones far away instead. Its assertions are unchanged.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

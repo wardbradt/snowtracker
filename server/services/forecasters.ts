@@ -96,7 +96,9 @@ async function fetchBlogPosts(feeds: typeof BLOG_FEEDS): Promise<MeteorologistPo
       cache.getOrSet(`forecasters:rss:${f.source}`, 30 * 60 * 1000, async () => {
         const res = await fetch(f.url, { headers: HEADERS, signal: AbortSignal.timeout(10000) });
         if (!res.ok) throw new Error(`${f.source} answered ${res.status}`);
-        return parseRssItems(await res.text(), f);
+        const posts = parseRssItems(await res.text(), f);
+        if (posts.length === 0) throw new Error(`${f.source} answered without posts`);
+        return posts;
       })
     )
   );
@@ -190,7 +192,7 @@ export async function fetchAvalancheForecasterBrief(
   if (feed) {
     const reason = isLoaded(feed.id)
       ? `The zone map of ${feed.name} could not be loaded, so the rating for this resort is unknown.`
-      : `${feed.name} could not be reached, so its rating is unknown.`;
+      : `No rating could be loaded from ${feed.name}, so the danger is unknown.`;
     return {
       centerName: feed.name,
       zoneName: resort.regionLabel,

@@ -21,8 +21,9 @@ test('a pin says so when a bulletin that may cover it could not be read', async 
     [
       [/avalanche\.org/, json({ features: [farZone] })],
       [/avalanche\.ca/, json({}, 503)],
-      [/slf\.ch|gitlab\.com/, json({ features: [] })],
-      [/avalanche\.report/, json({ bulletins: [] })],
+      [/slf\.ch/, json({ features: [{ properties: { regions: [{ regionID: 'CH-4222', name: 'Zermatt' }] }, geometry: farZone.geometry }] })],
+      [/gitlab\.com/, json({ features: [{ properties: { id: 'AT-07-10' }, geometry: farZone.geometry }] })],
+      [/avalanche\.report/, json({ bulletins: [{ regions: [{ regionID: 'AT-07-10', name: 'Tyrol' }] }] })],
     ],
     async () => {
       const canada = await fetchAvalancheForecasterBrief(pin(50.1, -122.9, 'colorado'));

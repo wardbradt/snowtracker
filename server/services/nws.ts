@@ -121,6 +121,7 @@ export async function fetchDailySnowReports(force = false): Promise<Snapshot<Dai
           };
 
           const rawText = prodJson.productText ?? '';
+          if (!rawText.trim()) return null;
           const parsed = parseAfdText(rawText);
 
           return {

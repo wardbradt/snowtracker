@@ -441,11 +441,18 @@ const MAX_REUSE_MS = 48 * 60 * 60 * 1000;
 
 /**
  * Each feed succeeds or fails alone. A failed one keeps its last zones, marked with their age.
+ * An answer without any zone counts as failed. Otherwise a rating could disappear without a word.
  * Shapes come from separate files and hardly ever change, so a missing one is taken from the last report.
  */
 export async function loadAvalancheReport(previous: AvalancheReport | null): Promise<AvalancheReport> {
   const now = Date.now();
-  const results = await Promise.allSettled(AVALANCHE_FEEDS.map((feed) => feed.load()));
+  const results = await Promise.allSettled(
+    AVALANCHE_FEEDS.map(async (feed) => {
+      const loaded = await feed.load();
+      if (loaded.length === 0) throw new Error('It answered without zones');
+      return loaded;
+    })
+  );
   if (results.every((r) => r.status === 'rejected')) throw new Error('No avalanche feed could be loaded');
 
   const zones: AvalancheZone[] = [];

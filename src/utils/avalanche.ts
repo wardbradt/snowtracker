@@ -49,7 +49,7 @@ export function currentRating(
 }
 
 export function describeFeedProblem(feed: AvalancheFeedStatus): string | null {
-  if (feed.state === 'failed') return `${feed.name} could not be loaded. Its zones are missing here.`;
+  if (feed.state === 'failed') return `No ratings could be loaded from ${feed.name}. Its zones are missing here.`;
   if (feed.state === 'stale') {
     return `${feed.name} could not be updated. Its zones are from ${feed.updatedAt ? formatClock(feed.updatedAt) : 'an earlier update'}.`;
   }

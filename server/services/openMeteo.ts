@@ -724,14 +724,13 @@ export async function fetchResortDetail(
       throw new Error(`Open-Meteo request failed (${weatherRes.status})`);
     }
     const payload = (await weatherRes.json()) as OpenMeteoResponse;
-    const extendedPayload =
-      extendedRes && extendedRes.ok
-        ? ((await extendedRes.json()) as OpenMeteoDailyExtendedResponse)
-        : null;
-    const ensemblePayload =
-      ensembleRes && ensembleRes.ok
-        ? ((await ensembleRes.json()) as EnsembleDailyResponse)
-        : undefined;
+    // The page also works without these, so a maintenance page in place of an answer must not break it.
+    const optional = async <T extends { daily?: unknown }>(res: Response | null): Promise<T | null> => {
+      const body = res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+      return body?.daily ? body : null;
+    };
+    const extendedPayload = await optional<OpenMeteoDailyExtendedResponse>(extendedRes);
+    const ensemblePayload = (await optional<EnsembleDailyResponse>(ensembleRes)) ?? undefined;
 
     if (!extendedPayload || !ensemblePayload || (resort.snotel && !snotel)) partMissing = true;
 

@@ -150,3 +150,9 @@ test('a resort whose zone cannot be found for lack of shapes says that its ratin
   assert.equal(brief?.danger, 'unavailable');
   assert.match(brief!.bottomLine!, /zone map of Avalanche Canada could not be loaded/);
 });
+
+test('a feed that answers without any zone counts as failed, so a rating cannot vanish without a word', async () => {
+  const empty = { slf: json({ features: [] }), euregio: json({ bulletins: [] }) };
+  const report = await load(empty);
+  assert.deepEqual(report.feeds.map((f) => `${f.id} ${f.state}`), ['us ok', 'canada ok', 'slf failed', 'euregio failed']);
+});

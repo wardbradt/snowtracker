@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { cache } from '../server/services/cache.ts';
-import { buildLocalForecasterHub, fetchLocalMeteorologistBlogs } from '../server/services/forecasters.ts';
-import { fetchPointElevation, fetchRadarFrames, geocodeLocation } from '../server/services/openMeteo.ts';
+import { buildLocalForecasterHub, fetchAvalancheForecasterBrief, fetchLocalMeteorologistBlogs } from '../server/services/forecasters.ts';
+import { fetchDailySnowReports } from '../server/services/nws.ts';
+import { fetchPointElevation, fetchRadarFrames, fetchResortDetail, geocodeLocation } from '../server/services/openMeteo.ts';
 import { fetchLiveResortOpsAndWebcams } from '../server/services/resortOps.ts';
 import { fetchAllSnotelSummaries, fetchMultiStationSnapshots, fetchSnotelForStation } from '../server/services/snotel.ts';
 import { describeReportTime } from '../src/utils/reportTime.ts';
@@ -104,4 +105,47 @@ test("a resort page tells a failed blog from a region without one", async () => 
     );
   assert.equal((await hub('alta')).localBlogPosts, null);
   assert.deepEqual((await hub('vail')).localBlogPosts, []);
+});
+
+const maintenance = () =>
+  new Response('<html>Maintenance</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+
+test('a maintenance page of an optional service does not take down the resort page', async () => {
+  const midnight = Math.floor(Date.now() / 86_400_000 - 1) * 86_400_000;
+  const time = Array.from({ length: 11 * 24 }, (_, i) => new Date(midnight + i * 3_600_000).toISOString().slice(0, 16));
+  const model = (name: string, value: number) => ({ [`${name}_gfs_seamless`]: time.map(() => value) });
+  const hourly = {
+    time, ...model('temperature_2m', 20), ...model('relative_humidity_2m', 80), ...model('precipitation', 0.02),
+    ...model('snowfall', 0.3), ...model('wind_speed_10m', 5),
+  };
+  const page = await withFetch(
+    [
+      [/ensemble-api|past_days=16/, maintenance],
+      [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly })],
+      [/./, maintenance],
+    ],
+    () => fetchResortDetail(resort('niseko'), 'mid')
+  );
+  assert.ok(page.totals.next5dIn! > 10);
+  assert.equal(page.totals.next15dIn, null);
+  assert.equal(page.ensembleSummary, null);
+});
+
+test('blogs and discussions without content count as failed, so they do not replace good ones', async () => {
+  await assert.rejects(withFetch([[/./, maintenance]], fetchLocalMeteorologistBlogs));
+  const list = json({ '@graph': [{ id: 'x', issuingOffice: 'KSLC', issuanceTime: '2026-12-24T12:00:00Z' }] });
+  await assert.rejects(withFetch([[/types\/AFD/, list], [/products\//, json({ productText: ' ' })]], () => fetchDailySnowReports(true)));
+});
+
+test('a Swiss resort says that its rating is unknown when the bulletin answers without zones', async () => {
+  const zone = {
+    id: 1, geometry: { type: 'Polygon', coordinates: [[[-106, 39], [-105, 39], [-105, 40], [-106, 39]]] },
+    properties: { name: 'Far', center: 'Far', center_id: 'CAIC', state: 'CO', danger: 'low', danger_level: 1, color: '#0f0' },
+  };
+  const brief = await withFetch(
+    [[/avalanche\.org/, json({ features: [zone] })], [/slf\.ch/, json({ features: [] })], [/./, down]],
+    () => fetchAvalancheForecasterBrief(resort('zermatt'))
+  );
+  assert.equal(brief?.danger, 'unavailable');
+  assert.match(brief!.bottomLine!, /No rating could be loaded from SLF/);
 });
