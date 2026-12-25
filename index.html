@@ -13,13 +13,17 @@
     <link rel="apple-touch-icon" href="/icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Loaded as a print style first, so that the app does not wait for the fonts. -->
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-100">
-    <div id="root"></div>
+    <!-- Replaced by the app as soon as its script has loaded. -->
+    <div id="root"><p class="p-6 text-sm text-slate-300">Loading WardSnow… If this stays, reload the page.</p></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
