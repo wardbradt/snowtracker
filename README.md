@@ -8,12 +8,12 @@ An open-data mountain snow forecasting web application built for near feature pa
   - Resort pages blend **5 weather models** via Open-Meteo at the chosen elevation. North America: NBM, ECMWF, GFS, GEM and ICON. Europe and Japan use their own high-resolution models. The resort list uses three models (NBM, ECMWF and GFS in North America) and daily values, so its totals differ slightly from the resort page.
   - Measured against SNOTEL stations in [docs/backtest.md](docs/backtest.md).
   - Computes a **Kuchera-inspired dynamic Snow-to-Liquid Ratio (SLR)** based on hourly elevation temperature and wind compaction instead of naive 10:1 ratios.
-  - Produces **min–max model ranges**, **model agreement confidence** (`High` / `Medium` / `Low`), **AM / PM / Night splits**, and **Powder Quality scores** (*Blower Pow*, *Cold Dry Powder*, *Creamy Powder*, *Dense / Sierra Cement*, *Wind-Affected*, *Wet / Mixed*).
+  - Produces **min–max model ranges**, **model agreement confidence** (`High` / `Medium` / `Low`), **splits by time of day**, and **Powder Quality scores** (*Blower Pow*, *Cold Dry Powder*, *Creamy Powder*, *Dense / Sierra Cement*, *Wind-Affected*, *Wet / Mixed*).
 - **Storm Chase Dashboard**:
   - 83 ski destinations in North America, Europe and Japan.
   - **Snow reports** ranks resorts by 24-hour, 48-hour, 72-hour, 7-day or 15-day totals. Current SNOTEL daily estimates use the midnight boundary. Other reports use the app's own blend of Open-Meteo models, in complete windows ending at the most recent local 6 AM. Missing totals display a dash. Season totals remain separate.
   - **Compare** aligns resort-local calendar dates across up to four locations. Choose past or future dates and mid-mountain or estimated summit snow.
-  - Region, Pass (`Ikon` / `Epic` / `Indy` / `Independent`), and Favorites filters; sortable by 24h, 5-day, 10-day, SNOTEL base depth, % of normal snowpack, and powder quality.
+  - Region, Pass (`Ikon` / `Epic` / `Indy` / `Independent`), and Favorites filters; sortable by 24h, 5-day, 10-day, SNOTEL base depth, % of normal snowpack, and powder quality. Totals ahead start at the current hour, so snow that already fell today is not counted.
   - **Custom Backcountry / Any Peak Search**: Search any global peak or town via Open-Meteo Geocoding for an instant elevation-adjusted APEX forecast.
   - **Configurable Powder Alerts**: Persisted favorites + customizable 48h and 5-day storm alert thresholds. They are checked while the app is open. There is no push server.
 - **Resort Detail View**
