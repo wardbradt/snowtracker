@@ -67,6 +67,13 @@ test('snow overnight is not called dry', () => {
   assert.match(brief(0), /^Dry overnight,/);
 });
 
+test('the morning briefing names its date, because a saved page can be read a day later', () => {
+  const label = (nowIndex: number) =>
+    computeFirstChairBrief({ hourly: hours(48), nowIndex, resort: snowbird, snotel: null })!.targetLabel;
+  assert.equal(label(20), 'Tomorrow (Sun 1/11) · 9:00 AM');
+  assert.equal(label(25), 'Today (Sun 1/11) · 9:00 AM');
+});
+
 test('rain now is not shown as snow because colder snow follows', () => {
   // Rain to above the summit for 10 hours, then a cold front.
   const hourly = hours(48, { snowIn: 0.2, precipIn: 0.02, tempF: 20 }).map((h, i) =>

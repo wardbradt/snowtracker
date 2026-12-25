@@ -7,7 +7,7 @@ import type {
   SnotelData,
 } from '../../shared/types.ts';
 import { completeSum } from '../../shared/weatherExplorer.ts';
-import { round1 } from './snowEngine.ts';
+import { getDayName, round1 } from './snowEngine.ts';
 
 function compassFromDeg(deg: number): string {
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -42,7 +42,8 @@ export function computeFirstChairBrief(params: {
     }
   }
   const fc = hourly[firstChairIdx] ?? current;
-  const isToday = fc.time.slice(0, 10) === current.time.slice(0, 10);
+  const date = fc.time.slice(0, 10);
+  const isToday = date === current.time.slice(0, 10);
 
   // 4 PM to 8 AM. Snowfall is stamped at the end of its hour, so that is the 16 stamps up to 08:00.
   const overnight = completeSum(
@@ -98,7 +99,8 @@ export function computeFirstChairBrief(params: {
   }
 
   return {
-    targetLabel: isToday ? 'Today · 9:00 AM' : 'Tomorrow · 9:00 AM',
+    // The date is needed on a page that was saved the day before.
+    targetLabel: `${isToday ? 'Today' : 'Tomorrow'} (${getDayName(date)} ${Number(date.slice(5, 7))}/${Number(date.slice(8))}) · 9:00 AM`,
     overnightWindowLabel: '4 PM → 8 AM',
     overnightForecastSnowIn: overnightSnow,
     overnightActualSnotelIn: snotel?.overnightGainIn ?? null,

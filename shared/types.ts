@@ -264,7 +264,7 @@ export interface StationSnapshot {
 }
 
 export interface FirstChairBrief {
-  targetLabel: string; // e.g., "Tomorrow 9:00 AM" or "Today 9:00 AM"
+  targetLabel: string; // e.g., "Tomorrow (Fri 12/25) · 9:00 AM"
   overnightWindowLabel: string; // "4 PM → 8 AM"
   overnightForecastSnowIn: number;
   overnightActualSnotelIn: number | null;

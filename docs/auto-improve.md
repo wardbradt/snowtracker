@@ -448,6 +448,25 @@ Found while reading
   zero, and at most 0.02" worse in any western region. Only the cap passes. It is confirmed once on the held-out season with
   the same rule: better in the Northeast, not worse in the West overall, no region more than 0.02" worse.
 
+- **Tenth review (three skier journeys): six findings, all fixed.** Each was reproduced in the browser by the reviewer, and the
+  same scripts were run again on the fixed version.
+  - The resort list left out flood warnings, while resort pages showed them. On the evening of Dec 24, 14 Northeast resorts were
+    affected: seven showed no alert at all and seven only "Wind Advisory" during a Flash Flood Warning. The list now includes
+    floods, and a warning comes before a watch of the same severity. The filter was my own (74a0401), and its test had
+    recorded the omission. Powder alerts still react to snow warnings only.
+  - After an update that arrived halfway, the installed app was blank until the phone was online again. The new page is now
+    saved only when all its files are. Before: empty after a cut script and after a page that took 6 s. Now: the app opens
+    offline in both cases, with the old or the new version.
+  - An answer that broke off or stalled halfway deleted the good saved copy and showed an error. Now the saved copy is shown
+    with its banner and is kept. The 8 s limit counts again from each part that arrives, up to 30 s in all, so a slow but
+    working connection still gets the new forecast.
+  - While Google Fonts hung, nothing was shown (no paint after 38 s). The fonts no longer block: first paint after 40 ms. Until
+    the script has loaded, the page says "Loading WardSnow…" instead of staying blank.
+  - A page saved the day before still showed "R-0 · No chain controls are in effect at this time" in green. Road readings, and
+    estimates on a saved page, now count as unknown after an hour, the same limit as on the server. The old value stays
+    readable as "It was R-0 then."
+  - The briefing on a saved page said "Tomorrow" for the current day. It now names the date: "Tomorrow (Fri 12/25)".
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
