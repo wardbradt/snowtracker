@@ -20,6 +20,21 @@ accuracy, (3) reliability and speed, (4) usability, (5) features.
 
 Screenshots of the five main screens at 390 px and 1440 px were taken for comparison. They are not committed.
 
+## Final checks (commit d1246f7, 2026-12-25)
+
+| Check | Baseline | Now |
+| :--- | :--- | :--- |
+| Typecheck, build | pass | pass, also from a clean checkout |
+| Tests | 7 pass | 201 pass, 0 fail |
+| First script | 2,043.60 kB, 559.54 kB gzip | 362.75 kB, 106.76 kB gzip. Charts (109 kB gzip) and maps (311 kB gzip) load when needed |
+| CSS | 150.24 kB, 22.93 kB gzip | 151.87 kB, 23.20 kB gzip |
+| `/api/leaderboard` | 255 kB sent | 29 kB sent |
+| `/api/avalanche` | 588 kB sent | 168 kB sent |
+| `/api/resort/snowbird` | 116 kB sent | 21 kB sent |
+| Map, last picture at 1440 px, two runs | 5.4 s and 2.7 s | 3.2 s and 2.1 s |
+
+The five main screens were compared at 390 px and 1440 px, with live data. No sideways overflow and no script errors.
+
 ## Backlog, ranked
 
 Safety and honesty
