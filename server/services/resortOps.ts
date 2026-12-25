@@ -219,11 +219,8 @@ async function fetchSnoCountryReport(resort: Resort): Promise<LiveResortReport |
   );
 
   if (items.length === 0) return null;
-  const targetNorm = normalizeName(resort.name);
-  const found = items.find((i) => {
-    const n = normalizeName(i.resortName ?? '');
-    return n === targetNorm || (Math.min(n.length, targetNorm.length) >= 4 && (n.includes(targetNorm) || targetNorm.includes(n)));
-  });
+  // Similar names can be other mountains: "Aspen Mountain" is not "Aspen Snowmass".
+  const found = items.find((i) => normalizeName(i.resortName ?? '') === normalizeName(resort.name));
 
   if (!found) return null;
 
@@ -242,8 +239,9 @@ async function fetchSnoCountryReport(resort: Resort): Promise<LiveResortReport |
   const snow24hIn =
     parseFloatOrNull(found.newSnowMax) ?? parseFloatOrNull(found.newSnowMin);
   const snow48hIn = parseFloatOrNull(found.snowLast48Hours);
-  const baseDepthIn =
-    parseIntOrNull(found.avgBaseDepthMax) ?? parseIntOrNull(found.avgBaseDepthMin);
+  const depths = [parseIntOrNull(found.avgBaseDepthMin), parseIntOrNull(found.avgBaseDepthMax)].filter((d) => d !== null);
+  const baseDepthIn = depths.length ? Math.min(...depths) : null;
+  const deepestIn = depths.length ? Math.max(...depths) : null;
 
   return {
     source: 'SnoCountry',
@@ -254,6 +252,7 @@ async function fetchSnoCountryReport(resort: Resort): Promise<LiveResortReport |
     snow24hIn,
     snow48hIn,
     baseDepthIn,
+    baseDepthMaxIn: deepestIn !== baseDepthIn ? deepestIn : null,
     seasonTotalIn: null,
     liftsOpen,
     liftsTotal,

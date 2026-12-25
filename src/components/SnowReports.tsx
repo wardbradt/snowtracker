@@ -37,7 +37,8 @@ export function ReportSummary({ data }: { data: ResortDetailResponse }) {
       {liveReport?.isOfficial && (
         <p className={`text-xs mb-2 ${filed?.isOld ? 'text-amber-300' : 'text-emerald-300'}`}>
           {liveReport.source} · Resort 24h {formatSnow(liveReport.snow24hIn, units)} · Base{' '}
-          {formatSnow(liveReport.baseDepthIn, units)} · Season{' '}
+          {formatSnow(liveReport.baseDepthIn, units)}
+          {liveReport.baseDepthMaxIn ? `–${formatSnow(liveReport.baseDepthMaxIn, units)}` : ''} · Season{' '}
           {formatSnow(liveReport.seasonTotalIn, units)}
           {filed && ` · ${filed.label}${filed.isOld ? ' (more than a day old)' : ''}`}
         </p>

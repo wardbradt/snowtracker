@@ -121,6 +121,7 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
               </div>
               <div className="text-lg font-extrabold text-white mt-0.5">
                 {formatSnowInt(liveReport.baseDepthIn, units)}
+                {liveReport.baseDepthMaxIn ? `–${formatSnowInt(liveReport.baseDepthMaxIn, units)}` : ''}
               </div>
               {liveReport.snow48hIn !== null && (
                 <div className="text-[10px] text-slate-500">

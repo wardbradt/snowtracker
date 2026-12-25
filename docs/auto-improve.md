@@ -688,6 +688,15 @@ Found while reading
     18 s became 5.5 s. Test: `tests/cache.test.ts`.
   - `.cache` (18 MB, mostly downloads of the backtest) is kept out of local Docker builds.
 
+- **Nineteenth review (three journeys, repeated updates, every `catch` and default value).** The newest commits and all three journeys are clean. Fixed:
+  - **Aspen Snowmass showed Aspen Mountain's report as its own official one** (71 of 104 runs, 6 of 8 lifts, base 28"), because names counted
+    as equal when one contained the other. They must be equal now, apart from words like "Ski Area". Aspen Snowmass shows the labeled
+    estimate. The other six resorts in the feed that match keep their report. With a paid key, a resort that the feed names
+    differently falls back to the estimate too.
+  - **Base depth of a range:** Alyeska reports 18" to 104" and the page said "Base Depth 104"". It shows the range now.
+  - Test for both: `tests/upstream-failures.test.ts`.
+  - Left: favorites changed in two open tabs at once (the last one wins), and the time of an NWS discussion has no time zone.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

@@ -462,6 +462,8 @@ export interface LiveResortReport {
   snow24hIn: number | null;
   snow48hIn: number | null;
   baseDepthIn: number | null;
+  /** The deepest reading, when the resort reports a range. */
+  baseDepthMaxIn?: number | null;
   seasonTotalIn: number | null;
   liftsOpen: number | null;
   liftsTotal: number | null;

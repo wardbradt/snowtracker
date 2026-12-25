@@ -92,6 +92,22 @@ test('a nameless report is not matched to a resort', async () => {
   assert.equal(liveReport.isOfficial, false);
 });
 
+test('a resort does not get the report of a mountain with a similar name, and a range of depths stays a range', async () => {
+  const items = [
+    { resortName: 'Aspen Mountain', openDownHillTrails: '71', avgBaseDepthMin: '20', avgBaseDepthMax: '28' },
+    { resortName: 'Alyeska Resort', openDownHillTrails: '40', avgBaseDepthMin: '18', avgBaseDepthMax: '104' },
+  ];
+  const report = (id: string) =>
+    withFetch([[/snocountry/, json({ items })], [/./, down]], async () => {
+      const timeline = { report: { source: 'SNOTEL', totals: {} } } as never;
+      return (await fetchLiveResortOpsAndWebcams({ resort: resort(id), snotel: null, timeline })).liveReport;
+    });
+  const snowmass = await report('aspen-snowmass');
+  assert.deepEqual([snowmass.isOfficial, snowmass.trailsOpen], [false, null]);
+  const alyeska = await report('alyeska');
+  assert.deepEqual([alyeska.isOfficial, alyeska.baseDepthIn, alyeska.baseDepthMaxIn], [true, 18, 104]);
+});
+
 test('a report more than a day old is marked, in either kind of time', () => {
   const now = Date.parse('2026-12-24T22:00:00Z');
   const local = '2026-12-24T15:00';
