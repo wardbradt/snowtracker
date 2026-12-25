@@ -28,7 +28,7 @@ import { describeAge, formatClock, formatElevation, formatSnow, snowHeatColor } 
 import { currentRating } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
-import { useExpiredCount } from '../utils/useExpiredCount.ts';
+import { useExpiredCount } from '../utils/useNow.ts';
 import { MapLayerNotice, useFailedLayers } from './MapLayerNotice.tsx';
 import { baseDepthColor, OverlayKeys, PinScale } from './MapKeys.tsx';
 import { SLOPE_MIN_ZOOM, SlopeLegend } from './SlopeLegend.tsx';

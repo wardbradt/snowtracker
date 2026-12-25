@@ -84,6 +84,8 @@ import {
   windUnitSuffix,
 } from '../utils/weather.ts';
 import { currentRating } from '../utils/avalanche.ts';
+import { currentRoadStatus } from '../utils/roads.ts';
+import { useNow } from '../utils/useNow.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
 import { HourlyForecastTable } from './HourlyForecastTable.tsx';
@@ -145,6 +147,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const now = useNow();
   useAutoRefresh(response?.generatedAt ?? null, () => setAttempt((n) => n + 1), { saved: isSavedCopy });
 
   useEffect(() => {
@@ -234,7 +237,6 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
     totals,
     firstChair,
     windHolds,
-    roadAccess,
     aspectGuidance,
     daily,
     hourly,
@@ -252,6 +254,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   } = data;
   const wx = weatherCodeLabel(current.weatherCode);
   const avyBrief = localForecasters.avalancheBrief;
+  const roadAccess = data.roadAccess && currentRoadStatus(data.roadAccess, now, isSavedCopy || error ? data.generatedAt : null);
   const doubtNote = noteOnDoubt(daily, ensembleDaily, data.localTimeIso.slice(0, 10));
   const avyRating = avyBrief && currentRating(avyBrief, avyBrief.expiresAt);
 

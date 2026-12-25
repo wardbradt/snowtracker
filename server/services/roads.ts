@@ -6,11 +6,9 @@ import type {
   RoadAccessStatus,
   RoadCheckpoint,
 } from '../../shared/types.ts';
+import { MAX_ROAD_STATUS_AGE_MS } from '../../shared/roadStatus.ts';
 import { cache } from './cache.ts';
 import { round1 } from './snowEngine.ts';
-
-/** Chain controls change quickly, so older readings are reported as unknown. */
-const MAX_FEED_AGE_MS = 60 * 60 * 1000;
 
 export interface CaltransCcEntry {
   cc?: {
@@ -143,7 +141,7 @@ function readEntry(entry: CaltransCcEntry, now: number): Pick<RoadCheckpoint, 's
   const cc = entry.cc;
   const recorded = pacificToEpoch(cc?.recordTimestamp?.recordDate, cc?.recordTimestamp?.recordTime);
   if (cc?.inService !== 'true') return unknown('Checkpoint is out of service.');
-  if (recorded === null || now - recorded > MAX_FEED_AGE_MS) return unknown('Latest reading is out of date.');
+  if (recorded === null || now - recorded > MAX_ROAD_STATUS_AGE_MS) return unknown('Latest reading is out of date.');
   const status = cc.statusData?.status?.trim();
   if (!status) return unknown('Caltrans has not reported a status here.');
   const severity = status === 'R-0' ? 'clear' : status === 'R-1' ? 'caution' : 'restricted';

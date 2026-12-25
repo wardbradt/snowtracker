@@ -8,7 +8,7 @@ import {
 import type { AvalancheFeedStatus, AvalancheZone } from '../../shared/types.ts';
 import { currentRating, describeFeedProblem, warningLabel } from '../utils/avalanche.ts';
 import { formatClock } from '../utils/weather.ts';
-import { useExpiredCount } from '../utils/useExpiredCount.ts';
+import { useExpiredCount } from '../utils/useNow.ts';
 import { DataAge } from './DataAge.tsx';
 
 interface AvalancheViewProps {

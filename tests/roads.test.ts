@@ -7,6 +7,7 @@ import {
   pacificToEpoch,
   type CaltransCcEntry,
 } from '../server/services/roads.ts';
+import { currentRoadStatus } from '../src/utils/roads.ts';
 import { hours, json, resort, withFetch } from './helpers.ts';
 
 function stamp(ageMinutes = 0) {
@@ -140,6 +141,22 @@ test('Little Cottonwood is labeled an estimate and a missing avalanche rating is
   assert.equal(low.isLive, false);
   assert.match(low.summary, /not live road status/);
   assert.equal(buildLittleCottonwoodRoadStatus({ ...base, hourly: [], avyBrief: brief }).severity, 'unknown');
+});
+
+test('a saved page does not show old road status as current', async () => {
+  const caltrans = (await withFetch([[/ccStatusD03/, json({ data: d3Clear })]], () => road('palisades-tahoe')))!;
+  const readAt = Date.parse(caltrans.observedAt!);
+  assert.equal(currentRoadStatus(caltrans, readAt + 59 * 60_000, null), caltrans);
+  const old = currentRoadStatus(caltrans, readAt + 61 * 60_000, null);
+  assert.deepEqual([old.overallStatus, old.severity, old.forecast], ['Status unknown', 'unknown', null]);
+  assert.ok(old.checkpoints.every((c) => c.status === 'Unknown' && c.severity === 'unknown'));
+  assert.equal(old.checkpoints[0].description, 'It was R-0 then.');
+
+  // An estimate has no reading time, so the age of the saved page counts.
+  const estimate = buildLittleCottonwoodRoadStatus({ hourly: hours(24), nowIndex: 0, alerts: [], avyBrief: null });
+  const saved = new Date(readAt).toISOString();
+  assert.equal(currentRoadStatus(estimate, readAt + 600 * 60_000, null), estimate);
+  assert.equal(currentRoadStatus(estimate, readAt + 61 * 60_000, saved).overallStatus, 'Risk unknown');
 });
 
 test('Pacific timestamps resolve in winter and summer', () => {
