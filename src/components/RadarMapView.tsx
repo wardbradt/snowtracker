@@ -25,7 +25,7 @@ import type {
 import { getPointElevation } from '../api.ts';
 import { html, webLink } from '../utils/html.ts';
 import { describeAge, formatClock, formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
-import { currentRating } from '../utils/avalanche.ts';
+import { currentRating, readableOn } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
 import { useExpiredCount } from '../utils/useNow.ts';
@@ -702,7 +702,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       el.title = `${item.resort.name}: ${labelText}`;
       el.style.cssText = `
         display:inline-flex;align-items:center;gap:4px;
-        background:${bg};color:#fff;font-weight:800;font-size:11px;
+        background:${bg};color:${readableOn(bg)};font-weight:800;font-size:11px;
         padding:3px 7px;border-radius:999px;border:1.5px solid rgba(255,255,255,0.7);
         box-shadow:0 4px 12px rgba(0,0,0,0.55);white-space:nowrap;cursor:pointer;
         font-family:'JetBrains Mono',monospace;

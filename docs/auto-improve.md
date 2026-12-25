@@ -563,6 +563,11 @@ Found while reading
   The rule set beforehand allowed no region to get more than 5% worse, and both fail it in Tahoe and the Pacific Northwest.
   The held-out season was not used for this. See Questions.
 
+- **Map pins were hard to read exactly where the most snow is.** White numbers on bright blue and purple had a contrast of 2.1:1 to
+  2.8:1, on 76 of 83 pins. They choose dark or white text now, with the function of the danger badges, and every pin and
+  badge reaches 4.5:1. The 40"+ base color is one shade darker, on the pins and in the legend. Found by repeating the
+  accessibility check, which had not covered the map before.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

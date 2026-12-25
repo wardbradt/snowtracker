@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resort } from './helpers.ts';
+import { baseDepthColor } from '../src/components/MapKeys.tsx';
 import { readableOn } from '../src/utils/avalanche.ts';
-import { bandLabel, formatDepthChange, formatHourSnow, formatRain, formatShortDate, textInUnits } from '../src/utils/weather.ts';
+import { bandLabel, formatDepthChange, formatHourSnow, formatRain, formatShortDate, snowHeatColor, textInUnits } from '../src/utils/weather.ts';
 
 test('server sentences follow the metric setting', () => {
   const metric = (text: string) => textInUnits(text, 'metric');
@@ -31,7 +32,7 @@ test('a map pin is not given a base or a summit', () => {
   assert.equal(bandLabel(resort('snowbird'), 'summit'), 'Summit');
 });
 
-test('danger labels are readable on every danger color', () => {
+test('danger labels and map pins are readable on every color', () => {
   const luminance = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
       const v = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -39,7 +40,8 @@ test('danger labels are readable on every danger color', () => {
     });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  for (const color of ['#22c55e', '#50b848', '#facc15', '#fff200', '#f97316', '#f7941e', '#ef4444', '#111827', '#94a3b8', '#475569']) {
+  const pins = [0, 1, 2, 6, 12, 24, 40].flatMap((inches) => [snowHeatColor(inches), baseDepthColor(inches)]);
+  for (const color of [...pins, '#22c55e', '#50b848', '#facc15', '#fff200', '#f97316', '#f7941e', '#ef4444', '#111827', '#94a3b8', '#475569']) {
     const [dark, light] = [luminance(color), luminance(readableOn(color))].sort((a, b) => a - b);
     assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, color);
   }

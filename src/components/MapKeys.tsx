@@ -13,7 +13,7 @@ const SNOW_STEPS: Step[] = [0.5, 2, 6, 12, 24].map((from, i) => ({
 const BASE_STEPS: Step[] = [
   { from: 0, color: '#334155', imperial: '<20"', metric: '<50' },
   { from: 20, color: '#0ea5e9', imperial: '20–40"', metric: '50–100' },
-  { from: 40, color: '#6366f1', imperial: '40"+', metric: '100+' },
+  { from: 40, color: '#4f46e5', imperial: '40"+', metric: '100+' },
 ];
 
 /** The color of a base depth pin. Pins with snowfall use snowHeatColor. */

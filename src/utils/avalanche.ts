@@ -26,8 +26,8 @@ export function readableOn(background: string): string {
     return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   });
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  // #0f172a has a luminance of 0.0085. An unreadable color gives NaN, and white text.
-  return (luminance + 0.05) / 0.0585 > 1.05 / (luminance + 0.05) ? '#0f172a' : '#ffffff';
+  // #020617 has a luminance of 0.002. An unreadable color gives NaN, and white text.
+  return (luminance + 0.05) / 0.052 > 1.05 / (luminance + 0.05) ? '#020617' : '#ffffff';
 }
 
 /** What to show for a bulletin right now. Once it expires, its rating no longer counts. */
