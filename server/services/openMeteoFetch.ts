@@ -45,6 +45,7 @@ export async function fetchOpenMeteo(url: string, timeoutMs = 12000, budgetMs = 
     if (lastRes.status === 429) {
       // The limits are per minute, hour and day, and on requests at the same time. The answer names the one reached.
       const reason = await lastRes.text().catch(() => '');
+      console.warn(`${host} is limiting requests: ${reason.slice(0, 200)}`);
       pausedUntil.set(host, Date.now() + (/minute|concurrent/i.test(reason) ? 1 : 10) * MINUTE);
       checkPause(host);
     }
