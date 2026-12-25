@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import type { ResortLeaderboardItem } from '../shared/types.ts';
-import { evaluateResortAlert } from '../src/components/PowderAlertModal.tsx';
+import { evaluateResortAlert, getEffectiveRule, withResortRule } from '../src/components/PowderAlertModal.tsx';
 import { notify } from '../src/utils/notify.ts';
 import { shouldRefresh } from '../src/utils/useAutoRefresh.ts';
 import { snowToInches } from '../src/utils/weather.ts';
@@ -55,4 +55,11 @@ test('alert reasons and typed amounts follow the chosen units', () => {
   assert.deepEqual(evaluateResortAlert(item, { min48hInches: 6, min5dInches: 12 }, 'metric').reasons, ['48h ≥ 15cm']);
   assert.ok(Math.abs(snowToInches(15, 'metric') - 5.9055) < 0.001);
   assert.equal(snowToInches(15), 15);
+});
+
+test('a resort keeps following the general limits, except for what was changed for it', () => {
+  let config = withResortRule({ min48hInches: 8, min5dInches: 12 }, 'x', { enabled: false });
+  config = withResortRule(config, 'x', { enabled: true, min5dInches: 20 });
+  assert.deepEqual(getEffectiveRule('x', { ...config, min48hInches: 4 }), { enabled: true, min48hInches: 4, min5dInches: 20 });
+  assert.deepEqual(getEffectiveRule('y', config), { enabled: true, min48hInches: 8, min5dInches: 12 });
 });

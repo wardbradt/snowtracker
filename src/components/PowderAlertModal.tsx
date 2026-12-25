@@ -28,20 +28,29 @@ export interface PowderAlertConfig {
   minReportInches?: number;
   alertOnNwsWarning?: boolean;
   browserNotificationsEnabled?: boolean;
-  perResort?: Record<string, PerResortAlertRule>;
+  /** Only what was changed for a resort. The rest follows the limits above, also when those change later. */
+  perResort?: Record<string, Partial<PerResortAlertRule>>;
 }
 
 export function getEffectiveRule(
   resortId: string,
   config: PowderAlertConfig
 ): PerResortAlertRule {
-  const custom = config.perResort?.[resortId];
-  if (custom) return custom;
   return {
     enabled: true,
     min48hInches: config.min48hInches,
     min5dInches: config.min5dInches,
+    ...config.perResort?.[resortId],
   };
+}
+
+export function withResortRule(
+  config: PowderAlertConfig,
+  resortId: string,
+  patch: Partial<PerResortAlertRule>
+): PowderAlertConfig {
+  const rule = { ...config.perResort?.[resortId], ...patch };
+  return { ...config, perResort: { ...config.perResort, [resortId]: rule } };
 }
 
 const SNOW_WARNING = /(winter storm|blizzard|snow|ice storm|avalanche|squall).*warning/i;
@@ -180,19 +189,8 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
     setTimeout(() => setTestResult(null), 4000);
   };
 
-  const updatePerResortRule = (
-    resortId: string,
-    patch: Partial<PerResortAlertRule>
-  ) => {
-    const current = getEffectiveRule(resortId, config);
-    onChangeConfig({
-      ...config,
-      perResort: {
-        ...(config.perResort ?? {}),
-        [resortId]: { ...current, ...patch },
-      },
-    });
-  };
+  const updatePerResortRule = (resortId: string, patch: Partial<PerResortAlertRule>) =>
+    onChangeConfig(withResortRule(config, resortId, patch));
 
   return (
     <div

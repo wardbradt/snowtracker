@@ -397,6 +397,15 @@ Found while reading
   rain that is still to come. The list has no hourly rain, and both estimates agreed with the resort pages on "wet or not"
   at 16 of 26 resorts, against 24 with the whole day.
 
+- **Slope legend after a failure (eighth review).** The map counts failed tiles as loaded, so with no shading at all the legend
+  said "No color: under 27°". It now says "Not fully loaded. Areas without color can be steep." Checked with blocked elevation
+  tiles at 390 and 1440 px on the resort map, and by code on the main map, which uses the same legend.
+- **List settings are kept (eighth review).** Region, pass, sorting and view were lost after opening a resort and going back.
+  Japan sorted by 10-day snow still shows its 15 resorts after Back, and after a visit to the map.
+- **Alert limits follow the general ones again (eighth review).** Switching a resort off and on copied all limits into its own
+  rule, so later changes of the general limits did not reach it. Only what was changed is stored now. Rules saved earlier
+  stay as they are, because a copied limit looks the same as a chosen one.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
