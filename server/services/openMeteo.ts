@@ -45,6 +45,7 @@ import {
   type SnotelSummaryMapEntry,
   fetchMultiStationSnapshots,
   fetchSnotelForStation,
+  onResortClock,
 } from './snotel.ts';
 import { fetchDailySnowReports } from './nws.ts';
 import { fetchNwsAlertsForPoint, fetchResortAlerts } from './nwsAlerts.ts';
@@ -724,7 +725,7 @@ export async function fetchResortDetail(
       ...(resort.secondarySnotels ?? []),
     ];
 
-    const [weatherRes, extendedRes, ensembleRes, snotel, multiStations] =
+    const [weatherRes, extendedRes, ensembleRes, station, multiStations] =
       await Promise.all([
         fetchOpenMeteo(hourlyUrl),
         fetchOpenMeteo(extendedUrl, 8000, 8000).catch(() => null),
@@ -746,6 +747,8 @@ export async function fetchResortDetail(
     };
     const extendedPayload = await optional<OpenMeteoDailyExtendedResponse>(extendedRes);
     const ensemblePayload = (await optional<EnsembleDailyResponse>(ensembleRes)) ?? undefined;
+
+    const snotel = station && onResortClock(station, payload.utc_offset_seconds ?? 0);
 
     if (!extendedPayload || !ensemblePayload || (resort.snotel && !snotel)) partMissing = true;
 

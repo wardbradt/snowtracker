@@ -111,7 +111,6 @@ function formatMonthDay(md?: { month: number; day: number }): string | null {
 
 function parseHourlySeries(raw: AwdbStationResponse | undefined): {
   hourlyHistory: SnotelHourPoint[];
-  overnightGainIn: number | null;
   change24hIn: number | null;
   latestHourlyDepth: number | null;
   latestHourlyTemp: number | null;
@@ -120,7 +119,6 @@ function parseHourlySeries(raw: AwdbStationResponse | undefined): {
   if (!raw?.data || raw.data.length === 0) {
     return {
       hourlyHistory: [],
-      overnightGainIn: null,
       change24hIn: null,
       latestHourlyDepth: null,
       latestHourlyTemp: null,
@@ -154,7 +152,6 @@ function parseHourlySeries(raw: AwdbStationResponse | undefined): {
   const latest = validDepths[validDepths.length - 1];
   const latestTempPt = [...hourlyHistory].reverse().find((h) => h.tempF !== null);
 
-  let overnightGainIn: number | null = null;
   let change24hIn: number | null = null;
 
   if (latest) {
@@ -164,22 +161,8 @@ function parseHourlySeries(raw: AwdbStationResponse | undefined): {
     if (before !== null) change24hIn = Math.round((latest.snowDepthIn! - before) * 10) / 10;
   }
 
-  if (latest && validDepths.length >= 2) {
-    // Find most recent 16:00 (4 PM lifts close) reading prior to latest
-    const prev4pm = [...validDepths]
-      .slice(0, -1)
-      .reverse()
-      .find((h) => h.time.endsWith('16:00'));
-
-    if (prev4pm) {
-      overnightGainIn =
-        Math.round((latest.snowDepthIn! - prev4pm.snowDepthIn!) * 10) / 10;
-    }
-  }
-
   return {
     hourlyHistory,
-    overnightGainIn,
     change24hIn,
     latestHourlyDepth: latest?.snowDepthIn ?? null,
     latestHourlyTemp: latestTempPt?.tempF ?? null,
@@ -257,7 +240,7 @@ function parseStationData(
   let hourly = parseHourlySeries(hourlyRaw);
   // A depth sensor that stopped can leave an hourly reading older than the daily one.
   if (latestWithDepth && (hourly.latestHourlyTime ?? '') < latestWithDepth.date) {
-    hourly = { ...hourly, latestHourlyDepth: null, latestHourlyTime: null, overnightGainIn: null };
+    hourly = { ...hourly, latestHourlyDepth: null, latestHourlyTime: null };
   }
 
   const dailyNewSnowMap = computeSnotelDailyNewSnowMap(history);
@@ -277,7 +260,7 @@ function parseStationData(
     // The change up to the depth shown, which is hourly when the station reports hourly.
     change24hIn: hourly.latestHourlyDepth === null ? change24hIn : hourly.change24hIn,
     change72hIn,
-    overnightGainIn: hourly.overnightGainIn,
+    overnightGainIn: null, // Needs the resort's clock, see onResortClock
     seasonSnowIn: hasSeasonPoints ? Math.round(seasonSum) : null,
     currentSweIn: latestWithSwe?.sweIn ?? null,
     medianSweIn: latestWithSwe?.medianSweIn ?? null,
@@ -291,6 +274,31 @@ function parseStationData(
     seasonHistory: history,
     hourlyHistory: hourly.hourlyHistory,
   };
+}
+
+/**
+ * Stations everywhere report in Pacific Standard Time, or Alaska's, all year. This puts their hours on the
+ * resort's clock, and finds the gain since 4 PM there, when the lifts close.
+ */
+export function onResortClock(data: SnotelData, utcOffsetSeconds: number): SnotelData {
+  const stationOffsetHours = data.station.triplet.includes(':AK:') ? -9 : -8;
+  const shiftMs = (utcOffsetSeconds - stationOffsetHours * 3600) * 1000;
+  const onClock = (time: string) =>
+    new Date(Date.parse(`${time.replace(' ', 'T')}Z`) + shiftMs).toISOString().slice(0, 16).replace('T', ' ');
+
+  const hourlyHistory = data.hourlyHistory.map((h) => ({ ...h, time: onClock(h.time) }));
+  // A date without an hour is a daily reading, so the hourly ones are out of date or missing.
+  if (!data.lastUpdated || data.lastUpdated.length <= 10) return { ...data, hourlyHistory, overnightGainIn: null };
+
+  const lastUpdated = onClock(data.lastUpdated);
+  const at4pm = hourlyHistory
+    .filter((h) => h.snowDepthIn !== null && h.time < lastUpdated && h.time.endsWith('16:00'))
+    .at(-1);
+  const overnightGainIn =
+    at4pm && data.currentSnowDepthIn !== null
+      ? Math.round((data.currentSnowDepthIn - at4pm.snowDepthIn!) * 10) / 10
+      : null;
+  return { ...data, hourlyHistory, lastUpdated, overnightGainIn };
 }
 
 async function awdb(query: string, timeoutMs: number): Promise<AwdbStationResponse[]> {
