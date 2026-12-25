@@ -49,7 +49,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 11000,
     verticalFt: 3240,
     nwsOffice: 'SLC',
-    webcamUrl: 'https://www.snowbird.com/the-mountain/mountain-report/webcams/',
+    webcamUrl: 'https://www.snowbird.com/the-mountain/webcams/view-all-webcams/',
     snotel: { triplet: '766:UT:SNTL', name: 'Snowbird', elevationFt: 9170, distanceMi: 1.0 },
     secondarySnotels: [
       { triplet: '1308:UT:SNTL', name: 'Atwater (Alta/LCC)', elevationFt: 8750, distanceMi: 1.1 },
@@ -108,7 +108,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 9422,
     verticalFt: 2522,
     nwsOffice: 'SLC',
-    webcamUrl: 'https://www.powdermountain.com/mountain-report',
+    webcamUrl: 'https://powdermountain.com/conditions#webcams',
     snotel: { triplet: '1300:UT:SNTL', name: 'Powder Mountain', elevationFt: 8490, distanceMi: 0.8 },
   },
 
@@ -372,7 +372,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 10230,
     verticalFt: 2379,
     nwsOffice: 'RIW',
-    webcamUrl: 'https://www.grandtarghee.com/the-mountain/area-conditions/webcams/',
+    webcamUrl: 'https://www.grandtarghee.com/mountain/reports-hours/webcams',
     snotel: { triplet: '1082:WY:SNTL', name: 'Grand Targhee', elevationFt: 9260, distanceMi: 1.6 },
   },
   {
@@ -444,7 +444,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 6400,
     verticalFt: 2400,
     nwsOffice: 'OTX',
-    webcamUrl: 'https://www.schweitzer.com/mountain/webcams/',
+    webcamUrl: 'https://www.schweitzer.com/mountain-info/webcam',
     snotel: { triplet: '738:ID:SNTL', name: 'Schweitzer Basin', elevationFt: 6090, distanceMi: 0.9 },
   },
 
@@ -520,7 +520,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 12481,
     verticalFt: 3274,
     nwsOffice: 'ABQ',
-    webcamUrl: 'https://www.skitaos.com/mountain/webcams',
+    webcamUrl: 'https://www.skitaos.com/weather',
     snotel: { triplet: '1168:NM:SNTL', name: 'Taos Powderhorn', elevationFt: 11020, distanceMi: 1.0 },
   },
 
@@ -557,7 +557,6 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 3968,
     verticalFt: 2153,
     nwsOffice: 'BTV',
-    webcamUrl: 'https://jaypeakresort.com/skiing-riding/snow-report-maps/webcams',
   },
   {
     id: 'killington',
@@ -617,7 +616,7 @@ export const RESORTS: Resort[] = [
     country: 'US',
     region: 'northeast',
     regionLabel: 'Northeast',
-    pass: 'Independent',
+    pass: 'Indy',
     lat: 44.5887,
     lon: -72.7907,
     baseElevationFt: 1030,
@@ -625,7 +624,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 3640,
     verticalFt: 2610,
     nwsOffice: 'BTV',
-    webcamUrl: 'https://www.smuggs.com/pages/winter/snow-report/webcams.php',
+    webcamUrl: 'https://www.smuggs.com/conditions-stats/web-cams/',
   },
   {
     id: 'mad-river-glen',
@@ -727,7 +726,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 3050,
     verticalFt: 2100,
     nwsOffice: 'GYX',
-    webcamUrl: 'https://www.loonmtn.com/conditions/webcams',
+    webcamUrl: 'https://www.loonmtn.com/mountain-report',
   },
   {
     id: 'cannon-mountain',
@@ -778,7 +777,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 3100,
     verticalFt: 1500,
     nwsOffice: 'GYX',
-    webcamUrl: 'https://www.brettonwoods.com/snow-trail-report/webcams',
+    webcamUrl: 'https://www.brettonwoods.com/live-cam-forecast/',
   },
   {
     id: 'sunday-river',
@@ -913,7 +912,7 @@ export const RESORTS: Resort[] = [
     midElevationFt: 7200,
     summitElevationFt: 8954,
     verticalFt: 3514,
-    webcamUrl: 'https://www.skibanff.com/conditions/webcams',
+    webcamUrl: 'https://www.skibanff.com/webcams',
   },
   {
     id: 'alyeska',
@@ -952,7 +951,7 @@ export const RESORTS: Resort[] = [
     avyFallback: {
       centerName: 'Météo-France BERA',
       zoneName: 'Massif du Mont-Blanc',
-      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/enneigement',
+      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/risques-avalanche',
     },
     webcamUrl: 'https://www.chamonix.com/webcams',
   },
@@ -973,7 +972,7 @@ export const RESORTS: Resort[] = [
     avyFallback: {
       centerName: 'Météo-France BERA',
       zoneName: 'Vanoise / Les 3 Vallées',
-      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/enneigement',
+      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/risques-avalanche',
     },
     webcamUrl: 'https://www.valthorens.com/en/webcams/',
   },
@@ -994,7 +993,7 @@ export const RESORTS: Resort[] = [
     avyFallback: {
       centerName: 'Météo-France BERA',
       zoneName: 'Vanoise / Les 3 Vallées',
-      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/enneigement',
+      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/risques-avalanche',
     },
     webcamUrl: 'https://courchevel.com/en/webcams/',
   },
@@ -1015,7 +1014,7 @@ export const RESORTS: Resort[] = [
     avyFallback: {
       centerName: 'Météo-France BERA',
       zoneName: 'Haute-Tarentaise',
-      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/enneigement',
+      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/risques-avalanche',
     },
     webcamUrl: 'https://www.valdisere.com/en/webcams/',
   },
@@ -1036,9 +1035,9 @@ export const RESORTS: Resort[] = [
     avyFallback: {
       centerName: 'Météo-France BERA',
       zoneName: 'Haute-Tarentaise',
-      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/enneigement',
+      link: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/risques-avalanche',
     },
-    webcamUrl: 'https://en.tignes.net/skiing/webcams',
+    webcamUrl: 'https://en.tignes.net/webcams',
   },
   {
     id: 'zermatt',
@@ -1106,7 +1105,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 9715,
     verticalFt: 4977,
     eawsRegionId: 'CH-2223',
-    webcamUrl: 'https://www.andermatt-sedrun-disentis.ch/en/live/webcams',
+    webcamUrl: 'https://live.andermatt-sedrun-disentis.ch/webcams/gemsstock',
   },
   {
     id: 'engelberg',
@@ -1157,7 +1156,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 6562,
     verticalFt: 3937,
     eawsRegionId: 'AT-07-17-02',
-    webcamUrl: 'https://www.kitzski.at/en/live-info/webcams.html',
+    webcamUrl: 'https://www.kitzski.at/en/current-info/webcams.html',
   },
   {
     id: 'ischgl',
@@ -1174,7 +1173,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 9423,
     verticalFt: 4905,
     eawsRegionId: 'AT-07-13',
-    webcamUrl: 'https://www.ischgl.com/en/Active/Active-Winter/Webcams',
+    webcamUrl: 'https://www.ischgl.com/en/plan-your-trip/webcams',
   },
   {
     id: 'solden',
@@ -1191,7 +1190,7 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 10958,
     verticalFt: 6529,
     eawsRegionId: 'AT-07-20',
-    webcamUrl: 'https://www.soelden.com/winter/ski-area/webcams.html',
+    webcamUrl: 'https://www.soelden.com/en/live-information/livecams',
   },
   {
     id: 'cortina',
@@ -1244,7 +1243,7 @@ export const RESORTS: Resort[] = [
     avyFallback: {
       centerName: "Servei Meteorològic d'Andorra (EAWS)",
       zoneName: 'Andorra Pyrenees',
-      link: 'https://www.meteo.ad/en/allaus',
+      link: 'https://www.meteo.ad/estatneu',
     },
     webcamUrl: 'https://www.grandvalira.com/en/webcams',
   },
@@ -1303,11 +1302,11 @@ export const RESORTS: Resort[] = [
     summitElevationFt: 3261,
     verticalFt: 1949,
     avyFallback: {
-      centerName: 'Niseko / Shiribetsu Avalanche Info',
+      centerName: 'Japan Avalanche Network (JAN)',
       zoneName: 'Shiribetsu (Hokkaido)',
-      link: 'https://niseko.nadare.info/',
+      link: 'https://nadare.jp/',
     },
-    webcamUrl: 'https://rusutsu.com/en/live-camera/',
+    webcamUrl: 'https://rusutsu.com/en/live-mountain-cams/',
   },
   {
     id: 'furano',
@@ -1339,7 +1338,7 @@ export const RESORTS: Resort[] = [
     midElevationFt: 2850,
     summitElevationFt: 3871,
     verticalFt: 2001,
-    webcamUrl: 'https://www.kiroro.co.jp/en/snow-report/',
+    webcamUrl: 'https://www.kiroro.co.jp/livecamera/',
   },
   {
     id: 'tomamu',
@@ -1407,7 +1406,7 @@ export const RESORTS: Resort[] = [
     midElevationFt: 5900,
     summitElevationFt: 7569,
     verticalFt: 3173,
-    webcamUrl: 'https://shigakogen-ski.or.jp/english/livecamera/',
+    webcamUrl: 'https://shigakogen-ski.or.jp/livecam/okushiga.html',
   },
   {
     id: 'myoko-kogen',
@@ -1495,7 +1494,7 @@ export const RESORTS: Resort[] = [
     country: 'JP',
     region: 'japan',
     regionLabel: 'Japan',
-    pass: 'Independent',
+    pass: 'Ikon',
     lat: 38.1656,
     lon: 140.4003,
     baseElevationFt: 2559,

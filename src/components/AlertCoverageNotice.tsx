@@ -1,7 +1,7 @@
 import type { Resort } from '../../shared/types.ts';
 
 function officialSource(resort: Resort): { name: string; url: string } {
-  if (resort.country === 'CA') return { name: 'Environment Canada', url: 'https://weather.gc.ca/warnings/index_e.html' };
+  if (resort.country === 'CA') return { name: 'Environment Canada', url: 'https://weather.gc.ca/?layers=alert' };
   if (resort.region === 'japan') return { name: 'JMA', url: 'https://www.jma.go.jp/bosai/warning/#lang=en' };
   if (resort.region === 'europe') return { name: 'MeteoAlarm', url: 'https://meteoalarm.org/' };
   return { name: 'the national weather service there', url: 'https://severeweather.wmo.int/' };
@@ -10,8 +10,9 @@ function officialSource(resort: Resort): { name: string; url: string } {
 /** Says why no weather alerts are listed, so that an empty space does not read as "no warnings". */
 export function AlertCoverageNotice({ status, resort }: { status: 'failed' | 'not-covered'; resort: Resort }) {
   const failed = status === 'failed';
+  const { lat, lon } = resort.mountainPoint ?? resort;
   const source = failed
-    ? { name: 'weather.gov', url: `https://forecast.weather.gov/MapClick.php?lat=${resort.lat}&lon=${resort.lon}` }
+    ? { name: 'weather.gov', url: `https://forecast.weather.gov/MapClick.php?lat=${lat}&lon=${lon}` }
     : officialSource(resort);
   return (
     <p

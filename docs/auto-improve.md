@@ -697,6 +697,25 @@ Found while reading
   - Test for both: `tests/upstream-failures.test.ts`.
   - Left: favorites changed in two open tabs at once (the last one wins), and the time of an NWS discussion has no time zone.
 
+- **My own search, fixed assignments.** All 28 stations (name, position, height), the heights of all 83 resorts and the NWS offices match the official
+  sources. Kirkwood uses the Reno discussion although it belongs to Sacramento, because Reno writes about the Tahoe Sierra.
+- **Twentieth review (data of another place, one pass on a phone).** The newest commits and the phone pass are clean. Fixed, each confirmed at the source first:
+  - **Jackson Hole, Steamboat and Park City showed the weather alerts of the valley.** Their position is the base, in a valley zone of the NWS. In
+    the archive since October 2023, 62% to 81% of the hours with a snow warning on the mountain had none in the zone the app used, and the
+    empty space reads as "no warning". They have a `mountainPoint` among the lifts now, for alerts and for avalanche areas (Steamboat and Park
+    City no longer claim to be 1 mi outside theirs). The forecast still uses the old position, so no snow amount changed. I compared the
+    zone outlines for all 48 US resorts: no other one lies in a valley zone below its lifts. Tests: `tests/nws-alerts.test.ts`,
+    `tests/avalanche.test.ts`.
+  - **Sölden showed the avalanche rating of the neighboring region.** The town and four lift areas lie in AT-07-20, the app used AT-07-21. In 14
+    weekly bulletins of last winter the two differed twice, once with the app too low (2 instead of 3).
+  - **Dead or wrong links to official warnings:** Environment Canada (404, and the only source of warnings on Canadian pages), Andorra (404),
+    Météo-France for five resorts (snow cover instead of avalanche risk), and Rusutsu (a page about Niseko only).
+  - **18 of 81 webcam links were dead.** 17 have a working page now. Jay Peak has no camera page any more, so its button is gone.
+  - **Ski passes:** Smugglers' Notch is on the Indy Pass since this season, Zao Onsen on the Ikon Pass. The pass filter had left both out.
+  - Left: ski areas that span two avalanche regions show the one that carries the resort's name. St. Anton's Galzig, Andermatt's
+    Gemsstock and Zermatt's Gornergrat lie in the neighboring region. The Swiss pairs have equal ratings today. St. Anton's
+    differed on 2 of 14 dates, with the app on the higher side.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

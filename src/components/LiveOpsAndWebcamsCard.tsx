@@ -199,7 +199,9 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
             <p className="text-xs text-slate-400">
               {visibleCams.length > 0
                 ? `${visibleCams.length} cameras · Tap one to enlarge it`
-                : 'Direct link to official resort mountain cameras'}
+                : webcamFallbackUrl
+                  ? 'Direct link to official resort mountain cameras'
+                  : 'No camera page is known for this resort'}
             </p>
           </div>
 
