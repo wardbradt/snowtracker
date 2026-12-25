@@ -168,7 +168,7 @@ Found while reading
 - **Road and mountain cameras.** Caltrans cameras showed the day they were set up (2023-07-14 at Mammoth) under a picture
   that was two minutes old, and nothing would have shown that a camera froze. Each camera now has the time its picture
   was taken, from the image server, and says how old the picture is after two hours. Distances follow the unit setting.
-  The picture enlarges in a proper dialog. Metric chart axes no longer cut "100cm" to "0cm". Test: `tests/webcams.test.ts`.
+  The picture enlarges in a proper dialog. Metric chart axes no longer cut "100cm" to "0cm". Test: `tests/camera-pictures.test.ts`.
 - **Header on tablets and small phones.** Between 768 and about 1,180 px the header was wider than the screen (1,095 px at
   768), so search, units and alerts were cut off with no way to scroll to them. Below 384 px the alerts button was cut
   too. Tablets now get short tab names and the search button of the phone layout. Measured from 320 to 1440 px.
@@ -722,6 +722,20 @@ Found while reading
   Known and left: a truck screening ("TS") would be worded as "R-2 or stricter". Caltrans uses it at separate stations that the panel does not show.
 - **Mistake of mine:** a check of the terrain heights around the resorts sent Open-Meteo too many coordinates and got a 429. I stopped it and used the
   zone outlines of the NWS instead.
+
+- **Twenty-first review (newest commits, a page left open, sorting, Compare, SNOTEL and Daily).** The newest commits are clean, and so are 40 combinations of
+  sort and filter. Fixed, both on pages that stay open:
+  - **An old road camera picture got a new time.** An open page reloads its data, but the address of a Caltrans picture never changed, so the
+    browser kept the old one. After 8 hours the caption said "Image from 11:16 AM" under a picture from 3:16 AM. The address now holds the time
+    of the picture: 6 new pictures instead of 0. Test: `tests/camera-pictures.test.ts`.
+  - **"Refresh Cams" removed every camera of the Utah resorts.** I found this while checking the fix. Ski Utah answers 404 to any extra
+    parameter but its own `_ts`. At Snowbird one press took the pictures from 6 to 0, now they stay. The same test covers it.
+  - **After a bad connection the cameras stayed away.** A picture that had failed was never tried again, and without pictures the refresh button
+    was gone too. The card now says that the pictures could not be loaded and keeps the button.
+  - **"Compare models" and "History" never reloaded on an open page,** while the header showed a new time. They load again with the page now. Tried
+    in the browser with the clock moved ahead by 13 and 14 hours. There is no automatic test, because the tests have no browser.
+  - **On the last evening of a month, History offered that month to US visitors** and filled its last hours with forecasts. A month now counts as
+    over once it has ended in every time zone. Test: `tests/explorer.test.ts`.
 
 ## Decisions
 

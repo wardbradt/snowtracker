@@ -23,6 +23,12 @@ export interface ModelRuns {
   models: { name: string; snow: (number | null)[][]; liquid: (number | null)[][] }[];
 }
 
+/** The last month ("2026-11") that is over in every time zone. The last one is 12 hours behind UTC. */
+export function lastCompletedMonth(now = Date.now()): string {
+  const there = new Date(now - 12 * 3_600_000);
+  return new Date(Date.UTC(there.getUTCFullYear(), there.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+}
+
 export function completeSum(values: (number | null)[], expected = values.length) {
   if (!expected || values.length !== expected || !values.every(Number.isFinite)) return null;
   return values.reduce<number>((sum, v) => sum + Number(v), 0);

@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { cache } from './cache.ts';
 import { fetchOpenMeteo, RateLimitError } from './openMeteoFetch.ts';
 import { getModelProfileForLocation, getModelsForProfile } from './snowEngine.ts';
-import type { WeatherHistory, ModelRuns } from '../../shared/weatherExplorer.ts';
+import { lastCompletedMonth, type WeatherHistory, type ModelRuns } from '../../shared/weatherExplorer.ts';
 import type { HourlySeries } from './snowReports.ts';
 
 export async function weatherExplorer(req: Request, res: Response) {
@@ -48,7 +48,7 @@ export async function weatherExplorer(req: Request, res: Response) {
       if (
         typeof month !== 'string' ||
         !/^20\d\d-(0[1-9]|1[0-2])$/.test(month) ||
-        month >= new Date().toISOString().slice(0, 7)
+        month > lastCompletedMonth()
       ) {
         return res.status(400).json({ error: 'Select a completed month since 2000.' });
       }

@@ -31,3 +31,21 @@ test('the current run is not shown again as the forecast of one or two days ago'
 test('a trace that is shown as 0" is not a snow day', () => {
   assert.equal(countSnowDays([0, 0.03, 0.1, 4]), 2);
 });
+
+test('a month is history once it is over in every time zone', async (t) => {
+  // 6 PM on December 31 in Utah: the rest of the month is still a forecast.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-01T01:00:00Z') });
+  const status = async (month: string) => {
+    let code = 200;
+    const res = { setHeader() {}, status(c: number) { code = c; return res; }, json() {} };
+    const query = { kind: 'history', lat: '40.58', lon: '-111.65', elevation: '2800', month };
+    const history = { daily: { time: ['x'] }, hourly: { time: ['x'] } };
+    await withFetch([[/open-meteo/, json(history)]], () =>
+      weatherExplorer({ query } as unknown as Request, res as unknown as ExpressResponse)
+    );
+    return code;
+  };
+  assert.deepEqual([await status('2026-12'), await status('2026-11')], [400, 200]);
+  t.mock.timers.setTime(Date.parse('2027-01-01T12:00:00Z'));
+  assert.deepEqual([await status('2026-12'), await status('2027-01')], [200, 400]);
+});

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, History } from 'lucide-react';
 import type { ResortDetailResponse } from '../../shared/types.ts';
-import { completeSum, countSnowDays, type WeatherHistory, type ModelRuns } from '../../shared/weatherExplorer.ts';
+import { completeSum, countSnowDays, lastCompletedMonth, type WeatherHistory, type ModelRuns } from '../../shared/weatherExplorer.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import {
   formatElevation,
@@ -32,6 +32,8 @@ function useWeather<T>(data: ResortDetailResponse, kind: 'history' | 'runs', mon
   if (month) params.set('month', month);
   const url = '/api/weather-explorer?' + params;
   const [attempt, setAttempt] = useState(0);
+  // Loaded again with the page, so that an open page does not show old runs under a new time. A past month stays the same.
+  const pageLoad = month ? '' : data.generatedAt;
   const [state, setState] = useState<{ url: string; result?: T; error?: string }>();
   useEffect(() => {
     const controller = new AbortController();
@@ -46,7 +48,7 @@ function useWeather<T>(data: ResortDetailResponse, kind: 'history' | 'runs', mon
         if (!controller.signal.aborted) setState({ url });
       });
     return () => controller.abort();
-  }, [url, attempt]);
+  }, [url, attempt, pageLoad]);
   const ready = state?.url === url;
   return {
     result: ready ? state.result : undefined,
@@ -87,10 +89,7 @@ export function WeatherArchive({ data }: Props) {
   const [monthText, setMonthText] = useState('');
   const [expanded, setExpanded] = useState('');
   const { result, status } = useWeather<WeatherHistory>(data, 'history', month);
-  const now = new Date();
-  const maxMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
-    .toISOString()
-    .slice(0, 7);
+  const maxMonth = lastCompletedMonth();
   const daily = result?.daily;
   const available = daily?.snowfall_sum.filter((v): v is number => v != null) ?? [];
   const peak = Math.max(0.1, ...available);
