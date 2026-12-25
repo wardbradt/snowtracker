@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function loadWorker(fetchImpl: () => Promise<Response>, clients: object = { claim() {} }) {
+type Fetch = (url: string) => Promise<Response>;
+
+function loadWorker(fetchImpl: Fetch, clients: object = { claim() {} }) {
   const stores = new Map<string, Map<string, Response>>();
   const key = (r: Request | string) => new URL(typeof r === 'string' ? r : r.url, 'https://app.test/').href;
   const open = async (name: string) => {
     const store = stores.get(name) ?? new Map<string, Response>();
     stores.set(name, store);
     return {
-      put: async (r: Request, res: Response) => void store.set(key(r), res),
+      // Like a browser, which stores nothing when the body breaks off.
+      put: async (r: Request, res: Response) => void store.set(key(r), new Response(await res.blob(), res)),
       delete: async (r: Request) => store.delete(key(r)),
       keys: async () => [...store.keys()].map((url) => new Request(url)),
       addAll: async () => undefined,
@@ -30,11 +33,13 @@ function loadWorker(fetchImpl: () => Promise<Response>, clients: object = { clai
   const handlers: Record<string, (event: unknown) => void> = {};
   const state = { fetch: fetchImpl };
   const context = {
-    self: { clients, location: { origin: 'https://app.test' }, addEventListener: (n: string, h: never) => (handlers[n] = h) },
+    self: { clients, skipWaiting() {}, location: { origin: 'https://app.test' }, addEventListener: (n: string, h: never) => (handlers[n] = h) },
     caches,
-    fetch: () => state.fetch(),
+    fetch: (r: Request | string) => state.fetch(key(r)),
     // Run the slow-connection timer at once so the test does not wait for it.
     setTimeout: (fn: () => void) => setTimeout(fn, 5),
+    clearTimeout,
+    Blob,
     Response,
     Headers,
     URL,
@@ -47,7 +52,12 @@ function loadWorker(fetchImpl: () => Promise<Response>, clients: object = { clai
       handlers.activate({ waitUntil: (p: Promise<unknown>) => (work = p) });
       await work;
     },
-    setFetch: (f: () => Promise<Response>) => (state.fetch = f),
+    setFetch: (f: Fetch) => (state.fetch = f),
+    async install(): Promise<void> {
+      let work: Promise<unknown> | undefined;
+      handlers.install({ waitUntil: (p: Promise<unknown>) => (work = p) });
+      await work;
+    },
     async tapNotification(path: string): Promise<void> {
       let work: Promise<unknown> | undefined;
       handlers.notificationclick({
@@ -99,6 +109,60 @@ test('the app opens from its saved copy when the connection fails or hangs', asy
     sw.setFetch(outage);
     assert.equal(await (await sw.get('/resort/alta', 'navigate')).text(), '<app>');
   }
+});
+
+/** An answer that starts and then breaks off, or stops arriving. */
+const partial = (start: string, end: 'cut' | 'stall') =>
+  new Response(
+    new ReadableStream({
+      start: (c) => c.enqueue(new TextEncoder().encode(start)),
+      pull: (c) => (end === 'cut' ? c.error(new TypeError('network error')) : new Promise(() => {})),
+    })
+  );
+
+test('an answer that breaks off or stalls halfway neither reaches the page nor replaces the saved copy', async () => {
+  const sw = loadWorker(live);
+  await sw.get('/api/avalanche');
+  for (const end of ['cut', 'stall'] as const) {
+    sw.setFetch(async () => partial('{"generatedAt":"2026-01-11', end));
+    const res = await sw.get('/api/avalanche');
+    assert.equal(res.headers.get('X-WardSnow-Saved'), '1', end);
+    assert.equal((await res.json()).generatedAt, '2026-01-10T00:00:00Z');
+    sw.setFetch(async () => Promise.reject(new TypeError('offline')));
+    assert.equal((await sw.get('/api/avalanche')).status, 200, `after ${end}`);
+  }
+});
+
+test('an update is saved only when all its files are, so the app always starts offline', async () => {
+  const page = (build: string) => `<script src="/assets/index-${build}.js"></script><link href="/assets/index-${build}.css">`;
+  const site = (build: string, script: () => Response): Fetch => async (url) =>
+    new Response(url.endsWith('.js') ? script().body : url.endsWith('.css') ? `css ${build}` : page(build));
+  const offline = async () => Promise.reject(new TypeError('offline'));
+  const sw = loadWorker(site('old', () => new Response('old app')));
+  await sw.install();
+
+  for (const end of ['cut', 'stall'] as const) {
+    sw.setFetch(site('new', () => partial('new a', end)));
+    await sw.get('/', 'navigate');
+    sw.setFetch(offline);
+    assert.equal(await (await sw.get('/', 'navigate')).text(), page('old'), end);
+    assert.equal(await (await sw.get('/assets/index-old.js')).text(), 'old app');
+  }
+});
+
+test('a complete update replaces the saved app, also when the page did not ask for its files', async () => {
+  const sw = loadWorker(async (url) => new Response(url.includes('/assets/') ? 'old app' : '<script src="/assets/index-old.js">'));
+  await sw.install();
+  let requests = 0;
+  sw.setFetch(async (url) => {
+    if (url.includes('/assets/')) requests++;
+    return new Response(url.includes('/assets/') ? 'new app' : '<script src="/assets/index-new.js">');
+  });
+  await sw.get('/', 'navigate');
+  assert.equal(requests, 1);
+  sw.setFetch(async () => Promise.reject(new TypeError('offline')));
+  assert.equal(await (await sw.get('/', 'navigate')).text(), '<script src="/assets/index-new.js">');
+  assert.equal(await (await sw.get('/assets/index-new.js')).text(), 'new app');
 });
 
 test('an outage without a saved copy is an error', async () => {

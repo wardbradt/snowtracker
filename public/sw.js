@@ -3,19 +3,21 @@ const SHELL_CACHE = 'wardsnow-shell-v1';
 const API_CACHE = 'wardsnow-api-v2';
 
 // Slow mountain connections: after this long, show the saved copy if there is one.
+// It counts again from each part of an answer that arrives, up to the second limit.
 const API_TIMEOUT_MS = 8000;
+const API_TOTAL_TIMEOUT_MS = 30000;
 const PAGE_TIMEOUT_MS = 4000;
 const MAX_API_ENTRIES = 80;
 const MAX_ASSET_ENTRIES = 60;
 
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/icon.svg'];
+const SHELL_FILES = ['/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_ASSETS).catch(() => undefined))
-      .then(() => self.skipWaiting())
+    Promise.allSettled([
+      caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_FILES)),
+      fetch('/index.html').then(savePage),
+    ]).then(() => self.skipWaiting())
   );
 });
 
@@ -37,17 +39,85 @@ self.addEventListener('activate', (event) => {
 // Oldest entries first. The shell files themselves are never trimmed.
 async function trimCache(name, max) {
   const cache = await caches.open(name);
-  const keys = (await cache.keys()).filter((r) => !SHELL_ASSETS.includes(new URL(r.url).pathname));
+  const keep = ['/index.html', ...SHELL_FILES];
+  const keys = (await cache.keys()).filter((r) => !keep.includes(new URL(r.url).pathname));
   await Promise.all(keys.slice(0, Math.max(0, keys.length - max)).map((r) => cache.delete(r)));
 }
 
-// The app reads this header to tell people they are looking at saved data.
-async function asSaved(cached) {
-  const headers = new Headers(cached.headers);
+// Files on their way, so that the page and the worker don't both load the same one. After this long, a file
+// may be stuck, and the next request for it starts again.
+const loading = new Map();
+const SHARE_FILE_MS = 10000;
+
+/** `answer` must be cloned before it is read. `saved` ends when the whole file is in the cache. */
+function loadFile(path) {
+  let file = loading.get(path);
+  if (!file || Date.now() - file.startedAt > SHARE_FILE_MS) {
+    const answer = fetch(path);
+    const saved = answer.then(async (res) => {
+      if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+      const copy = res.clone();
+      await (await caches.open(SHELL_CACHE)).put(path, copy);
+      await trimCache(SHELL_CACHE, MAX_ASSET_ENTRIES);
+    });
+    const started = { answer, saved, startedAt: Date.now() };
+    const done = () => loading.get(path) === started && loading.delete(path);
+    saved.then(done, done);
+    loading.set(path, started);
+    file = started;
+  }
+  return file;
+}
+
+// Saves the page only once every file it names is saved. After an update that arrives halfway, the app
+// could not start without a connection.
+async function savePage(res) {
+  if (!res.ok) return;
+  const page = res.clone();
+  const html = await res.text();
+  const files = [...new Set(html.match(/\/assets\/[^"'\s>]+/g))];
+  await Promise.all(files.map(async (path) => (await caches.match(path)) || loadFile(path).saved));
+  await (await caches.open(SHELL_CACHE)).put('/index.html', page);
+}
+
+function rebuild(res, body, extra = {}) {
+  const headers = new Headers(res.headers);
   headers.delete('Content-Encoding');
   headers.delete('Content-Length');
-  headers.set('X-WardSnow-Saved', '1');
-  return new Response(await cached.blob(), { status: 200, headers });
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+  return new Response(body, { status: 200, headers });
+}
+
+// The app reads this header to tell people they are looking at saved data.
+const asSaved = async (cached) => rebuild(cached, await cached.blob(), { 'X-WardSnow-Saved': '1' });
+
+// Reads an answer to its end, so that one that breaks off halfway counts as a failure.
+async function readWhole(network, onPart) {
+  const res = await network;
+  onPart();
+  if (!res.ok || !res.body) return res;
+  const reader = res.body.getReader();
+  const parts = [];
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    parts.push(part.value);
+    onPart();
+  }
+  return rebuild(res, new Blob(parts));
+}
+
+/** `expired` fails when `restart` was not called for `ms`, or after `totalMs`. */
+function timeLimit(ms, totalMs) {
+  let fail;
+  let timer;
+  const expired = new Promise((_, reject) => (fail = () => reject(new Error('timeout'))));
+  expired.catch(() => undefined);
+  const restart = () => {
+    clearTimeout(timer);
+    timer = setTimeout(fail, ms);
+  };
+  restart();
+  setTimeout(fail, totalMs);
+  return { expired, restart };
 }
 
 function withTimeout(network, ms) {
@@ -63,11 +133,11 @@ async function answerPage(network) {
   return cached ? withTimeout(network, PAGE_TIMEOUT_MS).catch(() => cached) : network;
 }
 
-async function answerApi(request, network) {
+async function answerApi(request, whole, expired) {
   const cached = await caches.match(request);
   try {
-    if (!cached) return await network;
-    const res = await withTimeout(network, API_TIMEOUT_MS);
+    if (!cached) return await whole;
+    const res = await Promise.race([whole, expired]);
     return res.status >= 500 ? asSaved(cached) : res;
   } catch {
     if (cached) return asSaved(cached);
@@ -94,10 +164,11 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api/avalanche') ||
     url.pathname.startsWith('/api/elevation')
   ) {
-    const network = fetch(request);
-    event.respondWith(answerApi(request, network));
+    const limit = timeLimit(API_TIMEOUT_MS, API_TOTAL_TIMEOUT_MS);
+    const whole = readWhole(fetch(request), limit.restart);
+    event.respondWith(answerApi(request, whole, limit.expired).then((res) => res.clone()));
     event.waitUntil(
-      network
+      whole
         .then(async (res) => {
           if (!res.ok) return;
           const copy = res.clone();
@@ -114,35 +185,16 @@ self.addEventListener('fetch', (event) => {
   // SPA navigation fallback when offline
   if (request.mode === 'navigate') {
     const network = fetch(request);
-    event.respondWith(answerPage(network));
-    event.waitUntil(
-      network
-        .then(async (res) => {
-          if (!res.ok) return;
-          const copy = res.clone();
-          await (await caches.open(SHELL_CACHE)).put('/index.html', copy);
-        })
-        .catch(() => undefined)
-    );
+    event.respondWith(answerPage(network.then((res) => res.clone())));
+    event.waitUntil(network.then(savePage).catch(() => undefined));
     return;
   }
 
   // Stale-while-revalidate for built static assets
-  if (url.pathname.startsWith('/assets/') || SHELL_ASSETS.includes(url.pathname)) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const net = fetch(request)
-          .then((res) => {
-            if (res.ok) {
-              const copy = res.clone();
-              caches.open(SHELL_CACHE).then((c) => c.put(request, copy)).then(() => trimCache(SHELL_CACHE, MAX_ASSET_ENTRIES));
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || net;
-      })
-    );
+  if (url.pathname.startsWith('/assets/') || SHELL_FILES.includes(url.pathname)) {
+    const { answer, saved } = loadFile(url.pathname);
+    event.respondWith(caches.match(request).then((cached) => cached || answer.then((res) => res.clone())));
+    event.waitUntil(saved.catch(() => undefined));
   }
 });
 
