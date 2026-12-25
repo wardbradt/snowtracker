@@ -355,7 +355,10 @@ export function computePowderQuality(params: {
   else if (maxWindMph > 25) score -= 12;
   else if (maxWindMph > 18) score -= 5;
 
-  score = Math.max(10, Math.min(100, Math.round(score)));
+  // Cold air makes light snow of any amount, but an inch or two is no powder day.
+  const isLittle = snowIn < 3;
+  if (isLittle) score = Math.min(score, snowIn * 10);
+  score = Math.max(isLittle ? 1 : 10, Math.min(100, Math.round(score)));
 
   // Wind builds slabs from any amount of snow, so a big storm must not outscore the warning.
   if (maxWindMph > 35 || (maxWindMph >= 34 && score < 72)) {
@@ -365,6 +368,16 @@ export function computePowderQuality(params: {
       color: '#eab308',
       avgSlr: Math.round(avgSlr * 10) / 10,
       summary: `Strong ridge winds (~${Math.round(maxWindMph)} mph) will transport and slab fresh snow.`,
+    };
+  }
+
+  if (isLittle) {
+    return {
+      score,
+      label: 'Little New Snow',
+      color: '#94a3b8',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: `Only ${snowIn.toFixed(1)}" in total, too little to ski as powder.`,
     };
   }
 

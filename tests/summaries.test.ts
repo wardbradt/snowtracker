@@ -161,6 +161,15 @@ test('strong wind is named however much snow falls', () => {
   assert.equal(label(14, 20), 'Blower Pow');
 });
 
+test('an inch or two of light snow is not called powder and ranks below a storm', () => {
+  const of = (snowIn: number, avgSlr = 18, maxWindMph = 5) => computePowderQuality({ snowIn, rainIn: 0, avgSlr, maxWindMph, avgTempF: 15 });
+  assert.equal(of(1.8).label, 'Little New Snow');
+  assert.equal(of(1.8).summary, 'Only 1.8" in total, too little to ski as powder.');
+  assert.equal(of(3).label, 'Blower Pow');
+  assert.ok(of(2.9).score < of(42, 11, 34).score, 'a deep, heavier and windy storm');
+  assert.equal(of(1.8, 18, 45).label, 'Wind-Affected');
+});
+
 test('a week of rain is not called dry', () => {
   const of = (rainIn: number, snowIn = 0) => computePowderQuality({ snowIn, rainIn, avgSlr: 10, maxWindMph: 5, avgTempF: 40 });
   assert.equal(of(0.05).label, 'Dry / No Snow');

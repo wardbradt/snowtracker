@@ -86,7 +86,8 @@ export interface PowderQuality {
     | 'Wind-Affected'
     | 'Wet / Mixed'
     | 'Rain / No Snow'
-    | 'Dry / No Snow';
+    | 'Dry / No Snow'
+    | 'Little New Snow';
   color: string;
   avgSlr: number;
   summary: string;
@@ -274,7 +275,15 @@ export interface FirstChairBrief {
   firstChairGustMph: number;
   firstChairSnowLevelFt: number;
   visibilityLabel: 'Bluebird / Clear' | 'Partly Cloudy' | 'Flat Light / Overcast' | 'Storm / Low Vis' | 'Visibility unknown';
-  verdict: 'Powder Alert — Early Alarm' | 'Great Refill Day' | 'Storm Skiing / Wind Watch' | 'Cruiser / Groomer Day' | 'Warm / Watch Snow Line';
+  verdict:
+    | 'Powder Alert — Early Alarm'
+    | 'Great Refill Day'
+    | 'Storm Skiing / Wind Watch'
+    | 'Wind Watch'
+    | 'Cruiser / Groomer Day'
+    | 'Warm / Watch Snow Line'
+    | 'Little New Snow'
+    | 'No New Snow';
   verdictColor: string;
   summary: string;
 }
