@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { saveFirstVisit } from '../src/firstVisit.ts';
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -226,4 +227,27 @@ test('answers saved by the first version of the app are not used, because their 
   await (await sw.open('wardsnow-api-v1')).put(new Request('https://app.test/api/avalanche'), Response.json({ zones: [] }));
   await sw.activate();
   assert.equal((await sw.get('/api/avalanche')).status, 503);
+});
+
+test('the data of the first visit is asked for again once the worker can save it', () => {
+  const visit = (controller: object | null) => {
+    const worker = Object.assign(new EventTarget(), { controller });
+    const asked: string[] = [];
+    let report = (_path: string, _startTime: number) => {};
+    saveFirstVisit(
+      worker as unknown as ServiceWorkerContainer,
+      (seen) => (report = (path, startTime) => seen({ name: 'https://app.test' + path, startTime })),
+      async (path) => void asked.push(path),
+      () => 1000
+    );
+    worker.dispatchEvent(new Event('controllerchange'));
+    for (const path of ['/api/leaderboard', '/api/avalanche', '/api/avalanche', '/api/radar', '/assets/a.js']) report(path, 200);
+    // Still on its way when the worker took over, and asked for later, which the worker saves itself.
+    report('/api/resort/alta?band=mid', 900);
+    report('/api/resort/vail?band=mid', 1100);
+    return asked;
+  };
+  assert.deepEqual(visit(null), ['/api/leaderboard', '/api/avalanche', '/api/resort/alta?band=mid']);
+  // Later visits go through the worker from the start.
+  assert.deepEqual(visit({}), []);
 });
