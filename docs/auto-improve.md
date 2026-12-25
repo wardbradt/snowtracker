@@ -284,6 +284,10 @@ Found while reading
   Gusts were also multiplied by an elevation factor, although the models give one wind for all elevations of a resort,
   so the same lift was "Likely Hold" on the Base page and "Low" on the Summit page.
 
+- **Missing forecaster text.** Sections with lowercase or wrapped headings were dropped without notice. Boulder's main
+  discussion (Breckenridge, A-Basin, Winter Park) and all of Anchorage's text for Alyeska were missing. Checked against
+  the raw text of the 14 offices: those two are complete now, and the others changed only by losing number tables.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

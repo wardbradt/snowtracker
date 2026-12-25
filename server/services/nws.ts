@@ -24,21 +24,26 @@ function cleanAfdParagraphs(text: string): string {
     .join('\n\n');
 }
 
-function parseAfdText(rawText: string): {
+// Offices write headings like ".DISCUSSION /Through Thursday/..." and wrap long ones onto a second line.
+const AFD_HEADING = String.raw`[A-Z][^.\n]{2,80}(?:\n[^.\n]{1,60})?`;
+
+export function parseAfdText(rawText: string): {
   headline: string;
   keyTakeaways: string[];
   sections: { title: string; body: string }[];
 } {
   const sections: { title: string; body: string }[] = [];
-  const sectionRegex =
-    /^\.([A-Z0-9 /()-]{3,50})\.\.\.([\s\S]*?)(?=^\.[A-Z0-9 /()-]{3,50}\.\.\.|^&&|^\$\$|$(?![\s\S]))/gm;
+  const sectionRegex = new RegExp(
+    String.raw`^\.(${AFD_HEADING})\.\.\.([\s\S]*?)(?=^\.${AFD_HEADING}\.\.\.|^&&|^\$\$|$(?![\s\S]))`,
+    'gm'
+  );
 
   let match: RegExpExecArray | null;
   while ((match = sectionRegex.exec(rawText)) !== null) {
-    const title = match[1].trim();
+    const title = match[1].replace(/\s+/g, ' ').trim();
     const body = cleanAfdParagraphs(match[2].trim());
-    // Skip aviation / marine / fire unless nothing else
-    if (/AVIATION|MARINE|BEACH|HYDROLOGY|FIRE|CLIMATE/i.test(title)) continue;
+    // Not readable as text, or not about snow at the resorts. Anchorage also covers Southwest Alaska, far from Alyeska.
+    if (/AVIATION|MARINE|BEACH|HYDROLOGY|FIRE|CLIMATE|POINT TEMPS|SOUTHWEST ALASKA/i.test(title)) continue;
     if (body.length < 30) continue;
     sections.push({ title, body });
   }
@@ -144,11 +149,11 @@ export async function fetchDailySnowReports(force = false): Promise<Snapshot<Dai
   };
 
   if (force) {
-    return persistentCache.forceRefresh('daily-snow-v3.json', loader);
+    return persistentCache.forceRefresh('daily-snow-v4.json', loader);
   }
   const hour = 60 * 60 * 1000;
   return persistentCache.getOrRefresh(
-    'daily-snow-v3.json',
+    'daily-snow-v4.json',
     { freshMs: hour / 2, maxStaleMs: 12 * hour, maxFallbackMs: 48 * hour },
     loader
   );

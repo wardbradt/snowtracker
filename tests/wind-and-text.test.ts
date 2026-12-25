@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { computeLiftWindHolds } from '../server/services/mountainOps.ts';
-import { fetchDailySnowReports } from '../server/services/nws.ts';
+import { fetchDailySnowReports, parseAfdText } from '../server/services/nws.ts';
 import { hours, json, resort, withFetch } from './helpers.ts';
 
 test('the wind card says when gusts start and end, never that they ease before they start', () => {
@@ -48,4 +48,16 @@ test('a lift with a peak above its limit is not rated low because the wind comes
     const reached = zone.peakGust24hMph >= zone.holdThresholdMph;
     assert.equal(zone.next24hRisk === 'Likely Hold', reached, `${zone.zoneName} ${zone.next24hRisk} at ${zone.peakGust24hMph}`);
   }
+});
+
+test('forecaster sections with mixed case or wrapped headings are kept', () => {
+  const text = [
+    '.DISCUSSION /Through Thursday/...', 'Mountain snow picks up tonight, with 5 to 10 inches above 9000 feet by Thursday.', '&&', '',
+    '.SHORT TERM FORECAST SOUTHWEST ALASKA (Days 1 through 3/ Today', 'through Saturday)...', 'Rain and wind along the Bering Sea coast through Saturday.', '&&', '',
+    '.LONG TERM FORECAST (Days 4 through 7)...', 'A colder pattern brings light snow to the mountains next week.', '&&', '',
+    '.BOU WATCHES/WARNINGS/ADVISORIES...', 'CO...Winter Weather Advisory until 5 PM Thursday for zones 31 and 33.', '$$',
+  ].join('\n');
+  const { sections, headline } = parseAfdText(text);
+  assert.deepEqual(sections.map((s) => s.title), ['DISCUSSION /Through Thursday/', 'LONG TERM FORECAST (Days 4 through 7)', 'BOU WATCHES/WARNINGS/ADVISORIES']);
+  assert.match(headline, /5 to 10 inches above 9000 feet/);
 });
