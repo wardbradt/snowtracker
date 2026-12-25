@@ -532,6 +532,36 @@ Found while reading
   15 day totals start on each resort's own today. Clean: clock changes in both hemispheres, ten pages at once while limited.
 - **My own pass over defaults and catch blocks** in the final code found nothing that hides a failure.
 
+- **Search after the twelfth review.** Three passes over the final code. Mine found nothing: 83 pages without contradictions
+  (two differ by 0.1" from rounding), and 48 replayed outages (24 sources, empty or maintenance answers), none of which ends in
+  a false all-clear. The thirteenth review (three users, offline next morning, the newest commits) found no defect in the
+  newest commits and these:
+  - **"Wind-Affected" in the list, "Blower Pow" on the page** (Breckenridge, Mt. Bachelor, Cervinia, Grandvalira). The list
+    rates the strongest model, the page rated the blend. Compared with ten mountain stations (day's strongest sustained wind,
+    2025, method chosen on Jan 1 to Feb 14 and confirmed once on Feb 15 to Mar 31):
+
+    | Method | Mean error (mph) | Bias (mph) | Days above 35 mph caught | False |
+    | --- | --- | --- | --- | --- |
+    | Page before, blend of 5 models | 11.2, confirmed 11.0 | -11.0 | 26%, confirmed 27% | 0% |
+    | List, strongest of 3 models | 5.4, confirmed 5.3 | -3.0 | 54%, confirmed 62% | 7%, confirmed 11% |
+
+    The page now rates the strongest model, too. Both show the same label for 52 of 83 resorts (44 before). Eleven of 830 days are
+    marked now, none before. No snow total changed: the hourly wind that sets the snow ratio is still the blend, which the
+    backtest covers. The wind chart and "Right now" therefore still show the blend and are probably low on ridges.
+  - The Daily Snow page did not say when the blogs could not be loaded.
+- **Days 11 to 15 are probably too low, not changed.** They come mostly from the ensemble's own snowfall (7" of snow per inch
+  of water). Days 1 to 10 use the app's snow ratios, which raise the same two global models by a factor of 1.7 to 1.9. On the
+  tuning season, with the Euro 7 days ahead in place of the ensemble (not archived), 338 five-day sums at 13 stations:
+
+  | Formula | Mean error | Bias (observed 11.9") | Tahoe error | Pacific Northwest error |
+  | --- | --- | --- | --- | --- |
+  | Now | 8.20" | -6.17" | 6.97" | 9.23" |
+  | With the snow ratio of the global models | 7.87" | -3.24" | 8.01" | 10.18" |
+  | Scaled to the app's own first ten days | 7.86" | -4.11" | 7.49" | 9.73" |
+
+  The rule set beforehand allowed no region to get more than 5% worse, and both fail it in Tahoe and the Pacific Northwest.
+  The held-out season was not used for this. See Questions.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
@@ -588,3 +618,8 @@ Found while reading
   peak by a quarter (10.4 to 7.7 mph) and halve the false alarms, but it would miss 23% instead of 9% of the days with 45 mph
   or more. I kept the cautious version. To change it, edit `windGustMph` in `server/services/snowEngine.ts` and check the
   result once on Feb 15 to Mar 31, 2025.
+- **Should days 11 to 15 count more snow?** Today they are about half of what the stations saw in the closest test I could
+  make, against about three quarters for the page's own blend. Applying the snow ratio would raise them by about 45% (Zermatt's 15
+  days from 35" to 42", Palisades from 159" to 167") and halve the bias, but single forecasts get worse in Tahoe and the
+  Pacific Northwest. The change is one factor on `ensCalibrated` in `buildTimeline30d` (`server/services/openMeteo.ts`). If
+  you prefer the right average over the smaller error, check it once on the held-out season first.

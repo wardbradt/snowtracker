@@ -242,7 +242,8 @@ export const App: React.FC = () => {
   const [boardError, setBoardError] = useState<string | null>(null);
 
   const [dailySnow, setDailySnow] = useState<DailySnowReport[]>([]);
-  const [blogPosts, setBlogPosts] = useState<MeteorologistPost[]>([]);
+  /** Null when they could not be loaded. */
+  const [blogPosts, setBlogPosts] = useState<MeteorologistPost[] | null>([]);
   const [loadingDailySnow, setLoadingDailySnow] = useState(false);
   const [dailySnowUpdated, setDailySnowUpdated] = useState<string | null>(null);
   const [dailySnowError, setDailySnowError] = useState<string | null>(null);
@@ -352,7 +353,8 @@ export const App: React.FC = () => {
       setDailySnowError(reports.reason instanceof Error ? reports.reason.message : 'Failed to load discussions');
       dailySnowRequestedRef.current = false;
     }
-    if (blogs.status === 'fulfilled') setBlogPosts(blogs.value.posts);
+    const posts = blogs.status === 'fulfilled' ? blogs.value.posts : null;
+    setBlogPosts((shown) => posts ?? (shown?.length ? shown : null));
     setLoadingDailySnow(false);
   }, []);
 

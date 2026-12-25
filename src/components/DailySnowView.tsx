@@ -13,7 +13,8 @@ import { DAILY_SNOW_OFFICES, RESORT_BY_ID } from '../../shared/resorts.ts';
 
 interface DailySnowViewProps {
   reports: DailySnowReport[];
-  blogPosts: MeteorologistPost[];
+  /** Null when they could not be loaded. */
+  blogPosts: MeteorologistPost[] | null;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -42,7 +43,7 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
     );
   }
 
-  if (reports.length === 0 && blogPosts.length === 0) {
+  if (reports.length === 0 && !blogPosts?.length) {
     return (
       <div className="max-w-xl mx-auto px-4 py-12 text-center space-y-4">
         <p role="alert" className="text-rose-300">{error ?? 'No forecast discussions are available right now.'}</p>
@@ -89,7 +90,8 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
       )}
 
       {/* Independent Regional Ski Meteorologist Blogs Strip — Horizontal snap carousel on mobile */}
-      {blogPosts.length > 0 && (
+      {!blogPosts && <p className="text-xs text-slate-400">The local forecaster blogs could not be loaded.</p>}
+      {blogPosts && blogPosts.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold uppercase tracking-wider text-cyan-300">
             <span>Independent Local Ski Meteorologists (RSS)</span>
