@@ -331,8 +331,9 @@ export function RunComparison({ data }: Props) {
         </div>
       </div>
       <p className="text-xs text-slate-400">
-        Open-Meteo model output for the same local dates, with 24 and 48 hours of additional lead time. A
-        dash means coverage is incomplete. The APEX blend below adjusts for mountain conditions.
+        Open-Meteo model output for the same local dates. The rows +24h and +48h show what the model predicted 24 and 48
+        hours before that time, so they only reach 24 and 48 hours ahead. A dash means that there is no complete forecast.
+        The APEX blend below adjusts for mountain conditions.
       </p>
       {!result ? (
         status

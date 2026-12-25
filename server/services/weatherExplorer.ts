@@ -77,14 +77,20 @@ export async function weatherExplorer(req: Request, res: Response) {
         return data as WeatherHistory;
       }
       const hourly: HourlySeries = data.hourly;
+      const hoursAhead = hourly.time.map(
+        (t) => (Date.parse(`${t}Z`) - (data.utc_offset_seconds ?? 0) * 1000 - Date.now()) / 3_600_000
+      );
       return {
         time: hourly.time.slice(0, 360),
         models: models.map((m) => {
           const runs = (field: string) =>
-            ['', '_previous_day1', '_previous_day2'].map(
-              (suffix) =>
+            ['', '_previous_day1', '_previous_day2'].map((suffix, daysBefore) =>
+              ((hourly[field + suffix + '_' + m.id] ?? []) as (number | null)[])
+                // "previous_day1" is the forecast made 24 hours before that hour. Further ahead there is none yet,
+                // and Open-Meteo repeats the current run, which would look like runs that agree.
+                .map((v, i) => (daysBefore > 0 && hoursAhead[i] > daysBefore * 24 ? null : v))
                 // The interval beginning at midnight ends at 01:00.
-                (hourly[field + suffix + '_' + m.id] ?? []).slice(1, 361) as (number | null)[]
+                .slice(1, 361)
             );
           return { name: m.shortName, snow: runs('snowfall'), liquid: runs('precipitation') };
         }),
