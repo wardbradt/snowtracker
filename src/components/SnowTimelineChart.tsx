@@ -393,9 +393,9 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
         </div>
       )}
 
-      {/* Tapped day detail bar for touch devices (non-compact detail view) */}
+      {/* The chosen day. Shown at every width, because tablets and keyboards get no tooltip. */}
       {!compact && selectedDay && (
-        <div className="md:hidden flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-sky-500/35 text-xs">
+        <div className="flex items-center justify-between md:justify-start gap-2 md:gap-4 px-3 py-1.5 rounded-lg bg-slate-900 border border-sky-500/35 text-xs">
           <span className="font-semibold text-white">
             {formatReadableDate(selectedDay.date)}
           </span>

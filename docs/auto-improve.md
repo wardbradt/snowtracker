@@ -737,6 +737,13 @@ Found while reading
   - **On the last evening of a month, History offered that month to US visitors** and filled its last hours with forecasts. A month now counts as
     over once it has ended in every time zone. Test: `tests/explorer.test.ts`.
 
+- **Mistake of mine:** I wrote a new test over the existing `tests/webcams.test.ts`. The total was one test short, which gave it away before the commit.
+  The old test is back. Across the whole branch no other test was lost: two were renamed and extended, one was replaced by a stricter one.
+- **My own search: every button, menu and field outside the map,** each pressed from a fresh page at 390 and 1440 px, about 200 in all. No errors, no broken
+  pictures, no overflow. One fault: a day pressed in the 30-day timeline showed its amounts only below 768 px. On tablets, phones held
+  sideways and with a keyboard the bar lit up and nothing was explained. The line now shows at every width, tried at 390, 844, 820 and
+  1440 px and with Enter.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
