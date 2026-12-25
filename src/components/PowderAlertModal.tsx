@@ -315,6 +315,8 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                 max={24}
                 step={1}
                 value={config.min48hInches}
+                aria-label="Default 48h Alert"
+                aria-valuetext={formatSnowInt(config.min48hInches, units)}
                 onChange={(e) =>
                   onChangeConfig({ ...config, min48hInches: Number(e.target.value) })
                 }
@@ -337,6 +339,8 @@ export const PowderAlertModal: React.FC<PowderAlertModalProps> = ({
                 max={48}
                 step={2}
                 value={config.min5dInches}
+                aria-label="Default 5-Day Alert"
+                aria-valuetext={formatSnowInt(config.min5dInches, units)}
                 onChange={(e) =>
                   onChangeConfig({ ...config, min5dInches: Number(e.target.value) })
                 }
