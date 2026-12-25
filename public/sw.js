@@ -44,26 +44,26 @@ async function trimCache(name, max) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - max)).map((r) => cache.delete(r)));
 }
 
-// Files on their way, so that the page and the worker don't both load the same one. They ask at nearly the same
-// time, so a later request means that the page was opened again, perhaps because the file is stuck.
+// Files on their way, so that the page and the worker don't both load the same one. A file that has received
+// nothing for this long is stuck, and the next request for it starts again.
 const loading = new Map();
-const SHARE_FILE_MS = 3000;
+const STUCK_FILE_MS = 3000;
 
 /** `answer` must be cloned before it is read. `saved` ends when the whole file is in the cache. */
 function loadFile(path) {
   let file = loading.get(path);
-  if (!file || Date.now() - file.startedAt > SHARE_FILE_MS) {
+  if (!file || Date.now() - file.aliveAt > STUCK_FILE_MS) {
     // Without `no-store`, Chrome waits for the stuck download instead of starting again.
     const answer = fetch(path, file ? { cache: 'no-store' } : {});
-    const saved = answer.then(async (res) => {
+    const started = { answer, aliveAt: Date.now() };
+    started.saved = answer.then(async (res) => {
       if (!res.ok) throw new Error(`${path} answered ${res.status}`);
-      const copy = res.clone();
-      await (await caches.open(SHELL_CACHE)).put(path, copy);
+      const whole = await readWhole(res.clone(), () => (started.aliveAt = Date.now()));
+      await (await caches.open(SHELL_CACHE)).put(path, whole);
       await trimCache(SHELL_CACHE, MAX_ASSET_ENTRIES);
     });
-    const started = { answer, saved, startedAt: Date.now() };
     const done = () => loading.get(path) === started && loading.delete(path);
-    saved.then(done, done);
+    started.saved.then(done, done);
     loading.set(path, started);
     file = started;
   }

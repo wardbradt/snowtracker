@@ -167,7 +167,7 @@ test('a complete update replaces the saved app, also when the page did not ask f
   assert.equal(await (await sw.get('/assets/index-new.js')).text(), 'new app');
 });
 
-test('the page and the worker share a download, and reloading the page starts a stuck one again', async () => {
+test('the page and the worker share a download, and reloading the page starts a stuck one again', { timeout: 10_000 }, async () => {
   const asked: (string | undefined)[] = [];
   const sw = loadWorker(async (_, init) => {
     asked.push(init?.cache);
@@ -179,6 +179,28 @@ test('the page and the worker share a download, and reloading the page starts a 
   assert.equal(await (await sw.get('/assets/index-new.js')).text(), 'new app');
   // Chrome would wait for the stuck download if this request could use the HTTP cache.
   assert.deepEqual(asked, [undefined, 'no-store']);
+});
+
+test('reloading the page does not start a slow download again', { timeout: 10_000 }, async () => {
+  let requests = 0;
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  const sw = loadWorker(async () => {
+    requests++;
+    return new Response(new ReadableStream({ start: (c) => void (stream = c) }));
+  });
+  const send = async (text: string) => {
+    stream.enqueue(new TextEncoder().encode(text));
+    await new Promise((r) => setTimeout(r, 5));
+  };
+  const first = await sw.get('/assets/index-new.js');
+  for (const part of ['new', ' ', 'app']) {
+    sw.wait(2000);
+    await send(part);
+  }
+  const reloaded = await sw.get('/assets/index-new.js');
+  stream.close();
+  assert.deepEqual(await Promise.all([first.text(), reloaded.text()]), ['new app', 'new app']);
+  assert.equal(requests, 1);
 });
 
 test('an outage without a saved copy is an error', async () => {
