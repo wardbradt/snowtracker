@@ -161,11 +161,18 @@ test('a drifting snow pillow is not shown as new snow', () => {
   assert.ok(gain(day('2025-01-11', 10.1, null, 20)) > 1);
 });
 
-test('days with snow that few ensemble runs expect are named', async () => {
-  const { daysOfDoubt } = await import('../src/utils/weather.ts');
-  const day = (date: string, snowIn: number) => ({ date, snowIn });
-  const odds = (date: string, chanceSnowPct: number) => ({ date, chanceSnowPct });
-  const daily = [day('01-01', 1.5), day('01-02', 0.6), day('01-03', 4), day('01-04', 2)];
-  // The last day has no ensemble, so nothing contradicts it.
-  assert.deepEqual(daysOfDoubt(daily, [odds('01-01', 5), odds('01-02', 0), odds('01-03', 90)]), [daily[0]]);
+test('days with snow that few ensemble runs expect are named, and rain only when it is warm enough', async () => {
+  const { noteOnDoubt } = await import('../src/utils/weather.ts');
+  const day = (n: number, snowIn: number, tempHighF = 20) =>
+    ({ date: `2027-01-0${n}`, dayName: `Day${n}`, snowIn, rainIn: 0, tempHighF });
+  const odds = (n: number, chanceSnowPct: number) => ({ date: `2027-01-0${n}`, chanceSnowPct, memberCount: 82 });
+  const ensemble = [odds(1, 0), odds(2, 28), odds(3, 0), odds(4, 90)];
+  const today = '2027-01-01';
+  assert.equal(
+    noteOnDoubt([day(1, 2), day(2, 1.5), day(3, 0.6), day(4, 4), day(5, 2)], ensemble, today),
+    'Few ensemble runs expect snow here on Day2 1/2 (23 of 82), so these amounts are uncertain.'
+  );
+  assert.match(noteOnDoubt([day(2, 1.5, 39)], ensemble, today)!, /It may rain instead\.$/);
+  // Neither today, which is partly over, nor a day without an ensemble is in doubt.
+  assert.equal(noteOnDoubt([day(1, 2), day(5, 2)], ensemble, today), null);
 });

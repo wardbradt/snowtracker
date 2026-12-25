@@ -262,11 +262,20 @@ export function textInUnits(text: string, units: UnitSystem): string {
     });
 }
 
-/** Days with an inch or more in the forecast that only few runs of the ensemble expect. */
-export function daysOfDoubt<T extends { date: string; snowIn: number }>(
-  daily: T[],
-  ensemble: { date: string; chanceSnowPct: number }[]
-): T[] {
-  const odds = new Map(ensemble.map((d) => [d.date, d.chanceSnowPct]));
-  return daily.filter((d) => d.snowIn >= 1 && (odds.get(d.date) ?? 100) < 35);
+/** Names the days with an inch or more in the forecast that only few runs of the ensemble expect. */
+export function noteOnDoubt(
+  daily: { date: string; dayName: string; snowIn: number; rainIn: number; tempHighF: number }[],
+  ensemble: { date: string; chanceSnowPct: number; memberCount: number }[],
+  today: string
+): string | null {
+  const byDate = new Map(ensemble.map((d) => [d.date, d]));
+  const days = daily.flatMap((day) => {
+    const odds = byDate.get(day.date);
+    return day.date > today && day.snowIn >= 1 && odds && odds.chanceSnowPct < 35 ? [{ ...day, ...odds }] : [];
+  });
+  if (days.length === 0) return null;
+  const runs = (d: (typeof days)[0]) => `${Math.round((d.chanceSnowPct / 100) * d.memberCount)} of ${d.memberCount}`;
+  const list = days.map((d) => `${d.dayName} ${formatShortDate(d.date)} (${runs(d)})`).join(', ');
+  const mayRain = days.some((d) => d.rainIn >= 0.05 || d.tempHighF > 34);
+  return `Few ensemble runs expect snow here on ${list}, so these amounts are uncertain.${mayRain ? ' It may rain instead.' : ''}`;
 }
