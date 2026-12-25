@@ -19,8 +19,11 @@ export function buildSnowReport(
   station?: Map<string, number>
 ): SnowReport {
   const today = localTime.slice(0, 10);
-  const useStation = station?.has(today) ?? false;
-  const day = shift(today, !useStation && localTime.slice(11, 13) < '06' ? -1 : 0);
+  // Before 6 AM the newest model window ends yesterday too, only six hours after the station's. So until the station's
+  // value for today arrives, a few hours after midnight, its last report stays.
+  const newest = localTime.slice(11, 13) < '06' ? shift(today, -1) : today;
+  const day = station?.has(today) ? today : newest;
+  const useStation = station?.has(day) ?? false;
   const cutoff = day + (useStation ? 'T00:00' : 'T06:00');
   const end = hourly?.time.indexOf(cutoff) ?? -1;
   const models = Object.entries(hourly ?? {}).filter(([key]) => key.startsWith('snowfall'));

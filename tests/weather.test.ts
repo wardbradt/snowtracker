@@ -201,3 +201,16 @@ test('chart axes may leave out labels that overlap, and never ask for one at the
   // With a number here every label is drawn, readable or not.
   assert.equal(axisLabels(hours(72), 12).interval, 'equidistantPreserveStart');
 });
+
+test('before 6 AM the last station report stays until the new one arrives', () => {
+  const station = new Map(time.filter((t) => t.endsWith('T00:00') && t < '2024-03-01').map((t) => [t.slice(0, 10), 3]));
+  const report = (at: string) => buildSnowReport(at, { time, snowfall: time.map(() => 1) }, station);
+  assert.deepEqual(
+    [report('2024-03-01T03:00').source, report('2024-03-01T03:00').cutoff, report('2024-03-01T03:00').totals[7]],
+    ['SNOTEL', '2024-02-29T00:00', 21]
+  );
+  // From 6 AM the models cover a whole day more than the station.
+  assert.deepEqual([report('2024-03-01T06:00').source, report('2024-03-01T06:00').cutoff], ['Modeled', '2024-03-01T06:00']);
+  station.set('2024-03-01', 5);
+  assert.deepEqual([report('2024-03-01T03:00').cutoff, report('2024-03-01T03:00').totals[1]], ['2024-03-01T00:00', 5]);
+});
