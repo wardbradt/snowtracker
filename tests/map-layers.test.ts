@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cache } from '../server/services/cache.ts';
+import { fetchRadarFrames } from '../server/services/openMeteo.ts';
+import { classifyRainViewerPixel, sampleAlpineRamp } from '../src/utils/radarColors.ts';
+import { json, withFetch } from './helpers.ts';
+
+// From https://www.rainviewer.com/files/rainviewer_api_colors_table.csv, "Universal Blue", 10 to 55 dBZ.
+const RAIN = ['cec087', '88ddee', '00a3e0', '0077aa', '005588', 'ffee00', 'ffaa00', 'ff4400', 'c10000', 'ffaaff'];
+const strength = (hex: string) =>
+  classifyRainViewerPixel(...([0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]));
+
+test('a stronger radar echo gets a stronger color', () => {
+  const found = RAIN.map(strength);
+  assert.deepEqual(found, [...found].sort((a, b) => a - b));
+  assert.ok(found[0] < 0.2 && found.at(-1)! > 0.95, found.join());
+  const opacity = found.map((t) => sampleAlpineRamp(t)[3]);
+  assert.deepEqual(opacity, [...opacity].sort((a, b) => a - b));
+});
+
+test('radar pictures are asked for in the colors that the map knows, also for snow', async () => {
+  cache.clear();
+  const answer = { host: 'https://radar.test', radar: { past: [{ time: 1, path: '/v2/radar/1' }] } };
+  const [frame] = await withFetch([[/rainviewer/, json(answer)]], fetchRadarFrames);
+  // The last number turns on separate colors for snow, in which 40 dBZ would look like light rain.
+  assert.match(frame.tileUrl, /\/2\/1_0\.png$/);
+  assert.ok(strength('2f6fff') < strength('0077aa'));
+});

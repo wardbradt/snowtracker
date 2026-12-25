@@ -1393,7 +1393,8 @@ export async function fetchRadarFrames(): Promise<RadarFrame[]> {
       return all.map((f) => ({
         time: f.time,
         path: f.path,
-        tileUrl: `${data.host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`,
+        // Smoothed, and without separate colors for snow, which the map's scale does not know.
+        tileUrl: `${data.host}${f.path}/512/{z}/{x}/{y}/2/1_0.png`,
       }));
     },
     20 * 60 * 1000
