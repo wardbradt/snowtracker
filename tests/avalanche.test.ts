@@ -124,6 +124,17 @@ test('a resort gets the zone it stands in, whatever its id is today', async () =
   assert.equal(findAvalancheZone(whistler, zones)?.zone.feed, 'canada');
 });
 
+test('zones that all carry the same name are told apart by the resorts in or near them', async () => {
+  const caic = (id: number, lat: number, lon: number) => usFeature(id, 'CAIC', lat, lon, { name: 'CAIC zone' });
+  const { zones } = await load({
+    us: json({ features: [caic(1, vail.lat, vail.lon), caic(2, vail.lat - 2.5, vail.lon - 1.5), usFeature(3, 'UAC', 40.6, -111.6)] }),
+  });
+  const names = zones.filter((z) => z.feed === 'us').map((z) => z.name);
+  assert.match(names[0], /^CAIC zone: .*Vail/);
+  assert.match(names[1], /^CAIC zone: \d+ mi from Telluride$/);
+  assert.equal(names[2], 'UAC zone 3');
+});
+
 test('a resort just outside a zone gets the nearest one with its distance, and far zones are ignored', async () => {
   const { zones } = await load({ us: json({ features: [usFeature(1, 'MWAC', cannon.lat + 0.4, cannon.lon)] }) });
   const km = findAvalancheZone(cannon, zones)?.distanceKm;

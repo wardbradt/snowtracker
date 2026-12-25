@@ -63,14 +63,14 @@ export const AvalancheView: React.FC<AvalancheViewProps> = ({
   }, [continentZones]);
 
   const filtered = useMemo(() => {
+    const warned = (z: (typeof continentZones)[number]) => Number(Boolean(z.warning) && !z.rating.expired);
     return continentZones
       .filter((z) => {
         if (stateFilter !== 'ALL' && z.state !== stateFilter) return false;
         if (minDanger > 0 && z.rating.level < minDanger) return false;
         return true;
       })
-      
-      .sort((a, b) => Number(Boolean(b.warning)) - Number(Boolean(a.warning)) || b.rating.level - a.rating.level || a.name.localeCompare(b.name));
+      .sort((a, b) => warned(b) - warned(a) || b.rating.level - a.rating.level || a.name.localeCompare(b.name));
   }, [continentZones, stateFilter, minDanger]);
 
   const usCount = useMemo(() => zones.filter((z) => (z.continent ?? 'US') === 'US').length, [zones]);

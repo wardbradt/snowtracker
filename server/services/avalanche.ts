@@ -4,6 +4,7 @@ import type {
   AvalancheReport,
   AvalancheZone,
 } from '../../shared/types.ts';
+import { RESORTS } from '../../shared/resorts.ts';
 import { cache } from './cache.ts';
 import { decodeEntities } from './entities.ts';
 import { distanceToAreaKm } from './geo.ts';
@@ -141,12 +142,27 @@ const FEATURED_EUREGIO_REGIONS: { id: string; labelOverride?: string }[] = [
   { id: 'IT-32-BZ-18-02', labelOverride: 'Val Gardena / Gröden Dolomites' },
 ];
 
+/** Colorado's zones change from day to day and all carry the same name. The resorts in or near them tell them apart. */
+function nameByResorts(zones: AvalancheZone[]): AvalancheZone[] {
+  return zones.map((zone) => {
+    if (!zones.some((other) => other !== zone && other.name === zone.name)) return zone;
+    const resorts = RESORTS.filter((r) => r.country === 'US')
+      .map((r) => ({ name: r.name, km: distanceToAreaKm(r.lat, r.lon, zone.geometry) ?? Infinity }))
+      .sort((a, b) => a.km - b.km);
+    const inside = resorts.filter((r) => r.km === 0).map((r) => r.name);
+    const [nearest] = resorts;
+    if (nearest.km === Infinity) return zone;
+    const place = inside.join(', ') || `${Math.max(1, Math.round(nearest.km / 1.609))} mi from ${nearest.name}`;
+    return { ...zone, name: `${zone.name}: ${place}` };
+  });
+}
+
 async function fetchUsAvalancheZones(): Promise<AvalancheZone[]> {
   const data = await getJson<AvyFeatureCollection>(
     'https://api.avalanche.org/v2/public/products/map-layer'
   );
   if (!data.features?.length) throw new Error('api.avalanche.org sent no zones');
-  return data.features.map((f) => ({
+  return nameByResorts(data.features.map((f) => ({
     id: String(f.id),
     feed: 'us',
     name: f.properties.name,
@@ -165,7 +181,7 @@ async function fetchUsAvalancheZones(): Promise<AvalancheZone[]> {
     offSeason: Boolean(f.properties.off_season),
     warning: f.properties.warning?.product || null,
     geometry: f.geometry,
-  }));
+  })));
 }
 
 async function fetchSlfSwitzerlandZones(): Promise<AvalancheZone[]> {
