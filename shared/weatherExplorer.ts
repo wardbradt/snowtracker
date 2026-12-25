@@ -36,3 +36,6 @@ export function sumAhead(values: (number | null)[], todayLeftShare: number | nul
   const sum = completeSum(values);
   return sum === null || todayLeftShare == null ? null : sum - Number(values[0]) * (1 - todayLeftShare);
 }
+
+/** Days with 0.1" or more. Less is shown as 0", so it does not count. */
+export const countSnowDays = (snowIn: number[]) => snowIn.filter((v) => v >= 0.1).length;

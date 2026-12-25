@@ -665,6 +665,20 @@ Found while reading
     total for today includes the current hour while the day card's "left" does not.
 - **My own search on the same state** was clean: clean checkout with 181 tests, and the 48 outages again, none of which leads to an all-clear.
 
+- **Eighteenth review (update from the baseline, old pins, History by month, pin pages, Compare models, 3D Trails).** The newest commits are
+  clean for new visitors, slow and broken connections and several tabs. Fixed, all replayed with the real baseline build:
+  - **The visit that installs this update deleted all offline data and saved nothing new.** Everyone who already uses the app would have
+    seen "You are offline and this page has not been saved yet" the next morning. The page now asks again whenever a new worker takes over, not only on
+    a first visit. After the update the list and the page that was open are there offline. Other saved pages must be opened once more, because
+    the new version cannot read the old format.
+  - The new worker could save the old page again when the browser still had it (up to an hour). It now asks the server.
+  - **Pins saved by the baseline** kept two false values: Tromsø at "-32,805 ft" and "US" for every map pin, in Japan too. They are cleaned when
+    read. Heights of 7,500 or 8,000 ft that the baseline stored when a height lookup failed cannot be told from real ones.
+  - "Snow days" in History counted days shown as 0" (Palisades, November 2026: 15 instead of 11). It counts from 0.1" now.
+  - Left: the Euro has no earlier runs in the archive, so its +24h and +48h rows in Compare models are always "—". 3D Trails explains only the
+    mouse controls.
+- **My own search on the same state** was clean: list against pages, sentences against numbers, and the 48 outages.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

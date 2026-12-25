@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Request, Response as ExpressResponse } from 'express';
 import { weatherExplorer } from '../server/services/weatherExplorer.ts';
-import type { ModelRuns } from '../shared/weatherExplorer.ts';
+import { countSnowDays, type ModelRuns } from '../shared/weatherExplorer.ts';
 import { json, withFetch } from './helpers.ts';
 
 test('the current run is not shown again as the forecast of one or two days ago', async () => {
@@ -26,4 +26,8 @@ test('the current run is not shown again as the forecast of one or two days ago'
   assert.equal(known[0], 360);
   assert.ok(Math.abs(known[1] - (hoursToday + 24)) <= 1, `+24h has ${known[1]} hours`);
   assert.ok(Math.abs(known[2] - (hoursToday + 48)) <= 1, `+48h has ${known[2]} hours`);
+});
+
+test('a trace that is shown as 0" is not a snow day', () => {
+  assert.equal(countSnowDays([0, 0.03, 0.1, 4]), 2);
 });

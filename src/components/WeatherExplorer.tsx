@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, History } from 'lucide-react';
 import type { ResortDetailResponse } from '../../shared/types.ts';
-import { completeSum, type WeatherHistory, type ModelRuns } from '../../shared/weatherExplorer.ts';
+import { completeSum, countSnowDays, type WeatherHistory, type ModelRuns } from '../../shared/weatherExplorer.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import {
   formatElevation,
@@ -145,7 +145,7 @@ export function WeatherArchive({ data }: Props) {
               [
                 'Snow days',
                 available.length === daily.time.length
-                  ? String(available.filter((v) => v > 0).length)
+                  ? String(countSnowDays(available))
                   : '—',
               ],
               [
