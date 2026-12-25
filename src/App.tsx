@@ -29,6 +29,7 @@ import {
 import { useUnits } from './context/UnitsContext.tsx';
 import { notify } from './utils/notify.ts';
 import { useAutoRefresh } from './utils/useAutoRefresh.ts';
+import { closeTopDialog } from './utils/useDialog.ts';
 
 const DEFAULT_FAVORITES = ['snowbird', 'palisades-tahoe', 'alta', 'vail'];
 
@@ -256,11 +257,18 @@ export const App: React.FC = () => {
 
   // Browser Back / Forward URL sync
   useEffect(() => {
-    const onPopState = () => {
+    const followUrl = () => {
       const next = parseRoute(window.location.pathname, window.location.search);
       setActiveTab(next.tab);
       setSelectedResortId(next.resortId);
       setCustomLocation(next.customLocation);
+    };
+    const onPopState = () => {
+      if (!closeTopDialog()) return followUrl();
+      // On a phone, Back is the usual way to close a dialog. The page under it stays where it was.
+      window.history.forward();
+      // After a step forward instead of back, there may be nothing further ahead.
+      setTimeout(followUrl, 300);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);

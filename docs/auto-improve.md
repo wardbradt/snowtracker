@@ -410,6 +410,10 @@ Found while reading
   mostly at base elevation, because the odds come from another ensemble than the amount. The row is now called "Snow odds",
   and a note names those days: "few of the 82 ensemble runs have any at this elevation. It may rain instead or stay dry."
 
+- **Back closes an open dialog (eighth review).** On a phone, Back with the alerts or compare dialog open changed the page
+  under it and left the dialog open. Now it closes the dialog, and the page and its scroll position stay. Checked at 390 and
+  1440 px, also with Forward. When the dialog was opened on the very first page, Back still leaves the app.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
