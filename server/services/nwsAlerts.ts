@@ -70,10 +70,16 @@ export async function fetchNwsAlertsForPoint(
 const SEVERITY = ['Extreme', 'Severe', 'Moderate', 'Minor'];
 const SNOW_EVENT = /winter|snow|blizzard|avalanche|ice storm|squall/i;
 
+/** The NWS passes the alerts of avalanche centers on with an unknown severity. For skiers a warning is the most urgent one. */
+function severityOf({ event, severity }: NwsAlert): string {
+  if (!/avalanche/i.test(event)) return severity;
+  return /warning/i.test(event) ? 'Extreme' : /watch/i.test(event) ? 'Severe' : 'Moderate';
+}
+
 /** Most severe first. When they are equal, a warning comes before a watch, and snow before the rest. */
 function byImportance(alerts: NwsAlert[]): NwsAlert[] {
   const rank = (a: NwsAlert) =>
-    (SEVERITY.indexOf(a.severity) + 5) % 5 * 4 + (/watch/i.test(a.event) ? 2 : 0) + (SNOW_EVENT.test(a.event) ? 0 : 1);
+    (SEVERITY.indexOf(severityOf(a)) + 5) % 5 * 4 + (/watch/i.test(a.event) ? 2 : 0) + (SNOW_EVENT.test(a.event) ? 0 : 1);
   return [...alerts].sort((a, b) => rank(a) - rank(b));
 }
 

@@ -52,6 +52,19 @@ test('the most serious alert comes first, a warning before a watch, and snow bef
   ]);
 });
 
+test('an avalanche warning comes first, although the NWS gives it no severity', () => {
+  const order = (...events: [string, string][]) =>
+    matchAlerts(events.map(([event, severity]) => feature(event, severity, ['COZ010'])), zones, [vail]).get('vail')!.map((a) => a.event);
+  assert.deepEqual(
+    order(['Wind Advisory', 'Moderate'], ['Winter Storm Warning', 'Severe'], ['Avalanche Warning', 'Unknown']),
+    ['Avalanche Warning', 'Winter Storm Warning', 'Wind Advisory']
+  );
+  assert.deepEqual(
+    order(['Winter Weather Advisory', 'Minor'], ['Avalanche Watch', 'Unknown'], ['Winter Storm Warning', 'Severe']),
+    ['Winter Storm Warning', 'Avalanche Watch', 'Winter Weather Advisory']
+  );
+});
+
 test('a polygon warning applies inside its polygon, not across the whole county', () => {
   const squall = feature('Snow Squall Warning', 'Severe', ['COC037', 'COC097'], box(vail.lat, vail.lon));
   const found = matchAlerts([squall], zones, [vail, aspen]);

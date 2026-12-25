@@ -568,6 +568,12 @@ Found while reading
   badge reaches 4.5:1. The 40"+ base color is one shade darker, on the pins and in the legend. Found by repeating the
   accessibility check, which had not covered the map before.
 
+- **An avalanche warning stood below every other alert.** The NWS passes the alerts of avalanche centers on with severity
+  "Unknown" (all 7 in the week before), and unknown sorted last, even below a minor advisory. The list shows only the first alert
+  and powder alerts read only that one, so on December 20 Schweitzer's Avalanche Warning would have been hidden behind a
+  Winter Storm Warning. Avalanche warnings now rank first, watches like severe alerts, advisories like moderate ones.
+  Test: `tests/nws-alerts.test.ts`. Found by the fourteenth review.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
