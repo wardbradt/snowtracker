@@ -61,6 +61,11 @@
   font-family: 'Inter', sans-serif;
 }
 
+/* Above the radar bar and the legends. */
+.maplibregl-popup {
+  z-index: 30;
+}
+
 .maplibregl-popup-content {
   background: #0f172a !important;
   color: #f1f5f9 !important;

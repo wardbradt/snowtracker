@@ -256,6 +256,25 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
   };
 }
 
+/** Kept while the app is open, so that Back from a forecast returns to the same place. */
+const lastView: { center: [number, number]; zoom: number; metric: MapMetric } = {
+  center: [-110.5, 42.2],
+  zoom: 4.5,
+  metric: 'snow5d',
+};
+
+/** On a phone the map is not much taller than a popup. Moves the map when the lower end would be cut off. */
+function keepInView(map: maplibregl.Map, popup: maplibregl.Popup): maplibregl.Popup {
+  popup.on('open', () => {
+    const container = map.getContainer();
+    // The popup takes the focus when it opens, and the browser scrolls the map to it.
+    container.scrollTop = 0;
+    const hidden = popup.getElement().getBoundingClientRect().bottom - container.getBoundingClientRect().bottom;
+    if (hidden > 0) map.panBy([0, hidden + 8], { duration: 250 });
+  });
+  return popup;
+}
+
 interface RadarMapViewProps {
   leaderboard: ResortLeaderboardItem[];
   avalancheZones: AvalancheZone[];
@@ -290,7 +309,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   const unitsRef = useRef(units);
   unitsRef.current = units;
 
-  const [metric, setMetric] = useState<MapMetric>('snow5d');
+  const [metric, setMetric] = useState<MapMetric>(lastView.metric);
   const isForecast = metric.startsWith('snow');
   const [basemap, setBasemap] = useState<BasemapStyle>('dark');
   const [terrain3d, setTerrain3d] = useState(false);
@@ -390,8 +409,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     const map = new maplibregl.Map({
       container,
       style: buildInitialMapStyle(),
-      center: [-110.5, 42.2],
-      zoom: 4.5,
+      center: lastView.center,
+      zoom: lastView.zoom,
       minZoom: 2,
       maxZoom: 18,
       pitch: 0,
@@ -415,7 +434,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       el.style.cssText =
         'width:18px;height:18px;border-radius:999px;background:#22d3ee;border:3px solid #020617;box-shadow:0 0 0 5px rgba(34,211,238,0.35),0 4px 12px rgba(0,0,0,0.65);cursor:pointer;';
 
-      const popup = new maplibregl.Popup({ offset: 14, maxWidth: '250px' });
+      const popup = keepInView(map, new maplibregl.Popup({ offset: 14, maxWidth: '250px' }));
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([lon, lat])
         .setPopup(popup)
@@ -476,9 +495,13 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       setMapReady(true);
     });
 
+    // A tap on a pin also counts as a tap on the map under it. The pin opens its own popup.
+    const onPin = (e: maplibregl.MapMouseEvent) =>
+      (e.originalEvent.target as Element).closest('.maplibregl-marker') !== null;
+
     // Click avalanche zone popup (unless in pin-drop mode)
     map.on('click', 'layer-avy-fill', (e) => {
-      if (pinDropModeRef.current) return;
+      if (pinDropModeRef.current || onPin(e)) return;
       const feat = e.features?.[0];
       if (!feat?.properties) return;
       const p = feat.properties as Record<string, string | number>;
@@ -496,7 +519,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           </a>
         </div>
       `;
-      new maplibregl.Popup({ maxWidth: '280px' })
+      keepInView(map, new maplibregl.Popup({ maxWidth: '280px' }))
         .setLngLat(e.lngLat)
         .setHTML(content)
         .addTo(map);
@@ -510,7 +533,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     });
 
     map.on('click', (e) => {
-      if (pinDropModeRef.current) {
+      if (pinDropModeRef.current && !onPin(e)) {
         dropForecastPin(e.lngLat);
       }
     });
@@ -528,6 +551,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     resizeObserver.observe(container);
 
     return () => {
+      lastView.center = map.getCenter().wrap().toArray();
+      lastView.zoom = map.getZoom();
       resizeObserver.disconnect();
       resortMarkersRef.current.forEach((m) => m.remove());
       resortMarkersRef.current = [];
@@ -763,7 +788,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       btnRow.appendChild(zoomBtn);
       popupEl.appendChild(btnRow);
 
-      const popup = new maplibregl.Popup({ offset: 14, maxWidth: '270px' }).setDOMContent(popupEl);
+      const popup = keepInView(map, new maplibregl.Popup({ offset: 14, maxWidth: '270px' }).setDOMContent(popupEl));
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([item.resort.lon, item.resort.lat])
         .setPopup(popup)
@@ -826,7 +851,10 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           ).map((m) => (
             <button
               key={m.id}
-              onClick={() => setMetric(m.id)}
+              onClick={() => {
+                lastView.metric = m.id;
+                setMetric(m.id);
+              }}
               className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
                 metric === m.id
                   ? 'bg-sky-500 text-slate-950'

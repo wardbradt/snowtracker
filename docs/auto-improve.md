@@ -574,6 +574,17 @@ Found while reading
   Winter Storm Warning. Avalanche warnings now rank first, watches like severe alerts, advisories like moderate ones.
   Test: `tests/nws-alerts.test.ts`. Found by the fourteenth review.
 
+- **Map pins on a phone** (fourteenth review, all confirmed on the version before):
+  - The radar bar, on by default, covered the lower part of a pin's popup, or the map's edge cut it off. On 390x664, 17 of
+    25 pins had no reachable "Full Forecast" button and 12 hid the 5-day amount. Popups lie above the bar now, and the map
+    moves up when one would be cut off. MapLibre also gives the popup the focus, which made the browser scroll the map and
+    hid the overflow from the measurement; that is undone first. Measured with one pin at 15 heights, two metrics and three
+    phone heights: every pin that can be tapped shows its button.
+  - Tapping a resort also tapped the map under it: a second popup for the avalanche zone (36 of 83 resorts), or a stray pin
+    in "Pin Anywhere". The tap counts once now. A tap on the zone beside the pin still opens the zone.
+  - Back from a forecast put the map on the western US and "5-Day" again. It returns to the same place, zoom and metric.
+  - Checked in Chrome at 390 and 1440 px, not on a real phone. There is no automatic test, because the map needs WebGL.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
