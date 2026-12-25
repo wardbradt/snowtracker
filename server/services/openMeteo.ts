@@ -833,19 +833,25 @@ export async function fetchResortDetail(
         const here = dailyBlendSum(0, 0, days);
         const there = dailyBlendSum(deltaFt, 0, days);
         if (here === null || there === null) return null;
-        const scaledTotal = here > 0 ? round1((total * there) / here) : there;
+        // Daily values are rounded to 0.1", so a ratio to very little snow turned 1" here into 25" higher up.
+        const scaledTotal = round1(here >= 1 ? (total * there) / here : Math.max(0, total + there - here));
         // Near freezing the base can have almost no snow, which leaves nothing to scale.
         return elevationBand === 'base' ? Math.max(scaledTotal, there) : scaledTotal;
       };
+      // Each period is scaled by itself, and a longer one cannot have less snow.
+      const atLeast = (total: number | null, shorter: number | null) =>
+        total === null ? null : Math.max(total, shorter ?? 0);
+      const snow5dIn = scaled(next5dIn, 5);
+      const snow10dIn = atLeast(scaled(next10dIn, 10), snow5dIn);
       return {
         band: b,
         label,
         elevationFt: elevFt,
         tempNowF,
         wetBulbNowF: computeWetBulbF(tempNowF, currentPt.humidityPct),
-        snow5dIn: scaled(next5dIn, 5),
-        snow10dIn: scaled(next10dIn, 10),
-        snow15dIn: scaled(next15dIn, 15),
+        snow5dIn,
+        snow10dIn,
+        snow15dIn: atLeast(scaled(next15dIn, 15), snow10dIn ?? snow5dIn),
       };
     };
 
