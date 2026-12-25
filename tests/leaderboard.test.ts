@@ -137,7 +137,7 @@ test('the list opens without past snow when only that cannot be loaded', async (
 });
 
 test('an answer without data does not replace the last list with an empty one', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 1, 20, 12) });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 3, 10, 18) });
   const forecast = (answer: () => Response) =>
     [
       [/ensemble-api/, many(() => ({ daily: { time: [], snowfall_sum: [] } }))],
