@@ -461,6 +461,35 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             filtered.map((item) => {
               const isFav = favorites.includes(item.resort.id);
               const hasPowderAlert = alertResortIds.has(item.resort.id);
+              const isCompared = compareIds.includes(item.resort.id);
+              const compareButton = (className: string) => (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleCompare(item.resort.id);
+                  }}
+                  className={`${className} items-center gap-1 rounded-xl font-sans text-xs font-semibold border transition cursor-pointer shrink-0 ${
+                    isCompared
+                      ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  }`}
+                  aria-label={`Compare ${item.resort.name}`}
+                  aria-pressed={isCompared}
+                  title={
+                    isCompared
+                      ? 'Remove from side-by-side comparison'
+                      : 'Add to side-by-side comparison (up to 4)'
+                  }
+                >
+                  {isCompared ? (
+                    <Check className="w-3.5 h-3.5 text-sky-300" />
+                  ) : (
+                    <GitCompareArrows className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden xl:inline">Compare</span>
+                </button>
+              );
 
               return (
                 <div
@@ -549,8 +578,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Mobile compact chevron indicator */}
-                      <ChevronRight className="w-5 h-5 text-slate-500 lg:hidden shrink-0 mt-0.5" />
+                      <div className="flex items-center gap-1 lg:hidden shrink-0">
+                        {compareButton('inline-flex sm:hidden p-2.5')}
+                        <ChevronRight className="w-5 h-5 text-slate-500" />
+                      </div>
                     </div>
 
                     {/* Right Cumulative Snow Totals Strip + Telemetry */}
@@ -638,32 +669,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleCompare(item.resort.id);
-                        }}
-                        className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-sans text-xs font-semibold border transition cursor-pointer shrink-0 ${
-                          compareIds.includes(item.resort.id)
-                            ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
-                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                        }`}
-                        aria-label={`Compare ${item.resort.name}`}
-                        aria-pressed={compareIds.includes(item.resort.id)}
-                        title={
-                          compareIds.includes(item.resort.id)
-                            ? 'Remove from side-by-side comparison'
-                            : 'Add to side-by-side comparison (up to 4)'
-                        }
-                      >
-                        {compareIds.includes(item.resort.id) ? (
-                          <Check className="w-3.5 h-3.5 text-sky-300" />
-                        ) : (
-                          <GitCompareArrows className="w-3.5 h-3.5" />
-                        )}
-                        <span className="hidden xl:inline">Compare</span>
-                      </button>
+                      {compareButton('hidden sm:inline-flex px-2.5 py-1.5')}
 
                       <div className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700 text-sky-300 font-sans text-xs font-semibold hover:border-sky-400 shrink-0">
                         Details <ChevronRight className="w-3.5 h-3.5" />
