@@ -1,17 +1,13 @@
 import type {
   AspectGuidance,
-  AvalancheForecasterBrief,
   FirstChairBrief,
   HourlyForecastPoint,
   LiftZoneWindHold,
-  NwsAlert,
   Resort,
-  RoadAccessStatus,
-  RoadCheckpoint,
   SnotelData,
 } from '../../shared/types.ts';
-import { cache } from './cache.ts';
-import { round1 } from './snowEngine.ts';
+import { completeSum } from '../../shared/weatherExplorer.ts';
+import { getDayName, round1 } from './snowEngine.ts';
 
 function compassFromDeg(deg: number): string {
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -31,7 +27,7 @@ export function computeFirstChairBrief(params: {
   nowIndex: number;
   resort: Resort;
   snotel: SnotelData | null;
-}): FirstChairBrief {
+}): FirstChairBrief | null {
   const { hourly, nowIndex, resort, snotel } = params;
   const current = hourly[nowIndex] ?? hourly[0];
   const currentHour = Number(current.time.slice(11, 13));
@@ -46,48 +42,73 @@ export function computeFirstChairBrief(params: {
     }
   }
   const fc = hourly[firstChairIdx] ?? current;
-  const isToday = fc.time.slice(0, 10) === current.time.slice(0, 10);
+  const date = fc.time.slice(0, 10);
+  const isToday = date === current.time.slice(0, 10);
 
-  // Overnight window: 4 PM (16:00) prior to firstChairIdx through 8 AM (08:00)
-  const start4pmIdx = Math.max(0, firstChairIdx - 17);
-  const end8amIdx = Math.max(start4pmIdx, firstChairIdx - 1);
-  let overnightSnow = 0;
-  for (let i = start4pmIdx; i <= end8amIdx; i++) {
-    overnightSnow += hourly[i]?.snowIn ?? 0;
-  }
-  overnightSnow = round1(overnightSnow);
+  // 4 PM to 8 AM. Snowfall is stamped at the end of its hour, so that is the 16 stamps up to 08:00.
+  const overnight = completeSum(
+    hourly.slice(Math.max(0, firstChairIdx - 16), firstChairIdx).map((h) => h.snowIn),
+    16
+  );
+  if (overnight === null) return null;
+  const overnightSnow = round1(overnight);
+  const night = hourly.slice(Math.max(0, firstChairIdx - 16), firstChairIdx);
+  const overnightRain = night.reduce((sum, h) => sum + h.rainIn, 0);
 
   let visibilityLabel: FirstChairBrief['visibilityLabel'] = 'Partly Cloudy';
-  if (fc.snowIn >= 0.2 || fc.weatherCode >= 71) visibilityLabel = 'Storm / Low Vis';
+  if (fc.snowIn >= 0.2 || (fc.weatherCode ?? 0) >= 71) visibilityLabel = 'Storm / Low Vis';
+  else if (fc.cloudCoverPct === null) visibilityLabel = 'Visibility unknown';
   else if (fc.cloudCoverPct >= 80) visibilityLabel = 'Flat Light / Overcast';
   else if (fc.cloudCoverPct <= 30) visibilityLabel = 'Bluebird / Clear';
 
-  let verdict: FirstChairBrief['verdict'] = 'Cruiser / Groomer Day';
+  // A map pin has no lifts, groomed runs or known trees.
+  const isPin = Boolean(resort.isCustom);
+  const at9 = isPin ? 'at 9 AM' : 'at first chair';
+  let verdict: FirstChairBrief['verdict'] = !isPin
+    ? 'Cruiser / Groomer Day'
+    : overnightSnow < 0.1
+      ? 'No New Snow'
+      : 'Little New Snow';
   let verdictColor = '#60a5fa';
   let summary = '';
 
   if (fc.snowLevelFt > resort.midElevationFt + 400 && fc.rainIn > 0.02) {
     verdict = 'Warm / Watch Snow Line';
     verdictColor = '#f97316';
-    summary = `Snow line near ${fc.snowLevelFt.toLocaleString()} ft — stay high above mid-mountain for best snow.`;
+    summary = isPin
+      ? `Rain at 9 AM, with the snow line near ${fc.snowLevelFt.toLocaleString()} ft.`
+      : fc.snowLevelFt > resort.summitElevationFt
+        ? `Rain up to the summit at 9 AM, with the snow line near ${fc.snowLevelFt.toLocaleString()} ft.`
+        : `Snow line near ${fc.snowLevelFt.toLocaleString()} ft — stay high above mid-mountain for best snow.`;
+  } else if (overnightRain >= 0.1 && overnightRain * 10 >= overnightSnow) {
+    // More water falls as rain than as snow.
+    verdict = 'Warm / Watch Snow Line';
+    verdictColor = '#f97316';
+    summary = `${overnightSnow < 0.1 ? 'No new snow' : `${overnightSnow}" of snow`} overnight, ${Math.round(fc.tempF)}°F and gusts to ${Math.round(fc.windGustMph)} mph ${at9}.`;
   } else if (overnightSnow >= 6 && fc.windGustMph < 45) {
     verdict = 'Powder Alert — Early Alarm';
     verdictColor = '#22d3ee';
-    summary = `${overnightSnow}" overnight refill expected by 8 AM with ${Math.round(fc.tempF)}°F temps at first chair.`;
+    summary = `${overnightSnow}" overnight refill expected by 8 AM with ${Math.round(fc.tempF)}°F temps ${at9}.`;
   } else if (fc.windGustMph >= 45 || (overnightSnow >= 4 && fc.windGustMph >= 38)) {
-    verdict = 'Storm Skiing / Wind Watch';
+    verdict = isPin || overnightSnow < 1 ? 'Wind Watch' : 'Storm Skiing / Wind Watch';
     verdictColor = '#eab308';
-    summary = `Gusty morning (${Math.round(fc.windGustMph)} mph gusts) with ${overnightSnow}" overnight — expect upper lift delays and stick to tree runs.`;
+    summary = `Gusty morning (${Math.round(fc.windGustMph)} mph gusts) with ${overnightSnow < 0.1 ? 'no new snow' : `${overnightSnow}"`} overnight${isPin ? '' : ' — expect upper lift delays and stick to tree runs'}.`;
   } else if (overnightSnow >= 2) {
     verdict = 'Great Refill Day';
     verdictColor = '#38bdf8';
     summary = `Fresh ${overnightSnow}" soft surface overnight; ${visibilityLabel.toLowerCase()} with ${Math.round(fc.tempF)}°F at 9 AM.`;
   } else {
-    summary = `Dry overnight (${overnightSnow}"), ${visibilityLabel.toLowerCase()}, ${Math.round(fc.tempF)}°F and ${Math.round(fc.windMph)} mph winds at first chair.`;
+    summary = `${overnightSnow < 0.1 ? (overnightRain >= 0.02 ? 'Light rain overnight' : 'Dry overnight') : `${overnightSnow}" of snow overnight`}, ${visibilityLabel.toLowerCase()}, ${Math.round(fc.tempF)}°F and ${Math.round(fc.windMph)} mph winds ${at9}.`;
+  }
+  if (overnightRain >= 0.1) {
+    summary += ` ${overnightRain.toFixed(1)}" of rain falls overnight too, so expect ${
+      fc.tempF > 30 ? 'wet, heavy snow' : crustUnder(afterRain(night))
+    }.`;
   }
 
   return {
-    targetLabel: isToday ? 'Today · 9:00 AM' : 'Tomorrow · 9:00 AM',
+    // The date is needed on a page that was saved the day before.
+    targetLabel: `${isToday ? 'Today' : 'Tomorrow'} (${getDayName(date)} ${Number(date.slice(5, 7))}/${Number(date.slice(8))}) · 9:00 AM`,
     overnightWindowLabel: '4 PM → 8 AM',
     overnightForecastSnowIn: overnightSnow,
     overnightActualSnotelIn: snotel?.overnightGainIn ?? null,
@@ -331,17 +352,11 @@ export function computeLiftWindHolds(params: {
   resort: Resort;
   hourly: HourlyForecastPoint[];
   nowIndex: number;
-  queriedElevationFt: number;
 }): LiftZoneWindHold[] {
-  const { resort, hourly, nowIndex, queriedElevationFt } = params;
+  const { resort, hourly, nowIndex } = params;
   const zones = getLiftZonesForResort(resort);
   const next24 = hourly.slice(nowIndex, nowIndex + 24);
-  const next12 = hourly.slice(nowIndex, nowIndex + 12);
   const cur = next24[0] ?? hourly[0];
-
-  // Normalize multiplier if user already queried summit or base
-  const midRatio = resort.midElevationFt / Math.max(1000, queriedElevationFt);
-  const baseFactor = Math.max(0.82, Math.min(1.18, midRatio));
 
   const classify = (gust: number, threshold: number): 'Low' | 'Elevated' | 'Likely Hold' => {
     if (gust >= threshold) return 'Likely Hold';
@@ -350,30 +365,30 @@ export function computeLiftWindHolds(params: {
   };
 
   return zones.map((z) => {
-    const scale = z.elevationScale * baseFactor;
+    // The models give the same wind for every elevation of a resort, so only the zone scales it.
+    const scale = z.elevationScale;
     const curGust = Math.round(cur.windGustMph * scale);
-    const max12 = Math.round(
-      Math.max(...next12.map((h) => h.windGustMph * scale), curGust)
-    );
     const max24 = Math.round(
       Math.max(...next24.map((h) => h.windGustMph * scale), curGust)
     );
 
     const currentRisk = classify(curGust, z.holdThresholdMph);
-    const next12hRisk = classify(max12, z.holdThresholdMph);
+    const next24hRisk = classify(max24, z.holdThresholdMph);
 
-    let clearingWindow = 'Winds favorable all day';
-    if (next12hRisk !== 'Low') {
-      const clearPt = next24.find(
-        (h, idx) => idx > 1 && h.windGustMph * scale < z.holdThresholdMph * 0.75
-      );
-      if (clearPt) {
-        const hr = Number(clearPt.time.slice(11, 13));
-        const label = hr === 0 ? '12 AM' : hr === 12 ? '12 PM' : hr > 12 ? `${hr - 12} PM` : `${hr} AM`;
-        clearingWindow = `Gusts ease below threshold around ${label}`;
-      } else {
-        clearingWindow = 'Elevated ridge gusts persist through next 24h';
-      }
+    const gusty = next24.map((h) => classify(Math.round(h.windGustMph * scale), z.holdThresholdMph) !== 'Low');
+    const first = gusty.indexOf(true);
+    const calmAgain = gusty.lastIndexOf(true) + 1;
+    const clock = (index: number) => {
+      const hr = Number(next24[index].time.slice(11, 13));
+      return `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`;
+    };
+    let clearingWindow: string;
+    if (first === -1) clearingWindow = 'Winds favorable all day';
+    else if (calmAgain === next24.length) {
+      clearingWindow =
+        first <= 1 ? 'Elevated ridge gusts persist through next 24h' : `Gusts pick up around ${clock(first)}`;
+    } else {
+      clearingWindow = `Gusts ${first <= 1 ? '' : `pick up around ${clock(first)} and `}ease around ${clock(calmAgain)}`;
     }
 
     return {
@@ -381,7 +396,7 @@ export function computeLiftWindHolds(params: {
       elevationFt: z.elevationFt,
       lifts: z.lifts,
       currentRisk,
-      next12hRisk,
+      next24hRisk,
       peakGust24hMph: max24,
       holdThresholdMph: z.holdThresholdMph,
       clearingWindow,
@@ -389,53 +404,80 @@ export function computeLiftWindHolds(params: {
   });
 }
 
+const afterRain = (hours: HourlyForecastPoint[]) =>
+  hours.slice(hours.map((h) => h.rainIn >= 0.01).lastIndexOf(true) + 1);
+
+function crustUnder(hoursAfterRain: HourlyForecastPoint[]): string {
+  const newSnow = round1(hoursAfterRain.reduce((sum, h) => sum + h.snowIn, 0));
+  return newSnow >= 1 ? `${newSnow}" of new snow on a refrozen crust` : 'a refrozen crust';
+}
+
 export function computeAspectGuidance(params: {
   resort: Resort;
   hourly: HourlyForecastPoint[];
   nowIndex: number;
-}): AspectGuidance {
+}): AspectGuidance | null {
   const { resort, hourly, nowIndex } = params;
   const slice = hourly.slice(nowIndex, nowIndex + 36);
   const snowyHours = slice.filter((h) => h.snowIn >= 0.05);
-  const target = snowyHours.length > 0 ? snowyHours : slice.slice(0, 12);
+  const target = (snowyHours.length > 0 ? snowyHours : slice.slice(0, 12)).filter((h) => h.windDirDeg !== null);
+  if (target.length === 0) return null;
 
   // Average wind vector
   let sinSum = 0;
   let cosSum = 0;
-  let maxTemp = -99;
-  let minTemp = 99;
-  let avgSnowLvl = 0;
   for (const h of target) {
-    const rad = (h.windDirDeg * Math.PI) / 180;
+    const rad = (h.windDirDeg! * Math.PI) / 180;
     sinSum += Math.sin(rad);
     cosSum += Math.cos(rad);
-    if (h.tempF > maxTemp) maxTemp = h.tempF;
-    if (h.tempF < minTemp) minTemp = h.tempF;
-    avgSnowLvl += h.snowLevelFt;
   }
   const avgDeg = ((Math.atan2(sinSum, cosSum) * 180) / Math.PI + 360) % 360;
-  avgSnowLvl = Math.round(avgSnowLvl / Math.max(1, target.length));
 
   const prevailingWindDir = compassFromDeg(avgDeg);
   const loadedAspects = oppositeCompass(avgDeg);
   const scouredAspects = prevailingWindDir;
 
+  // Shown under "Right now", so it is the level of this hour.
+  const snowLevelNow = hourly[nowIndex].snowLevelFt;
   let snowLineStatus: AspectGuidance['snowLineStatus'] = 'All Mountain Snow';
-  if (avgSnowLvl > resort.midElevationFt + 300) {
+  if (snowLevelNow > resort.summitElevationFt) {
+    snowLineStatus = 'Too Warm to Snow';
+  } else if (snowLevelNow > resort.midElevationFt + 300) {
     snowLineStatus = 'Summit Only / Base Rain';
-  } else if (avgSnowLvl > resort.baseElevationFt + 300) {
+  } else if (snowLevelNow > resort.baseElevationFt + 300) {
     snowLineStatus = 'Mid-to-Summit Snow';
   }
 
+  const maxTemp = Math.max(...slice.map((h) => h.tempF));
+  const minTemp = Math.min(...slice.map((h) => h.tempF));
+  const rainIn = slice.reduce((sum, h) => sum + h.rainIn, 0);
+  const newSnow = round1(slice.reduce((sum, h) => sum + h.snowIn, 0));
+  const firstFreeze = slice.findIndex((h) => h.tempF <= 28);
+  const thawsAgain = firstFreeze >= 0 && slice.slice(firstFreeze).some((h) => h.tempF >= 36);
+  const dry = afterRain(slice);
+  const coldest = Math.min(...dry.map((h) => h.tempF));
+
+  const south = resort.lat < 0;
   let surfaceNote: string;
-  if (snowyHours.length >= 4 && maxTemp <= 31) {
-    surfaceNote = `Cold storm winds from the ${prevailingWindDir} will fill in leeward ${loadedAspects}-facing bowls & chutes with soft drifts.`;
+  if (rainIn >= 0.1) {
+    surfaceNote = `${rainIn.toFixed(1)}" of rain is forecast at this elevation in the next 36 hours. Expect wet snow${
+      dry.length > 0 && coldest <= 28 ? `, then ${crustUnder(dry)} once it cools to ${Math.round(coldest)}°F` : ''
+    }.`;
+  } else if (snowyHours.length >= 4 && Math.max(...snowyHours.map((h) => h.tempF)) <= 31) {
+    surfaceNote = `Cold storm winds from the ${prevailingWindDir} will drift snow onto ${loadedAspects}-facing slopes. It is softest there, and avalanches are more likely.`;
+  } else if (newSnow >= 2) {
+    const warmest = Math.round(Math.max(...snowyHours.map((h) => h.tempF)));
+    surfaceNote = `${newSnow}" of new snow is forecast at this elevation in the next 36 hours${
+      warmest > 31 ? `. Some of it falls wet and heavy, at up to ${warmest}°F` : ''
+    }.`;
+  } else if (maxTemp >= 36 && minTemp <= 28 && !thawsAgain) {
+    surfaceNote = `Cooling from ${Math.round(maxTemp)}°F to ${Math.round(minTemp)}°F, so wet snow freezes hard where no new snow covers it.`;
   } else if (maxTemp >= 36 && minTemp <= 28) {
-    surfaceNote = `Diurnal freeze-thaw cycle (${Math.round(minTemp)}°–${Math.round(maxTemp)}°F): firm/crusty early on S/SE slopes; follow the sun mid-morning or stay on N-facing chalk.`;
+    surfaceNote = `Diurnal freeze-thaw cycle (${Math.round(minTemp)}°–${Math.round(maxTemp)}°F): firm/crusty early on ${south ? 'N/NE' : 'S/SE'} slopes; follow the sun mid-morning or stay on ${south ? 'S' : 'N'}-facing chalk.`;
   } else if (maxTemp >= 35) {
-    surfaceNote = `Mild temps near ${Math.round(maxTemp)}°F — higher N/NE aspects preserve the driest snow.`;
+    surfaceNote = `Mild temps near ${Math.round(maxTemp)}°F — higher ${south ? 'S/SE' : 'N/NE'} aspects preserve the driest snow.`;
   } else {
-    surfaceNote = `Cold winter snowpack holds well across all aspects; sheltered ${loadedAspects} trees stay softest.`;
+    surfaceNote = `Temperatures stay below ${Math.ceil(maxTemp + 0.01)}°F, so surfaces should change little. This says nothing about avalanche danger.`;
   }
 
   return {
@@ -445,195 +487,4 @@ export function computeAspectGuidance(params: {
     surfaceNote,
     snowLineStatus,
   };
-}
-
-interface CaltransCcEntry {
-  cc?: {
-    recordTimestamp?: { recordDate?: string; recordTime?: string };
-    location?: {
-      route?: string;
-      locationName?: string;
-      direction?: string;
-    };
-    statusData?: {
-      status?: string;
-      statusDescription?: string;
-    };
-  };
-}
-
-async function fetchCaltransTahoeRoadStatus(
-  hourly: HourlyForecastPoint[],
-  nowIndex: number
-): Promise<RoadAccessStatus> {
-  const keyCheckpoints = await cache.getOrSet(
-    'road:caltrans-d3-tahoe',
-    5 * 60 * 1000,
-    async (): Promise<{ checkpoints: RoadCheckpoint[]; updatedAt: string }> => {
-      try {
-        const res = await fetch('https://cwwp2.dot.ca.gov/data/d3/cc/ccStatusD03.json', {
-          headers: { 'User-Agent': 'SnowTracker/1.0' },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (!res.ok) return { checkpoints: [], updatedAt: new Date().toISOString() };
-        const json = (await res.json()) as { data?: CaltransCcEntry[] };
-        const entries = json.data ?? [];
-
-        const interestingNames = [
-          { route: 'SR-89', match: /Olympic Valley/i, label: 'SR-89 · Olympic Valley (Palisades)' },
-          { route: 'SR-89', match: /Tahoe City/i, label: 'SR-89 · Tahoe City' },
-          { route: 'I-80', match: /DLI|Donner Lake/i, label: 'I-80 · Donner Lake Interchange' },
-          { route: 'I-80', match: /Kingvale/i, label: 'I-80 · Kingvale (Donner Summit W)' },
-          { route: 'I-80', match: /Truckee/i, label: 'I-80 · Truckee' },
-        ];
-
-        const checkpoints: RoadCheckpoint[] = [];
-        let latestTs = new Date().toISOString();
-
-        for (const target of interestingNames) {
-          const found = entries.find(
-            (e) =>
-              e.cc?.location?.route === target.route &&
-              target.match.test(e.cc?.location?.locationName ?? '')
-          );
-          if (found?.cc) {
-            const st = found.cc.statusData?.status ?? 'R-0';
-            const desc = found.cc.statusData?.statusDescription ?? 'No chain controls';
-            const severity: RoadCheckpoint['severity'] =
-              st === 'R-0' ? 'clear' : st === 'R-1' ? 'caution' : 'restricted';
-            if (found.cc.recordTimestamp?.recordDate && found.cc.recordTimestamp?.recordTime) {
-              latestTs = `${found.cc.recordTimestamp.recordDate} ${found.cc.recordTimestamp.recordTime} PT`;
-            }
-            checkpoints.push({
-              route: target.route,
-              location: target.label,
-              direction: found.cc.location?.direction,
-              status: st,
-              description: desc,
-              severity,
-            });
-          }
-        }
-        return { checkpoints, updatedAt: latestTs };
-      } catch {
-        return { checkpoints: [], updatedAt: new Date().toISOString() };
-      }
-    }
-  );
-
-  const next12 = hourly.slice(nowIndex, nowIndex + 12);
-  const peakSnowRate = Math.max(...next12.map((h) => h.snowIn), 0);
-  const hasRestricted = keyCheckpoints.checkpoints.some((c) => c.severity === 'restricted');
-  const hasCaution = keyCheckpoints.checkpoints.some((c) => c.severity === 'caution');
-
-  let overallStatus: RoadAccessStatus['overallStatus'] = 'Clear / Normal';
-  let severity: RoadAccessStatus['severity'] = 'clear';
-  let summary = 'Live Caltrans sensors show R-0 (no active chain controls) on I-80 Donner Pass and SR-89 Olympic Valley.';
-
-  if (hasRestricted) {
-    overallStatus = 'High Closure / Delay Risk';
-    severity = 'restricted';
-    summary = 'Active R-2/R-3 chain controls or hold reported by Caltrans on I-80 / SR-89. Carry chains & expect Donner Pass delays.';
-  } else if (hasCaution || peakSnowRate >= 0.8) {
-    overallStatus = 'Traction / Chain Controls';
-    severity = 'caution';
-    summary = hasCaution
-      ? 'Caltrans R-1 chain requirements active on Tahoe approaches.'
-      : `Currently R-0, but forecast snowfall rates up to ${peakSnowRate.toFixed(1)}"/hr over the next 12h make I-80 Donner Pass chain controls likely.`;
-  }
-
-  return {
-    corridorName: 'I-80 Donner Pass & CA-89 Olympic Valley',
-    overallStatus,
-    severity,
-    summary,
-    checkpoints: keyCheckpoints.checkpoints,
-    officialLinks: [
-      { label: 'Caltrans QuickMap Live Cams', url: 'https://quickmap.dot.ca.gov/' },
-      { label: 'Palisades Mountain Cams', url: 'https://www.palisadestahoe.com/mountain-information/webcams' },
-      { label: 'CHP Truckee Traffic', url: 'https://cad.chp.ca.gov/' },
-    ],
-    sourceLabel: 'Live Caltrans District 3 Chain Control Feed',
-    updatedAt: keyCheckpoints.updatedAt,
-  };
-}
-
-function buildLittleCottonwoodRoadStatus(params: {
-  hourly: HourlyForecastPoint[];
-  nowIndex: number;
-  alerts: NwsAlert[];
-  avyBrief: AvalancheForecasterBrief | null;
-}): RoadAccessStatus {
-  const { hourly, nowIndex, alerts, avyBrief } = params;
-  const next12 = hourly.slice(nowIndex, nowIndex + 12);
-  const snow12h = round1(next12.reduce((a, h) => a + h.snowIn, 0));
-  const peakRate = Math.max(...next12.map((h) => h.snowIn), 0);
-  const peakGust = Math.max(...next12.map((h) => h.windGustMph), 0);
-  const hasWinterWarning = alerts.some((a) => /winter storm|blizzard|avalanche/i.test(a.event));
-  const highAvy = (avyBrief?.dangerLevel ?? 0) >= 3;
-
-  let overallStatus: RoadAccessStatus['overallStatus'] = 'Clear / Normal';
-  let severity: RoadAccessStatus['severity'] = 'clear';
-  let summary = 'Low storm intensity in Little Cottonwood Canyon — normal SR-210 travel expected (always verify UDOT traction law before departing).';
-
-  if (peakRate >= 1.2 || snow12h >= 8 || (hasWinterWarning && highAvy)) {
-    overallStatus = 'High Closure / Delay Risk';
-    severity = 'restricted';
-    summary = `Heavy canyon snow rates (up to ${peakRate.toFixed(1)}"/hr, ${snow12h}" / 12h) + ${
-      highAvy ? 'elevated UAC avy danger' : 'winter storm conditions'
-    }. High risk of UDOT traction law, avalanche mitigation closure, or Interlodge.`;
-  } else if (peakRate >= 0.35 || snow12h >= 2.5 || alerts.length > 0) {
-    overallStatus = 'Traction / Chain Controls';
-    severity = 'caution';
-    summary = `Snow accumulating in LCC (${snow12h}" next 12h). Expect UDOT Traction Law (4WD/AWD w/ M+S or 3PMSF tires) and red-snake canyon delays.`;
-  }
-
-  const checkpoints: RoadCheckpoint[] = [
-    {
-      route: 'SR-210',
-      location: 'Little Cottonwood Canyon Mouth → Snowbird',
-      status: severity === 'clear' ? 'Standard' : severity === 'caution' ? 'Traction Risk' : 'Closure Risk',
-      description: `Next 12h forecast: ${snow12h}" snow (peak ${peakRate.toFixed(1)}"/hr), ridge gusts ${Math.round(peakGust)} mph.`,
-      severity,
-    },
-    {
-      route: 'UAC',
-      location: 'Canyon Slide Path Hazard (Salt Lake Zone)',
-      status: avyBrief ? avyBrief.danger.toUpperCase() : 'Check UAC',
-      description: avyBrief?.bottomLine?.slice(0, 140) || 'Check UDOT Cottonwood Canyons for live avalanche mitigation updates.',
-      severity: (avyBrief?.dangerLevel ?? 0) >= 3 ? 'restricted' : (avyBrief?.dangerLevel ?? 0) === 2 ? 'caution' : 'clear',
-    },
-  ];
-
-  return {
-    corridorName: 'SR-210 Little Cottonwood Canyon (LCC)',
-    overallStatus,
-    severity,
-    summary,
-    checkpoints,
-    officialLinks: [
-      { label: 'UDOT Cottonwood Canyons Live', url: 'https://cottonwoodcanyons.udot.utah.gov/' },
-      { label: 'UDOT SR-210 Cameras', url: 'https://www.udottraffic.utah.gov/' },
-      { label: 'Snowbird Live Cams', url: 'https://www.snowbird.com/the-mountain/mountain-report/webcams/' },
-    ],
-    sourceLabel: 'APEX Canyon Risk Model (NWS + UAC + Snow Rate)',
-    updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-  };
-}
-
-export async function fetchRoadAccessForResort(params: {
-  resort: Resort;
-  hourly: HourlyForecastPoint[];
-  nowIndex: number;
-  alerts: NwsAlert[];
-  avyBrief: AvalancheForecasterBrief | null;
-}): Promise<RoadAccessStatus | null> {
-  const { resort, hourly, nowIndex, alerts, avyBrief } = params;
-  if (resort.region === 'tahoe-sierra') {
-    return fetchCaltransTahoeRoadStatus(hourly, nowIndex);
-  }
-  if (resort.id === 'snowbird' || resort.id === 'alta') {
-    return buildLittleCottonwoodRoadStatus({ hourly, nowIndex, alerts, avyBrief });
-  }
-  return null;
 }

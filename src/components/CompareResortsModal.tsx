@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   GitCompareArrows,
@@ -18,7 +18,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useDialog } from '../utils/useDialog.ts';
 import type { ResortLeaderboardItem } from '../../shared/types.ts';
+import { completeSum } from '../../shared/weatherExplorer.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import {
   confidenceBadgeClass,
@@ -29,6 +31,7 @@ import {
   formatSnowInt,
   formatTemp,
   formatWind,
+  pctNormalClass,
   snowUnitSuffix,
 } from '../utils/weather.ts';
 
@@ -42,6 +45,9 @@ interface CompareResortsModalProps {
   onSelectResort: (resortId: string) => void;
 }
 
+export const sharedDates = (lists: string[][]): string[] =>
+  (lists[0] ?? []).filter(date => lists.every(list => list.includes(date)));
+
 export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
   open,
   items,
@@ -51,37 +57,38 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
 }) => {
   const { units } = useUnits();
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const panel = useDialog(open, onClose);
 
-  const chartData = useMemo(() => {
-    if (items.length === 0) return [];
-    const days = items[0].timeline?.next15?.slice(0, 10) ?? [];
-    return days.map((d, idx) => {
-      const row: Record<string, string | number> = {
-        date: formatShortDate(d.date),
-      };
-      for (const item of items) {
-        const val = item.timeline?.next15?.[idx]?.snowIn ?? 0;
-        row[item.resort.id] = convertSnow(val, units);
-      }
-      return row;
-    });
-  }, [items, units]);
+  const [period, setPeriod] = useState<'past15' | 'next15'>('next15');
+  const [summit, setSummit] = useState(false);
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  // Align by local calendar date, even if Japan is a day ahead of North America.
+  const dates = useMemo(() => [...new Set(items.flatMap(i =>
+    i.timeline[period].map(day => day.date)))].sort(), [items, period]);
+  // Starts with the days that every resort has, or no resort would have a total.
+  const shared = sharedDates(items.map(i => i.timeline[period].map(day => day.date)));
+  const start = dates.includes(from) ? from : shared[0] ?? dates[0];
+  const last = shared.length > 0 && shared.at(-1)! >= start ? shared.at(-1)! : dates.at(-1)!;
+  const end = dates.includes(until) && until >= start ? until : last;
+  const selected = dates.filter(date => date >= start && date <= end);
+  const chartData = selected.map(date => {
+    const row: Record<string, string | number | null> = { date: formatShortDate(date) };
+    for (const item of items) {
+      const day = item.timeline[period].find(d => d.date === date);
+      const snow = day && (summit ? day.summitSnowIn : day.snowIn);
+      if (day) row[item.resort.id] = snow == null ? null : convertSnow(snow, units);
+    }
+    return row;
+  });
 
   if (!open || items.length === 0) return null;
 
   const sUnit = snowUnitSuffix(units);
 
-  const max5d = Math.max(...items.map((i) => i.snow5dIn), 0.1);
-  const max10d = Math.max(...items.map((i) => i.snow10dIn), 0.1);
-  const max15d = Math.max(...items.map((i) => i.snow15dIn), 0.1);
+  const max5d = Math.max(...items.map((i) => i.snow5dIn ?? 0), 0.1);
+  const max10d = Math.max(...items.map((i) => i.snow10dIn ?? 0), 0.1);
+  const max15d = Math.max(...items.map((i) => i.snow15dIn ?? 0), 0.1);
 
   return (
     <div
@@ -89,8 +96,13 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
     >
       <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="compare-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-5xl rounded-t-3xl sm:rounded-2xl bg-slate-900 border-t sm:border border-slate-700 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col pb-safe"
+        className="outline-none w-full sm:max-w-5xl rounded-t-3xl sm:rounded-2xl bg-slate-900 border-t sm:border border-slate-700 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col pb-safe"
       >
         <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -98,11 +110,11 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
               <GitCompareArrows className="w-4.5 h-4.5 text-sky-300" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-white">
+              <h2 id="compare-title" className="text-base sm:text-lg font-extrabold text-white">
                 Side-by-Side Resort Comparison ({items.length})
               </h2>
               <p className="text-xs text-slate-400">
-                Compare 10-day daily storm timing, totals, powder quality, snowpack &amp; snow lines
+                Compare daily snowfall, storm totals, snowpack and snow levels
               </p>
             </div>
           </div>
@@ -116,19 +128,37 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
         </div>
 
         <div className="p-4 sm:p-6 space-y-5 overflow-y-auto scroll-touch">
-          {/* 10-Day Side-by-Side Grouped Daily Snowfall Chart */}
+          <div className="flex flex-wrap gap-3 items-center text-xs text-slate-300 [&_select]:bg-slate-800 [&_select]:rounded-lg [&_select]:p-2">
+            <select aria-label="Comparison period" value={period} onChange={e => {
+              setPeriod(e.target.value as typeof period);
+              setFrom('');
+              setUntil('');
+            }}>
+              <option value="past15">Past 15 days</option>
+              <option value="next15">Next 15 days</option>
+            </select>
+            <select aria-label="Comparison elevation" value={summit ? 'summit':'mid'} onChange={e=>setSummit(e.target.value==='summit')}>
+              <option value="mid">Mid-mountain</option><option value="summit">Summit estimate</option>
+            </select>
+            <label>From <select value={start} onChange={e=>setFrom(e.target.value)}>
+              {dates.map(d=><option key={d}>{d}</option>)}
+            </select></label>
+            <label>Through <select value={end} onChange={e=>setUntil(e.target.value)}>
+              {dates.filter(d=>d>=start).map(d=><option key={d}>{d}</option>)}
+            </select></label>
+          </div>
           {chartData.length > 0 && (
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 p-4">
               <div className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5 mb-3">
                 <Snowflake className="w-3.5 h-3.5" />
-                Next 10 Days — Daily Snowfall Comparison ({units === 'metric' ? 'cm' : 'in'})
+                Daily snowfall · Resort local dates ({units === 'metric' ? 'cm' : 'in'})
               </div>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 6, right: 8, left: -8, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                    <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={sUnit} width={38} />
+                    <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={sUnit} width={50} />
                     <Tooltip
                       contentStyle={{
                         backgroundColor: '#0f172a',
@@ -155,10 +185,11 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
 
           {/* Metric Comparison Grid */}
           <div className="overflow-x-auto scroll-touch rounded-2xl border border-slate-800 bg-slate-950/70">
-            <table className="w-full text-left border-collapse text-xs">
+            {/* The names of the rows stay in view while a phone scrolls sideways. */}
+            <table className="w-full text-left border-collapse text-xs [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:z-10 [&_tr>:first-child]:bg-slate-950 max-sm:[&_tr>:first-child]:min-w-24 max-sm:[&_tr>:first-child]:px-2.5">
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-950">
-                  <th className="py-3 px-3.5 text-[11px] uppercase tracking-wider text-slate-500 w-36">
+                  <th className="py-3 px-3.5 text-[11px] uppercase tracking-wider text-slate-500 w-24 sm:w-36">
                     Metric
                   </th>
                   {items.map((item, idx) => (
@@ -191,6 +222,26 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70 font-mono-num">
+                <tr className="bg-sky-950/40 text-sky-200 font-bold">
+                  <td className="p-3 font-sans">
+                    Selected dates · {summit ? 'Summit' : 'Mid'}
+                    {selected.some(date => !shared.includes(date)) && (
+                      <div className="text-slate-400 text-xs font-normal">A dash: a date is missing there</div>
+                    )}
+                  </td>
+                  {items.map(i => {
+                    const days = i.timeline[period].filter(d => selected.includes(d.date));
+                    const total = completeSum(days.map(d => summit ? d.summitSnowIn : d.snowIn), selected.length);
+                    return <td className="p-3" key={i.resort.id}>{formatSnow(total,units)}</td>;
+                  })}
+                </tr>
+                <tr>
+                  <td className="p-3 font-sans text-slate-400">Reported 24h / 7d</td>
+                  {items.map(i => <td key={i.resort.id} className="p-3">
+                    {formatSnow(i.timeline.report?.totals[1],units)} / {formatSnow(i.timeline.report?.totals[7],units)}
+                    <div className="text-slate-400 text-xs">{i.timeline.report?.source} · {i.timeline.last24hTimestamp}</div>
+                  </td>)}
+                </tr>
                 <tr>
                   <td className="py-2.5 px-3.5 font-sans text-slate-400 font-semibold">Next 24h / 48h</td>
                   {items.map((i) => (
@@ -256,18 +307,24 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                   <td className="py-2.5 px-3.5 font-sans text-slate-400 font-semibold">Powder Quality</td>
                   {items.map((i) => (
                     <td key={i.resort.id} className="py-2.5 px-3.5 font-sans">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: i.powderQuality.color }}
-                        />
-                        <span className="font-semibold text-slate-100">{i.powderQuality.label}</span>
-                      </div>
+                      {i.powderQuality ? (
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: i.powderQuality.color }}
+                          />
+                          <span className="font-semibold text-slate-100">{i.powderQuality.label}</span>
+                        </div>
+                      ) : (
+                        '—'
+                      )}
                       <div className="text-[11px] font-mono-num text-slate-400 mt-0.5">
-                        {i.powderQuality.avgSlr}:1 SLR ·{' '}
-                        <span className={`px-1 rounded border text-[10px] ${confidenceBadgeClass(i.confidence)}`}>
-                          {i.confidence}
-                        </span>
+                        {i.powderQuality && `${i.powderQuality.avgSlr}:1 SLR · `}
+                        {i.confidence && (
+                          <span className={`px-1 rounded border text-[10px] ${confidenceBadgeClass(i.confidence)}`}>
+                            {i.confidence}
+                          </span>
+                        )}
                       </div>
                     </td>
                   ))}
@@ -283,13 +340,11 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                       <div className="text-slate-200 font-semibold">
                         Base: {formatSnow(i.snotelDepthIn, units, true)}
                         {i.snotelPctNormal !== null && (
-                          <span className="text-emerald-400 ml-1">({i.snotelPctNormal}%)</span>
+                          <span className={`ml-1 ${pctNormalClass(i.snotelPctNormal)}`}>({i.snotelPctNormal}%)</span>
                         )}
                       </div>
                       <div className="text-[11px] text-indigo-300">
-                        {i.seasonSnowIn !== null
-                          ? `Season: ${formatSnowInt(i.seasonSnowIn, units)}`
-                          : `Past 15d: ${formatSnowInt(i.past15dSnowIn ?? 0, units)}`}
+                        Season: {formatSnowInt(i.seasonSnowIn, units)}
                       </div>
                     </td>
                   ))}
@@ -320,7 +375,9 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                     <td key={i.resort.id} className="py-2.5 px-3.5">
                       <div
                         className={`font-bold ${
-                          i.snowLevelNowFt <= i.resort.baseElevationFt
+                          i.snowLevelNowFt === null
+                            ? 'text-slate-400'
+                            : i.snowLevelNowFt <= i.resort.baseElevationFt
                             ? 'text-emerald-300'
                             : i.snowLevelNowFt <= i.resort.midElevationFt
                             ? 'text-sky-300'

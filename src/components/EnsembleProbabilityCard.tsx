@@ -20,12 +20,16 @@ import {
   convertSnow,
   formatShortDate,
   formatSnow,
+  axisLabels,
   snowUnitSuffix,
 } from '../utils/weather.ts';
 
 interface EnsembleProbabilityCardProps {
   ensembleDaily: EnsembleDayProbability[];
   ensembleSummary: EnsembleSummary | null;
+  /** The forecast totals that the page shows. */
+  next5dIn: number | null;
+  next10dIn: number | null;
 }
 
 function probBarColor(pct: number): string {
@@ -38,6 +42,8 @@ function probBarColor(pct: number): string {
 export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = ({
   ensembleDaily,
   ensembleSummary,
+  next5dIn,
+  next10dIn,
 }) => {
   const { units } = useUnits();
   const [windowMode, setWindowMode] = useState<'5d' | '10d'>('5d');
@@ -46,6 +52,9 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
 
   const activeOdds =
     windowMode === '5d' ? ensembleSummary.next5d : ensembleSummary.next10d;
+  const forecastIn = windowMode === '5d' ? next5dIn : next10dIn;
+  const disagrees =
+    forecastIn !== null && (forecastIn > activeOdds.p90In + 0.5 || forecastIn < activeOdds.p10In - 0.5);
   const sUnit = snowUnitSuffix(units);
 
   const thresholds =
@@ -169,6 +178,13 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
         </div>
       </div>
 
+      {disagrees && (
+        <p className="text-xs text-amber-200/90">
+          The forecast for these days is {formatSnow(forecastIn, units)}. The global ensemble sees{' '}
+          {forecastIn > activeOdds.p90In ? 'less' : 'more'} snow here, so these odds are uncertain.
+        </p>
+      )}
+
       {/* 15-Day P10 / P50 / P90 Daily Range Chart */}
       <div>
         <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5 mb-2">
@@ -179,8 +195,8 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 6, right: 8, left: -4, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 10 }} interval={1} />
-              <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} unit={sUnit} width={36} />
+              <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 10 }} {...axisLabels(chartData.map((d) => d.label), 2)} />
+              <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} unit={sUnit} width={44} />
               <Tooltip
                 contentStyle={{
                   backgroundColor: '#0f172a',
@@ -212,7 +228,7 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
                 type="monotone"
                 dataKey="p10"
                 name={`P10 Low (${sUnit})`}
-                stroke="#64748b"
+                stroke="#8391a7"
                 strokeWidth={1.5}
                 dot={false}
               />

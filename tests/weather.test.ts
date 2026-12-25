@@ -1,0 +1,216 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildSnowReport } from '../server/services/snowReports.ts';
+import { buildApexForecast } from '../server/services/snowEngine.ts';
+import { computeSnotelDailyNewSnowMap } from '../server/services/snotel.ts';
+import { completeSum } from '../shared/weatherExplorer.ts';
+import { evaluateResortAlert } from '../src/components/PowderAlertModal.tsx';
+import { axisLabels } from '../src/utils/weather.ts';
+import type { ResortLeaderboardItem } from '../shared/types.ts';
+
+const time = Array.from({ length: 17 * 24 }, (_, i) =>
+  new Date(Date.UTC(2024, 1, 14, i)).toISOString().slice(0, 16)
+);
+const local = '2024-03-01T06:00';
+const end = time.indexOf(local);
+test('6 AM cutoff excludes future precipitation and the prior boundary', () => {
+  const snowfall = time.map((_, i) => (i > end || i === end - 24 ? 100 : 1));
+  const report = buildSnowReport(local, { time, snowfall });
+  assert.equal(report.totals[1], 24);
+  assert.equal(report.totals[2], 147);
+  assert.equal(report.totals[15], 459);
+  assert.equal(buildSnowReport('2024-03-01T05:59', { time, snowfall }).cutoff, '2024-02-29T06:00');
+});
+test('station windows do not mix sources, zero and unavailable are distinct', () => {
+  const station = new Map([
+    ['2024-03-01', 0],
+    ['2024-02-28', 5],
+  ]);
+  const report = buildSnowReport(local, { time, snowfall: time.map(() => 1) }, station);
+  assert.equal(report.totals[1], 0);
+  assert.equal(report.totals[2], null);
+  assert.equal(report.totals[3], null);
+  assert.equal(report.source, 'SNOTEL');
+  assert.equal(buildSnowReport(local).totals[1], null);
+});
+test('missing station readings and gaps stay missing', () => {
+  const point = { tempF: null, sweIn: null, snowDepthIn: null, medianSweIn: null };
+  const series = computeSnotelDailyNewSnowMap([
+    { ...point, date: '2024-02-28' },
+    { ...point, date: '2024-02-29', sweIn: 5 },
+    { ...point, date: '2024-03-02', sweIn: 6 },
+  ]);
+  assert.equal(series.size, 0);
+});
+test('report means include only complete models', () => {
+  const report = buildSnowReport(local, {
+    time,
+    snowfall_a: time.map(() => 1),
+    snowfall_b: time.map(() => 2),
+    snowfall_c: time.map((_, i) => (i === end ? null : 100)),
+  });
+  assert.equal(report.totals[1], 36);
+  assert.equal(completeSum([0, 0]), 0);
+  assert.equal(completeSum([1, null]), null);
+  assert.equal(completeSum([1, 2], 3), null);
+});
+test('expired models do not inherit consensus snowfall', () => {
+  const hours = time.slice(0, 48);
+  const { modelSummaries } = buildApexForecast({
+    hourly: {
+      time: hours,
+      temperature_2m_gfs_seamless: hours.map(() => 20),
+      relative_humidity_2m_gfs_seamless: hours.map(() => 80),
+      wind_speed_10m_gfs_seamless: hours.map(() => 10),
+      precipitation_gfs_seamless: hours.map(() => 0.1),
+      temperature_2m_icon_seamless: hours.map(() => 20),
+      relative_humidity_2m_icon_seamless: hours.map(() => 80),
+      wind_speed_10m_icon_seamless: hours.map(() => 10),
+      precipitation_icon_seamless: hours.map((_, i) => (i < 30 ? 0 : null)),
+    },
+    queriedElevationFt: 9000,
+  });
+  const icon = modelSummaries.find((m) => m.id === 'icon_seamless')!;
+  assert.deepEqual(icon.dailySnow, [0, null]);
+  assert.equal(icon.total5dIn, null);
+});
+test('report notifications are opt-in and skip missing totals', () => {
+  const config = { min48hInches: 8, min5dInches: 12 };
+  const report = buildSnowReport(local, undefined, new Map([['2024-03-01', 7]]));
+  const item = {
+    resort: { id: 'test' },
+    timeline: { report },
+    snow48hIn: 0,
+    snow5dIn: 0,
+  } as ResortLeaderboardItem;
+  assert.equal(evaluateResortAlert(item, config).triggered, false);
+  assert.equal(evaluateResortAlert(item, { ...config, minReportInches: 6 }).triggered, true);
+  report.totals[1] = null;
+  assert.equal(evaluateResortAlert(item, { ...config, minReportInches: 6 }).triggered, false);
+});
+
+test('same-period reports agree across views without replacing official data or other elevations', async () => {
+  const { withReportSnapshot } = await import('../src/utils/reportSnapshot.ts');
+  const report = buildSnowReport(local, { time, snowfall: time.map(() => 1) });
+  const board = { resort: { id: 'test' }, timeline: { report } } as ResortLeaderboardItem;
+  const detail = {
+    resort: board.resort,
+    elevationBand: 'mid',
+    timeline: { report: { ...report, totals: { ...report.totals, 1: 22 } }, last24hIn: 22 },
+    liveReport: { isOfficial: true, snow24hIn: 21 },
+  } as import('../shared/types.ts').ResortDetailResponse;
+  const combined = withReportSnapshot(detail, board);
+  assert.equal(combined.timeline.last24hIn, 24);
+  assert.equal(combined.liveReport?.snow24hIn, 21);
+  assert.equal(withReportSnapshot({ ...detail, elevationBand: 'summit' }, board).timeline.last24hIn, 22);
+  detail.timeline.report.cutoff = '2024-03-02T06:00';
+  assert.equal(withReportSnapshot(detail, board).timeline.last24hIn, 22);
+});
+
+test('station snowfall is shown on the day it fell', async () => {
+  const { buildTimeline30d } = await import('../server/services/openMeteo.ts');
+  const { RESORT_BY_ID } = await import('../shared/resorts.ts');
+  // Crystal Mountain's station on the storm of December 20, 2026. Its hourly depth rose from 64 to 77
+  // inches between midnight and midnight of that day, and the daily feed stamps the 77 as December 20.
+  const day = (date: string, sweIn: number, snowDepthIn: number) => ({
+    date, sweIn, snowDepthIn, medianSweIn: null, tempF: 21,
+  });
+  const history = [
+    day('2026-12-19', 15.7, 64),
+    day('2026-12-20', 18.1, 77),
+    day('2026-12-21', 18.8, 80),
+    day('2026-12-22', 18.7, 75),
+    day('2026-12-23', 19.4, 76),
+  ];
+  const { past15, report } = buildTimeline30d({
+    resort: RESORT_BY_ID.get('crystal-mountain')!,
+    queriedElevationFt: 6000,
+    extendedDaily: undefined,
+    snotelDailyNewSnow: computeSnotelDailyNewSnowMap(history),
+    localTimeIso: '2026-12-24T14:00',
+    todayLeftShare: 0.4,
+  });
+  const biggest = past15.reduce((a, b) => ((b.snowIn ?? 0) > (a.snowIn ?? 0) ? b : a));
+  assert.equal(biggest.date, '2026-12-20');
+  assert.equal(past15.at(-1)!.date, '2026-12-23');
+  assert.ok(past15.at(-1)!.snowIn! > 0);
+  assert.equal(report?.source, 'SNOTEL');
+  assert.equal(report?.cutoff, '2026-12-24T00:00');
+  assert.equal(report?.totals[1], past15.at(-1)!.snowIn);
+});
+
+test('a distant station does not stand in for snowfall at the resort', async () => {
+  const { resortDailyNewSnow } = await import('../server/services/snotel.ts');
+  const { RESORT_BY_ID } = await import('../shared/resorts.ts');
+  assert.equal(resortDailyNewSnow(RESORT_BY_ID.get('mammoth')!.snotel!, []), undefined);
+  assert.ok(resortDailyNewSnow(RESORT_BY_ID.get('snowbird')!.snotel!, []));
+});
+
+test('a drifting snow pillow is not shown as new snow', () => {
+  const day = (date: string, sweIn: number, snowDepthIn: number | null, gaugeIn: number | null) => ({
+    date, sweIn, snowDepthIn, gaugeIn, medianSweIn: null, tempF: 20,
+  });
+  const gain = (after: ReturnType<typeof day>, before = day('2025-01-10', 10, 50, 20)) =>
+    computeSnotelDailyNewSnowMap([before, after]).get('2025-01-12')!;
+  assert.equal(gain(day('2025-01-11', 10.1, 49, 20)), 0);
+  // Either sensor is enough to confirm snow, and so is a gain too large to be drift.
+  assert.ok(gain(day('2025-01-11', 10.1, 49, 20.1)) > 1);
+  assert.ok(gain(day('2025-01-11', 10.1, 51, 20)) > 1);
+  assert.ok(gain(day('2025-01-11', 10.5, 49, 20)) > 1);
+  // A sensor that did not report cannot rule snow out.
+  assert.ok(gain(day('2025-01-11', 10.1, 49, null)) > 1);
+  assert.ok(gain(day('2025-01-11', 10.1, null, 20)) > 1);
+});
+
+test('days with snow that few ensemble runs expect are named, and rain only when it is warm enough', async () => {
+  const { noteOnDoubt } = await import('../src/utils/weather.ts');
+  const day = (n: number, snowIn: number, tempHighF = 20) =>
+    ({ date: `2027-01-0${n}`, dayName: `Day${n}`, snowIn, rainIn: 0, tempHighF });
+  const odds = (n: number, chanceSnowPct: number) => ({ date: `2027-01-0${n}`, chanceSnowPct, memberCount: 82 });
+  const ensemble = [odds(1, 0), odds(2, 28), odds(3, 0), odds(4, 90)];
+  const today = '2027-01-01';
+  assert.equal(
+    noteOnDoubt([day(1, 2), day(2, 1.5), day(3, 0.6), day(4, 4), day(5, 2)], ensemble, today),
+    'Few ensemble runs expect snow here on Day2 1/2 (23 of 82), so these amounts are uncertain.'
+  );
+  assert.match(noteOnDoubt([day(2, 1.5, 39)], ensemble, today)!, /It may rain instead\.$/);
+  // Neither today, which is partly over, nor a day without an ensemble is in doubt.
+  assert.equal(noteOnDoubt([day(1, 2), day(5, 2)], ensemble, today), null);
+});
+
+test('a day without rain in the blend still counts the models that have rain', () => {
+  const day = time.slice(0, 24);
+  const model = (id: string, tempF: number) => ({
+    [`temperature_2m_${id}`]: day.map(() => tempF),
+    [`relative_humidity_2m_${id}`]: day.map(() => 95),
+    [`wind_speed_10m_${id}`]: day.map(() => 5),
+    [`precipitation_${id}`]: day.map(() => 0.05),
+  });
+  const hourly = { time: day, ...model('ecmwf_ifs025', 36), ...model('gfs_seamless', 22), ...model('gem_seamless', 22), ...model('icon_seamless', 22) };
+  const [blend] = buildApexForecast({ hourly, queriedElevationFt: 2500 }).dailyPoints;
+  assert.ok(blend.rainIn < 0.05 && blend.snowIn > 3, `${blend.rainIn} rain, ${blend.snowIn} snow`);
+  assert.equal(blend.rainyModels, 1);
+  assert.equal(buildApexForecast({ hourly: { time: day, ...model('gfs_seamless', 22) }, queriedElevationFt: 2500 }).dailyPoints[0].rainyModels, 0);
+});
+
+test('chart axes may leave out labels that overlap, and never ask for one at the very end', () => {
+  const hours = (n: number) => Array.from({ length: n }, (_, i) => String(i));
+  assert.deepEqual(axisLabels(hours(72), 12).ticks, ['0', '12', '24', '36', '48', '60']);
+  assert.deepEqual(axisLabels(hours(49), 12).ticks, ['0', '12', '24', '36']);
+  assert.deepEqual(axisLabels(hours(15), 2).ticks, ['0', '2', '4', '6', '8', '10', '12']);
+  // With a number here every label is drawn, readable or not.
+  assert.equal(axisLabels(hours(72), 12).interval, 'equidistantPreserveStart');
+});
+
+test('before 6 AM the last station report stays until the new one arrives', () => {
+  const station = new Map(time.filter((t) => t.endsWith('T00:00') && t < '2024-03-01').map((t) => [t.slice(0, 10), 3]));
+  const report = (at: string) => buildSnowReport(at, { time, snowfall: time.map(() => 1) }, station);
+  assert.deepEqual(
+    [report('2024-03-01T03:00').source, report('2024-03-01T03:00').cutoff, report('2024-03-01T03:00').totals[7]],
+    ['SNOTEL', '2024-02-29T00:00', 21]
+  );
+  // From 6 AM the models cover a whole day more than the station.
+  assert.deepEqual([report('2024-03-01T06:00').source, report('2024-03-01T06:00').cutoff], ['Modeled', '2024-03-01T06:00']);
+  station.set('2024-03-01', 5);
+  assert.deepEqual([report('2024-03-01T03:00').cutoff, report('2024-03-01T03:00').totals[1]], ['2024-03-01T00:00', 5]);
+});

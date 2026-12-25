@@ -7,6 +7,7 @@ import {
   formatHourLabel,
   formatRain,
   formatShortDate,
+  formatHourSnow,
   formatSnow,
   formatTemp,
   formatWindShort,
@@ -45,7 +46,6 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
       else map.set(date, [h]);
     }
     return Array.from(map.entries())
-      .slice(0, 5)
       .map(([date, hours]) => ({
         date,
         hours,
@@ -67,11 +67,11 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
             Hour-by-Hour Mountain Forecast
           </h3>
           <p className="text-[11px] sm:text-xs text-slate-400">
-            Snow, precip chance, wind chill, wet-bulb, wind gusts, clouds &amp; snow line
+            Local hours · Liquid includes melted snow and rain
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-touch">
+        <div className="flex items-center gap-1.5 overflow-x-auto scroll-touch min-w-0 pb-1">
           {days.map((d, idx) => {
             const active = idx === Math.min(selectedDayIdx, days.length - 1);
             return (
@@ -111,10 +111,11 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
               <th className="py-2.5 px-2 text-center">Sky</th>
               <th className="py-2.5 px-2.5 text-right">
                 <span className="inline-flex items-center gap-0.5 text-cyan-300">
-                  <Snowflake className="w-3 h-3" /> Snow
+                  <Snowflake className="w-3 h-3" /> Snow / rain
                 </span>
               </th>
               <th className="py-2.5 px-2 text-right">PoP</th>
+              <th className="py-2 px-2 text-right" title="Liquid equivalent of rain and snow">Liquid</th>
               <th className="py-2.5 px-2.5 text-right">
                 <span className="inline-flex items-center gap-0.5">
                   <Thermometer className="w-3 h-3 text-rose-300" /> Temp
@@ -145,13 +146,13 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                   : h.snowLevelFt > baseElevationFt
                   ? 'text-amber-300'
                   : 'text-emerald-300';
-              const hasSnow = h.snowIn >= 0.05;
+              const hasSnow = h.snowIn > 0;
               const hasRain = h.rainIn >= 0.01;
               return (
                 <tr
                   key={h.time}
                   className={
-                    hasSnow
+                    h.snowIn >= 0.05
                       ? 'bg-sky-500/[0.06] hover:bg-sky-500/10'
                       : 'hover:bg-slate-800/40'
                   }
@@ -163,18 +164,18 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                     {wx.emoji}
                   </td>
                   <td className="py-2 px-2.5 text-right whitespace-nowrap">
-                    {hasSnow ? (
+                    {hasSnow && (
                       <span className={`font-bold ${snowTextClass(h.snowIn * 8)}`}>
-                        {formatSnow(h.snowIn, units, true)}
+                        {formatHourSnow(h.snowIn, units)}
                       </span>
-                    ) : hasRain ? (
-                      <span className="inline-flex items-center gap-0.5 text-amber-400">
+                    )}
+                    {hasRain && (
+                      <span className={`inline-flex items-center gap-0.5 text-amber-400 ${hasSnow ? 'ml-1.5' : ''}`}>
                         <Droplets className="w-3 h-3" />
                         {formatRain(h.rainIn, units)}
                       </span>
-                    ) : (
-                      <span className="text-slate-600">—</span>
                     )}
+                    {!hasSnow && !hasRain && <span className="text-slate-500">—</span>}
                   </td>
                   <td className="py-2 px-2 text-right">
                     {h.precipProbPct !== null ? (
@@ -190,9 +191,10 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                         {h.precipProbPct}%
                       </span>
                     ) : (
-                      <span className="text-slate-600">—</span>
+                      <span className="text-slate-500">—</span>
                     )}
                   </td>
+                  <td className="py-2 px-2 text-right text-cyan-200">{formatRain(h.precipIn,units)}</td>
                   <td className="py-2 px-2.5 text-right text-slate-100 font-semibold whitespace-nowrap">
                     {formatTemp(h.tempF, units)}
                   </td>
@@ -226,7 +228,7 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                     {formatElevationShort(h.snowLevelFt, units)}
                   </td>
                   <td className="py-2 px-2.5 text-right text-slate-400">
-                    {h.cloudCoverPct}%
+                    {h.cloudCoverPct === null ? '—' : `${h.cloudCoverPct}%`}
                   </td>
                 </tr>
               );

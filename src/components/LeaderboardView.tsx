@@ -1,15 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import { ReportTable } from './SnowReports.tsx';
+import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
-  BarChart3,
   Check,
   ChevronRight,
   Compass,
   Flame,
   Gauge,
   GitCompareArrows,
-  LayoutList,
   Mountain,
   RefreshCw,
   Snowflake,
@@ -34,16 +33,38 @@ import {
   formatSnowInt,
   formatTemp,
   formatWindShort,
+  pctNormalClass,
   snowHeatColor,
   snowTextClass,
+  byMostSnow,
+  formatSnowRange,
 } from '../utils/weather.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
+import { DataAge } from './DataAge.tsx';
 
 type SortKey = 'snow5d' | 'snow24h' | 'snow10d' | 'snow15d' | 'seasonSnow' | 'snotelDepth' | 'pctNormal' | 'quality';
-type ViewMode = 'timeline' | 'table';
+type ViewMode = 'timeline' | 'table' | 'reports';
+
+/** How the visitor has set up the list. The app keeps it, so it is still there after a look at a resort. */
+export interface ListView {
+  region: 'all' | RegionId;
+  passFilter: 'all' | PassType;
+  favoritesOnly: boolean;
+  sortBy: SortKey;
+  viewMode: ViewMode;
+}
+export const DEFAULT_LIST_VIEW: ListView = {
+  region: 'all',
+  passFilter: 'all',
+  favoritesOnly: false,
+  sortBy: 'snow5d',
+  viewMode: 'timeline',
+};
 
 interface LeaderboardViewProps {
+  view: ListView;
+  onChangeView: (patch: Partial<ListView>) => void;
   items: ResortLeaderboardItem[];
   loading: boolean;
   error: string | null;
@@ -64,6 +85,8 @@ interface LeaderboardViewProps {
 }
 
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
+  view: { region, passFilter, favoritesOnly, sortBy, viewMode },
+  onChangeView,
   items,
   loading,
   error,
@@ -83,28 +106,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   onClearCompare,
 }) => {
   const { units } = useUnits();
-  const [region, setRegion] = useState<'all' | RegionId>('all');
-  const [passFilter, setPassFilter] = useState<'all' | PassType>('all');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortKey>('snow5d');
-  const [viewMode, setViewMode] = useState<ViewMode>('timeline');
 
   const top5d = useMemo(
-    () => [...items].sort((a, b) => b.snow5dIn - a.snow5dIn)[0],
+    () => [...items].sort((a, b) => byMostSnow(a.snow5dIn, b.snow5dIn))[0],
     [items]
   );
   const top24h = useMemo(
-    () => [...items].sort((a, b) => b.snow24hIn - a.snow24hIn)[0],
+    () => [...items].sort((a, b) => byMostSnow(a.snow24hIn, b.snow24hIn))[0],
     [items]
   );
-  const deepestBase = useMemo(
-    () =>
-      [...items]
-        .filter((i) => i.snotelDepthIn !== null)
-        .sort((a, b) => (b.snotelDepthIn ?? 0) - (a.snotelDepthIn ?? 0))[0],
-    [items]
-  );
-
   const seasonLeader = useMemo(
     () =>
       [...items]
@@ -122,14 +132,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     });
 
     return list.sort((a, b) => {
-      if (sortBy === 'snow24h') return b.snow24hIn - a.snow24hIn;
-      if (sortBy === 'snow10d') return b.snow10dIn - a.snow10dIn;
-      if (sortBy === 'snow15d') return b.snow15dIn - a.snow15dIn;
-      if (sortBy === 'seasonSnow') return (b.seasonSnowIn ?? -1) - (a.seasonSnowIn ?? -1);
-      if (sortBy === 'snotelDepth') return (b.snotelDepthIn ?? -1) - (a.snotelDepthIn ?? -1);
+      if (sortBy === 'snow24h') return byMostSnow(a.snow24hIn, b.snow24hIn);
+      if (sortBy === 'snow10d') return byMostSnow(a.snow10dIn, b.snow10dIn);
+      if (sortBy === 'snow15d') return byMostSnow(a.snow15dIn, b.snow15dIn);
+      if (sortBy === 'seasonSnow') return byMostSnow(a.seasonSnowIn, b.seasonSnowIn);
+      if (sortBy === 'snotelDepth') return byMostSnow(a.snotelDepthIn, b.snotelDepthIn);
       if (sortBy === 'pctNormal') return (b.snotelPctNormal ?? -1) - (a.snotelPctNormal ?? -1);
-      if (sortBy === 'quality') return b.powderQuality.score - a.powderQuality.score;
-      return b.snow5dIn - a.snow5dIn;
+      if (sortBy === 'quality') return (b.powderQuality?.score ?? -1) - (a.powderQuality?.score ?? -1);
+      return byMostSnow(a.snow5dIn, b.snow5dIn);
     });
   }, [items, region, passFilter, favoritesOnly, favorites, sortBy]);
 
@@ -147,10 +157,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-6 sm:p-8 text-center">
           <Snowflake className="w-8 h-8 text-sky-400 animate-spin mx-auto mb-3" />
           <p className="text-slate-200 font-medium text-sm sm:text-base">
-            Running 5-model Wet-Bulb APEX Blend & 30-day snow timelines across {RESORTS.length} resorts...
+            Loading forecasts for {RESORTS.length} resorts...
           </p>
           <p className="text-xs text-slate-400 mt-1">
-            Querying Open-Meteo (NBM 2.5km, ICON-CH, AROME, JMA, Euro, GFS, GEM) + USDA SNOTEL + NOAA NWS Alerts
+            Weather models from Open-Meteo, USDA SNOTEL stations and NWS alerts
           </p>
         </div>
       </div>
@@ -175,25 +185,19 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     );
   }
 
+  const uncheckedAlerts = items.filter((i) => i.resort.country === 'US' && i.activeAlertCount === null).length;
   const maxDailyBar = Math.max(
     4,
-    ...filtered.flatMap((i) => i.daily5d.map((d) => d.snowIn))
+    ...filtered.flatMap((i) => i.daily5d.map((d) => d.snowIn ?? 0))
   );
 
   return (
     <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
+      <h1 className="sr-only">Snow forecasts for all resorts</h1>
       {/* Mobile Compact Live Status Strip (replaces bulky 4th card on phones) */}
       <div className="flex sm:hidden items-center justify-between gap-2 px-1 text-[11px] text-slate-400">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-          <span className="truncate">
-            APEX 5-Model Blend
-            {generatedAt && (
-              <span className="font-mono-num text-slate-500">
-                {' '}· {new Date(generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </span>
-            )}
-          </span>
+          <DataAge at={generatedAt} className="truncate" />
         </div>
         <button
           onClick={onRefresh}
@@ -203,6 +207,24 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           Refresh
         </button>
       </div>
+
+      {error && !loading && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+          <span>
+            The forecast could not be refreshed. <DataAge at={generatedAt} staleAfterMinutes={0} />
+          </span>
+          <button onClick={onRefresh} className="rounded-lg border border-amber-500/40 px-2.5 py-1 font-semibold cursor-pointer">
+            Try again
+          </button>
+        </div>
+      )}
+
+      {uncheckedAlerts > 0 && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+          NWS weather alerts could not be checked for {uncheckedAlerts} US {uncheckedAlerts === 1 ? 'resort' : 'resorts'}, so
+          warnings may be missing below.
+        </p>
+      )}
 
       {/* Top Hero Storm Summary Cards (Horizontal snap-carousel on mobile, 4-col grid on desktop) */}
       <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory -mx-3.5 px-3.5 sm:mx-0 sm:px-0 no-scrollbar scroll-touch">
@@ -226,9 +248,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               </div>
             </div>
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between gap-2">
-              <span className="truncate">{top5d.powderQuality.label}</span>
+              <span className="truncate">{top5d.powderQuality?.label}</span>
               <span className="font-mono-num shrink-0">
-                {formatSnow(top5d.snow5dMinIn, units, true)}–{formatSnow(top5d.snow5dMaxIn, units, true)}
+                {formatSnowRange(top5d.snow5dMinIn, top5d.snow5dMaxIn, units)}
               </span>
             </div>
           </button>
@@ -260,9 +282,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </button>
         )}
 
-        {(seasonLeader ?? deepestBase) && (
+        {seasonLeader && (
           <button
-            onClick={() => onSelectResort((seasonLeader ?? deepestBase).resort.id)}
+            onClick={() => onSelectResort(seasonLeader.resort.id)}
             className="w-[82vw] max-w-[300px] sm:w-auto sm:max-w-none shrink-0 snap-start group text-left p-3.5 sm:p-4 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-slate-600 active:scale-[0.99] transition cursor-pointer"
           >
             <div className="flex items-center justify-between text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-300 mb-1">
@@ -273,17 +295,17 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <div className="text-base sm:text-lg font-bold text-white truncate">
-                {(seasonLeader ?? deepestBase).resort.name}, {(seasonLeader ?? deepestBase).resort.state}
+                {seasonLeader.resort.name}, {seasonLeader.resort.state}
               </div>
               <div className="text-xl sm:text-2xl font-extrabold font-mono-num text-indigo-300 shrink-0">
-                {formatSnow((seasonLeader ?? deepestBase).seasonSnowIn, units, true)}
+                {formatSnow(seasonLeader.seasonSnowIn, units, true)}
               </div>
             </div>
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between gap-2">
-              <span className="truncate">Base {formatSnow((seasonLeader ?? deepestBase).snotelDepthIn, units, true)} (Oct 1+)</span>
-              {(seasonLeader ?? deepestBase).snotelPctNormal !== null && (
-                <span className="font-mono-num text-emerald-300 shrink-0">
-                  {(seasonLeader ?? deepestBase).snotelPctNormal}% norm
+              <span className="truncate">Base {formatSnow(seasonLeader.snotelDepthIn, units, true)} (Oct 1+)</span>
+              {seasonLeader.snotelPctNormal !== null && (
+                <span className={`font-mono-num shrink-0 ${pctNormalClass(seasonLeader.snotelPctNormal)}`}>
+                  {seasonLeader.snotelPctNormal}% norm
                 </span>
               )}
             </div>
@@ -308,14 +330,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               30-Day Snow Timelines · Wet-Bulb SLR
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Past 15d + Last 24h SNOTEL + Next 15d 5-Model Blend at mid-mountain elevation.
+              Past 15 days · 24h snow report · Next 15 days at mid-mountain. Totals ahead start now, without snow that already fell today.
             </p>
           </div>
-          {generatedAt && (
-            <div className="text-[11px] text-slate-500 mt-2 font-mono-num">
-              Updated {new Date(generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </div>
-          )}
+          <DataAge at={generatedAt} className="text-[11px] text-slate-400 mt-2" />
         </div>
       </div>
 
@@ -361,13 +379,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       )}
 
       {/* Filters & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 bg-slate-900/70 p-2.5 sm:p-3.5 rounded-2xl border border-slate-800/90">
+      <div className="flex flex-col gap-2.5 sm:gap-3 bg-slate-900/70 p-2.5 sm:p-3.5 rounded-2xl border border-slate-800/90">
         {/* Regions */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-touch">
+        <div className="flex flex-wrap items-center gap-1.5">
           {REGIONS.map((r) => (
             <button
               key={r.id}
-              onClick={() => setRegion(r.id as 'all' | RegionId)}
+              onClick={() => onChangeView({ region: r.id as 'all' | RegionId })}
               className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition cursor-pointer shrink-0 ${
                 region === r.id
                   ? 'bg-sky-500 text-slate-950 font-semibold shadow-sm'
@@ -382,7 +400,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         {/* Right filters: Favorites, Pass, Sort, View Toggle */}
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
-            onClick={() => setFavoritesOnly((v) => !v)}
+            onClick={() => onChangeView({ favoritesOnly: !favoritesOnly })}
             className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
               favoritesOnly
                 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
@@ -406,7 +424,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
           <select
             value={passFilter}
-            onChange={(e) => setPassFilter(e.target.value as 'all' | PassType)}
+            onChange={(e) => onChangeView({ passFilter: e.target.value as 'all' | PassType })}
             aria-label="Filter by ski pass"
             className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl text-sm sm:text-xs font-medium bg-slate-800/90 text-slate-200 border border-slate-700 focus:outline-none focus:border-sky-500"
           >
@@ -417,54 +435,38 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <option value="Independent">Independent</option>
           </select>
 
-          <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-xl px-2.5 py-2 sm:py-1.5">
-            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-              aria-label="Sort resorts"
-              className="w-full bg-transparent text-sm sm:text-xs font-medium text-slate-200 focus:outline-none"
-            >
-              <option value="snow5d">Sort: 5-Day Snow</option>
-              <option value="snow24h">Sort: Next 24h</option>
-              <option value="snow10d">Sort: 10-Day Snow</option>
-              <option value="snow15d">Sort: 15-Day Snow</option>
-              <option value="seasonSnow">Sort: Season Total</option>
-              <option value="snotelDepth">Sort: SNOTEL Depth</option>
-              <option value="pctNormal">Sort: % of Normal</option>
-              <option value="quality">Sort: Powder Quality</option>
-            </select>
-          </div>
-
-          <div className="hidden md:flex items-center bg-slate-950/80 border border-slate-700 rounded-xl p-0.5">
-            <button
-              onClick={() => setViewMode('timeline')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
-                viewMode === 'timeline'
-                  ? 'bg-sky-500/20 text-sky-300'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-              title="30-Day Snow Timeline Cards"
-            >
-              <BarChart3 className="w-3.5 h-3.5" /> Timelines
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
-                viewMode === 'table'
-                  ? 'bg-sky-500/20 text-sky-300'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-              title="Compact Table View"
-            >
-              <LayoutList className="w-3.5 h-3.5" /> Table
-            </button>
+          {viewMode !== 'reports' && (
+            <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 bg-slate-800/90 border border-slate-700 rounded-xl px-2.5 py-2 sm:py-1.5">
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <select
+                value={sortBy}
+                onChange={(e) => onChangeView({ sortBy: e.target.value as SortKey })}
+                aria-label="Sort resorts"
+                className="w-full bg-transparent text-sm sm:text-xs font-medium text-slate-200 focus:outline-none"
+              >
+                <option value="snow5d">Sort: 5-Day Snow</option>
+                <option value="snow24h">Sort: Next 24h</option>
+                <option value="snow10d">Sort: 10-Day Snow</option>
+                <option value="snow15d">Sort: 15-Day Snow</option>
+                <option value="seasonSnow">Sort: Season Total</option>
+                <option value="snotelDepth">Sort: SNOTEL Depth</option>
+                <option value="pctNormal">Sort: % of Normal</option>
+                <option value="quality">Sort: Powder Quality</option>
+              </select>
+            </div>
+          )}
+          <div className="col-span-2 flex items-center bg-slate-950/80 border border-slate-700 rounded-xl p-0.5">
+            {([['timeline', 'Timelines'], ['reports','Snow reports'], ['table','Table']] as const).map(([mode, title]) =>
+              <button key={mode} aria-pressed={viewMode === mode} onClick={() => onChangeView({ viewMode: mode })}
+                className="flex-1 whitespace-nowrap px-2.5 py-2 rounded-lg text-xs font-medium cursor-pointer text-slate-400 aria-pressed:bg-sky-500/20 aria-pressed:text-sky-300">
+                {title}
+              </button>)}
           </div>
         </div>
       </div>
 
       {/* DEFAULT VIEW: 30-DAY SNOW TIMELINE CARDS FOR EVERY RESORT */}
-      {viewMode === 'timeline' ? (
+      {viewMode === 'reports' ? <ReportTable items={filtered} onSelect={onSelectResort}/> : viewMode === 'timeline' ? (
         <div className="space-y-3.5 sm:space-y-4">
           {filtered.length === 0 ? (
             <div className="p-10 sm:p-12 rounded-2xl bg-slate-900/80 border border-slate-800 text-center text-sm text-slate-400">
@@ -474,6 +476,35 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             filtered.map((item) => {
               const isFav = favorites.includes(item.resort.id);
               const hasPowderAlert = alertResortIds.has(item.resort.id);
+              const isCompared = compareIds.includes(item.resort.id);
+              const compareButton = (className: string) => (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleCompare(item.resort.id);
+                  }}
+                  className={`${className} items-center gap-1 rounded-xl font-sans text-xs font-semibold border transition cursor-pointer shrink-0 ${
+                    isCompared
+                      ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  }`}
+                  aria-label={`Compare ${item.resort.name}`}
+                  aria-pressed={isCompared}
+                  title={
+                    isCompared
+                      ? 'Remove from side-by-side comparison'
+                      : 'Add to side-by-side comparison (up to 4)'
+                  }
+                >
+                  {isCompared ? (
+                    <Check className="w-3.5 h-3.5 text-sky-300" />
+                  ) : (
+                    <GitCompareArrows className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden xl:inline">Compare</span>
+                </button>
+              );
 
               return (
                 <div
@@ -500,7 +531,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             className={`w-4 h-4 ${
                               isFav
                                 ? 'text-amber-400 fill-amber-400'
-                                : 'text-slate-600 hover:text-slate-400'
+                                : 'text-slate-500 hover:text-slate-400'
                             }`}
                           />
                         </button>
@@ -508,7 +539,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <h3 className="text-base sm:text-lg font-extrabold text-white tracking-tight leading-snug">
-                              {item.resort.name}
+                              {/* The click is handled by the card around it. The button is for keyboards and screen readers. */}
+                              <button type="button" className="text-left cursor-pointer">{item.resort.name}</button>
                             </h3>
                             <span className="text-xs font-medium text-slate-400">
                               {item.resort.state}
@@ -534,31 +566,37 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             <span className="font-mono-num">
                               {formatElevation(item.resort.midElevationFt, units)}
                             </span>
-                            <span className="flex items-center gap-1">
+                            {item.powderQuality && (
+                              <span className="flex items-center gap-1">
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: item.powderQuality.color }}
+                                />
+                                <span className="text-slate-200 font-medium">
+                                  {item.powderQuality.label}
+                                </span>
+                                <span className="font-mono-num text-slate-500">
+                                  ({item.powderQuality.avgSlr}:1)
+                                </span>
+                              </span>
+                            )}
+                            {item.confidence && (
                               <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{ backgroundColor: item.powderQuality.color }}
-                              />
-                              <span className="text-slate-200 font-medium">
-                                {item.powderQuality.label}
+                                className={`text-[10px] px-1.5 py-0.2 rounded border ${confidenceBadgeClass(
+                                  item.confidence
+                                )}`}
+                              >
+                                {item.confidence}
                               </span>
-                              <span className="font-mono-num text-slate-500">
-                                ({item.powderQuality.avgSlr}:1)
-                              </span>
-                            </span>
-                            <span
-                              className={`text-[10px] px-1.5 py-0.2 rounded border ${confidenceBadgeClass(
-                                item.confidence
-                              )}`}
-                            >
-                              {item.confidence}
-                            </span>
+                            )}
                           </div>
                         </div>
                       </div>
 
-                      {/* Mobile compact chevron indicator */}
-                      <ChevronRight className="w-5 h-5 text-slate-500 lg:hidden shrink-0 mt-0.5" />
+                      <div className="flex items-center gap-1 lg:hidden shrink-0">
+                        {compareButton('inline-flex sm:hidden p-2.5')}
+                        <ChevronRight className="w-5 h-5 text-slate-500" />
+                      </div>
                     </div>
 
                     {/* Right Cumulative Snow Totals Strip + Telemetry */}
@@ -570,23 +608,18 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           title={
                             item.seasonSnowIn !== null
                               ? 'Cumulative Season-to-Date snowfall since Oct 1 (SNOTEL SWE)'
-                              : 'Modeled snowfall over the Past 15 Days (no SNOTEL station in this region)'
+                              : 'Season snowfall unavailable'
                           }
                         >
                           <div className="text-[9px] text-slate-500 uppercase font-sans font-semibold">
-                            {item.seasonSnowIn !== null ? 'Season' : '15d Past'}
+                            Season
                           </div>
                           <div
                             className={`text-xs sm:text-sm font-extrabold leading-tight mt-0.5 ${
                               item.seasonSnowIn !== null ? 'text-indigo-300' : 'text-slate-300'
                             }`}
                           >
-                            {formatSnowInt(
-                              item.seasonSnowIn !== null
-                                ? item.seasonSnowIn
-                                : item.past15dSnowIn ?? 0,
-                              units
-                            )}
+                            {formatSnowInt(item.seasonSnowIn, units)}
                           </div>
                         </div>
                         <div className="px-1 sm:px-2.5 py-1.5 text-center" title="Current SNOTEL Base Depth & % of 30-Year Median">
@@ -595,13 +628,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             {formatSnow(item.snotelDepthIn, units, true)}
                             {item.snotelPctNormal !== null && (
                               <span
-                                className={`block sm:inline sm:ml-1 text-[9px] sm:text-[10px] font-semibold ${
-                                  item.snotelPctNormal >= 100
-                                    ? 'text-emerald-400'
-                                    : item.snotelPctNormal >= 75
-                                    ? 'text-amber-300'
-                                    : 'text-rose-400'
-                                }`}
+                                className={`block sm:inline sm:ml-1 text-[9px] sm:text-[10px] font-semibold ${pctNormalClass(item.snotelPctNormal)}`}
                               >
                                 {item.snotelPctNormal}%
                               </span>
@@ -612,7 +639,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           <div className="text-[9px] text-sky-400 uppercase font-sans font-semibold">5-Day</div>
                           <div className="text-xs sm:text-sm font-extrabold text-cyan-300 leading-tight mt-0.5">
                             {formatSnowInt(item.snow5dIn, units)}
-                            {item.snow5dSummitIn > item.snow5dIn + 0.5 && (
+                            {(item.snow5dSummitIn ?? 0) > (item.snow5dIn ?? 0) + 0.5 && (
                               <span className="block sm:inline text-[9px] sm:text-[10px] font-semibold text-slate-400">
                                 /{formatSnowInt(item.snow5dSummitIn, units)}
                               </span>
@@ -623,7 +650,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           <div className="text-[9px] text-slate-400 uppercase font-sans font-semibold">10-Day</div>
                           <div className="text-xs sm:text-sm font-extrabold text-sky-200 leading-tight mt-0.5">
                             {formatSnowInt(item.snow10dIn, units)}
-                            {item.snow10dSummitIn > item.snow10dIn + 0.5 && (
+                            {(item.snow10dSummitIn ?? 0) > (item.snow10dIn ?? 0) + 0.5 && (
                               <span className="block sm:inline text-[9px] sm:text-[10px] font-semibold text-slate-400">
                                 /{formatSnowInt(item.snow10dSummitIn, units)}
                               </span>
@@ -634,7 +661,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           <div className="text-[9px] text-amber-400 uppercase font-sans font-semibold">15-Day</div>
                           <div className="text-xs sm:text-sm font-extrabold text-amber-300 leading-tight mt-0.5">
                             {formatSnowInt(item.snow15dIn, units)}
-                            {item.snow15dSummitIn > item.snow15dIn + 0.5 && (
+                            {(item.snow15dSummitIn ?? 0) > (item.snow15dIn ?? 0) + 0.5 && (
                               <span className="block sm:inline text-[9px] sm:text-[10px] font-semibold text-slate-400">
                                 /{formatSnowInt(item.snow15dSummitIn, units)}
                               </span>
@@ -657,30 +684,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleCompare(item.resort.id);
-                        }}
-                        className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-sans text-xs font-semibold border transition cursor-pointer shrink-0 ${
-                          compareIds.includes(item.resort.id)
-                            ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
-                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                        }`}
-                        title={
-                          compareIds.includes(item.resort.id)
-                            ? 'Remove from side-by-side comparison'
-                            : 'Add to side-by-side comparison (up to 4)'
-                        }
-                      >
-                        {compareIds.includes(item.resort.id) ? (
-                          <Check className="w-3.5 h-3.5 text-sky-300" />
-                        ) : (
-                          <GitCompareArrows className="w-3.5 h-3.5" />
-                        )}
-                        <span className="hidden xl:inline">Compare</span>
-                      </button>
+                      {compareButton('hidden sm:inline-flex px-2.5 py-1.5')}
 
                       <div className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700 text-sky-300 font-sans text-xs font-semibold hover:border-sky-400 shrink-0">
                         Details <ChevronRight className="w-3.5 h-3.5" />
@@ -729,22 +733,28 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       onClick={() => onSelectResort(item.resort.id)}
                       className="group hover:bg-slate-800/50 transition cursor-pointer"
                     >
-                      <td
-                        className="py-3.5 pl-4 pr-2"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleFavorite(item.resort.id);
-                        }}
-                      >
-                        <Star
-                          className={`w-4 h-4 ${
-                            isFav ? 'text-amber-400 fill-amber-400' : 'text-slate-600'
-                          }`}
-                        />
+                      <td className="pl-2 pr-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleFavorite(item.resort.id);
+                          }}
+                          className="p-2.5 cursor-pointer"
+                          aria-label={isFav ? `Remove ${item.resort.name} from favorites` : `Add ${item.resort.name} to favorites`}
+                        >
+                          <Star
+                            className={`w-4 h-4 ${
+                              isFav ? 'text-amber-400 fill-amber-400' : 'text-slate-500'
+                            }`}
+                          />
+                        </button>
                       </td>
                       <td className="py-3.5 px-3">
                         <div className="font-semibold text-slate-100 group-hover:text-sky-300">
-                          {item.resort.name}, <span className="text-slate-400 font-normal">{item.resort.state}</span>
+                          <button type="button" className="text-left cursor-pointer">
+                            {item.resort.name}, <span className="text-slate-400 font-normal">{item.resort.state}</span>
+                          </button>
                         </div>
                         <div className="text-xs text-slate-500">
                           {formatElevation(item.resort.midElevationFt, units)} · {item.resort.pass}
@@ -758,16 +768,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           {formatSnow(item.snow5dIn, units, true)}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          {formatSnow(item.snow5dMinIn, units, true)}–{formatSnow(item.snow5dMaxIn, units, true)}
+                          {formatSnowRange(item.snow5dMinIn, item.snow5dMaxIn, units)}
                         </div>
                       </td>
                       <td className="py-3.5 px-3">
                         <div className="flex items-end gap-1.5 h-9 w-32">
                           {item.daily5d.map((d) => {
+                            const snow = d.snowIn ?? 0;
                             const hPct =
-                              d.snowIn > 0.05
-                                ? Math.max(14, Math.min(100, (d.snowIn / maxDailyBar) * 100))
-                                : 6;
+                              snow > 0.05 ? Math.max(14, Math.min(100, (snow / maxDailyBar) * 100)) : 6;
                             return (
                               <div
                                 key={d.date}
@@ -778,7 +787,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                                   className="w-full rounded-t-sm"
                                   style={{
                                     height: `${hPct}%`,
-                                    backgroundColor: snowHeatColor(d.snowIn * 2),
+                                    backgroundColor: snowHeatColor(d.snowIn === null ? null : snow * 2),
                                   }}
                                 />
                               </div>
@@ -793,12 +802,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         {formatSnow(item.snow15dIn, units, true)}
                       </td>
                       <td className="py-3.5 px-3 hidden lg:table-cell text-xs text-slate-300">
-                        {item.powderQuality.label} ({item.powderQuality.avgSlr}:1)
+                        {item.powderQuality ? `${item.powderQuality.label} (${item.powderQuality.avgSlr}:1)` : '—'}
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono-num text-xs text-indigo-300">
                         {formatSnow(item.snotelDepthIn, units, true)}
                         {item.snotelPctNormal !== null && (
-                          <div className="text-emerald-400">{item.snotelPctNormal}%</div>
+                          <div className={pctNormalClass(item.snotelPctNormal)}>{item.snotelPctNormal}%</div>
                         )}
                       </td>
                       <td className="py-3.5 px-3 text-right hidden xl:table-cell font-mono-num text-xs text-slate-300">

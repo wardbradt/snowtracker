@@ -7,12 +7,20 @@ interface Envelope<T> {
 }
 
 const BUCKET = process.env.GCS_CACHE_BUCKET?.trim() || '';
-const LOCAL_CACHE_DIR = path.resolve(process.cwd(), '.cache');
+const localCacheDir = () => path.resolve(process.cwd(), process.env.SNOW_CACHE_DIR?.trim() || '.cache');
+
+// Every snapshot is read before a refresh and written after it. When the storage hangs, waiting for each of
+// them adds up to half a minute, so after one timeout nothing is asked of it for a while.
+const STORAGE_PAUSE_MS = 60_000;
+let storagePausedUntil = 0;
+const pauseStorage = () => {
+  storagePausedUntil = Date.now() + STORAGE_PAUSE_MS;
+};
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
 async function getGcpAccessToken(): Promise<string | null> {
-  if (!BUCKET) return null;
+  if (!BUCKET || Date.now() < storagePausedUntil) return null;
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
     return cachedToken.token;
   }
@@ -32,6 +40,7 @@ async function getGcpAccessToken(): Promise<string | null> {
     };
     return cachedToken.token;
   } catch {
+    pauseStorage();
     return null;
   }
 }
@@ -51,13 +60,14 @@ async function readPersistent<T>(objectName: string): Promise<Envelope<T> | null
       if (!res.ok) return null;
       return (await res.json()) as Envelope<T>;
     } catch {
+      pauseStorage();
       return null;
     }
   }
 
   // Local filesystem fallback during dev
   try {
-    const file = path.join(LOCAL_CACHE_DIR, objectName);
+    const file = path.join(localCacheDir(), objectName);
     const raw = await fs.readFile(file, 'utf8');
     return JSON.parse(raw) as Envelope<T>;
   } catch {
@@ -75,7 +85,7 @@ async function writePersistent<T>(objectName: string, envelope: Envelope<T>): Pr
       const url = `https://storage.googleapis.com/upload/storage/v1/b/${encodeURIComponent(
         BUCKET
       )}/o?uploadType=media&name=${encodeURIComponent(objectName)}`;
-      await fetch(url, {
+      const res = await fetch(url, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -84,97 +94,125 @@ async function writePersistent<T>(objectName: string, envelope: Envelope<T>): Pr
         body: payload,
         signal: AbortSignal.timeout(6000),
       });
-    } catch {
-      // Non-fatal: in-memory cache still holds fresh data
+      if (!res.ok) console.warn(`Saving ${objectName} failed: ${res.status}`);
+    } catch (err) {
+      // Non-fatal: the in-memory copy is still current.
+      pauseStorage();
+      console.warn(`Saving ${objectName} failed:`, err instanceof Error ? err.message : err);
     }
     return;
   }
 
   try {
-    await fs.mkdir(LOCAL_CACHE_DIR, { recursive: true });
-    await fs.writeFile(path.join(LOCAL_CACHE_DIR, objectName), payload, 'utf8');
+    await fs.mkdir(localCacheDir(), { recursive: true });
+    await fs.writeFile(path.join(localCacheDir(), objectName), payload, 'utf8');
   } catch {
     // Ignore local disk write error
   }
 }
 
-class PersistentSwrCache {
+/** Cached data together with the time it was fetched from its source. */
+export interface Snapshot<T> {
+  data: T;
+  updatedAt: number;
+}
+
+export interface SnapshotLimits {
+  /** Younger than this is served as is. */
+  freshMs: number;
+  /** Younger than this is served at once while a refresh runs in the background. */
+  maxStaleMs: number;
+  /** When the refresh fails, older data than this is an error instead of a fallback. */
+  maxFallbackMs: number;
+}
+
+export interface SnapshotStore {
+  read(name: string): Promise<Envelope<unknown> | null>;
+  write(name: string, envelope: Envelope<unknown>): Promise<void>;
+}
+
+const RETRY_DELAY_MS = 60 * 1000;
+
+export class PersistentSwrCache {
   private mem = new Map<string, Envelope<unknown>>();
-  private inflight = new Map<string, Promise<unknown>>();
+  private inflight = new Map<string, Promise<Snapshot<unknown>>>();
+  private failures = new Map<string, { error: unknown; retryAt: number }>();
 
-  private triggerRefresh<T>(objectName: string, loader: () => Promise<T>): Promise<T> {
-    const pending = this.inflight.get(objectName);
-    if (pending) return pending as Promise<T>;
+  constructor(private store: SnapshotStore = { read: readPersistent, write: writePersistent }) {}
 
-    const promise = loader()
-      .then(async (data) => {
+  private refresh<T>(
+    name: string,
+    loader: (previous: T | null) => Promise<T>,
+    previous: Envelope<T> | null
+  ): Promise<Snapshot<T>> {
+    const pending = this.inflight.get(name);
+    if (pending) return pending as Promise<Snapshot<T>>;
+
+    const promise = (async () => {
+      try {
+        const data = await loader(previous?.data ?? null);
         const envelope: Envelope<T> = { updatedAt: Date.now(), data };
-        this.mem.set(objectName, envelope);
-        await writePersistent(objectName, envelope);
-        this.inflight.delete(objectName);
-        return data;
-      })
-      .catch((err) => {
-        this.inflight.delete(objectName);
-        throw err;
-      });
+        this.mem.set(name, envelope);
+        this.failures.delete(name);
+        await this.store.write(name, envelope);
+        return envelope;
+      } catch (error) {
+        console.warn(`Refresh of ${name} failed:`, error instanceof Error ? error.message : error);
+        this.failures.set(name, { error, retryAt: Date.now() + RETRY_DELAY_MS });
+        throw error;
+      } finally {
+        this.inflight.delete(name);
+      }
+    })();
 
-    this.inflight.set(objectName, promise);
+    this.inflight.set(name, promise);
     return promise;
   }
 
-  /**
-   * Stale-While-Revalidate persistent cache:
-   * 1) Fresh in-memory -> instant (~1ms)
-   * 2) Stale in-memory -> instant + async background refresh
-   * 3) Persistent GCS/disk snapshot -> ~40ms + async background refresh if stale
-   * 4) Cold empty cache -> awaits loader once, writes to GCS + memory
-   */
+  /** The newest copy known to this instance or written by another one. */
+  private async newest<T>(name: string): Promise<Envelope<T> | null> {
+    const mem = (this.mem.get(name) as Envelope<T> | undefined) ?? null;
+    const saved = (await this.store.read(name)) as Envelope<T> | null;
+    if (!saved || saved.data === undefined || (mem && mem.updatedAt >= saved.updatedAt)) return mem;
+    this.mem.set(name, saved);
+    return saved;
+  }
+
+  /** Always returns the time the data was fetched, so callers can show its real age. */
   async getOrRefresh<T>(
-    objectName: string,
-    freshTtlMs: number,
-    maxStaleMs: number,
-    loader: () => Promise<T>
-  ): Promise<T> {
+    name: string,
+    limits: SnapshotLimits,
+    loader: (previous: T | null) => Promise<T>
+  ): Promise<Snapshot<T>> {
     const now = Date.now();
+    const mem = this.mem.get(name) as Envelope<T> | undefined;
+    if (mem && now - mem.updatedAt < limits.freshMs) return mem;
 
-    // 1 & 2. Check memory
-    const memEntry = this.mem.get(objectName) as Envelope<T> | undefined;
-    if (memEntry) {
-      const age = now - memEntry.updatedAt;
-      if (age < freshTtlMs) return memEntry.data;
-      if (age < maxStaleMs) {
-        this.triggerRefresh(objectName, loader).catch(() => {});
-        return memEntry.data;
-      }
+    const current = await this.newest<T>(name);
+    const age = current ? now - current.updatedAt : Infinity;
+    if (current && age < limits.freshMs) return current;
+
+    const failure = this.failures.get(name);
+    const waiting = failure !== undefined && failure.retryAt > now;
+    if (current && age < limits.maxStaleMs) {
+      if (!waiting) this.refresh(name, loader, current).catch(() => {});
+      return current;
     }
 
-    // 3. Check persistent GCS / local snapshot (survives Cloud Run cold starts!)
-    const persisted = await readPersistent<T>(objectName);
-    if (persisted && persisted.data !== undefined) {
-      this.mem.set(objectName, persisted);
-      const age = now - persisted.updatedAt;
-      if (age < freshTtlMs) {
-        return persisted.data;
-      }
-      if (age < maxStaleMs) {
-        this.triggerRefresh(objectName, loader).catch(() => {});
-        return persisted.data;
-      }
-    }
-
-    // 4. Completely cold: load synchronously, fall back to stale persisted if upstream fails
     try {
-      return await this.triggerRefresh(objectName, loader);
+      if (waiting) throw failure.error;
+      return await this.refresh(name, loader, current);
     } catch (err) {
-      if (persisted?.data !== undefined) return persisted.data;
-      if (memEntry?.data !== undefined) return memEntry.data;
+      if (current && age < limits.maxFallbackMs) return current;
       throw err;
     }
   }
 
-  async forceRefresh<T>(objectName: string, loader: () => Promise<T>): Promise<T> {
-    return this.triggerRefresh(objectName, loader);
+  async forceRefresh<T>(
+    name: string,
+    loader: (previous: T | null) => Promise<T>
+  ): Promise<Snapshot<T>> {
+    return this.refresh(name, loader, await this.newest<T>(name));
   }
 }
 

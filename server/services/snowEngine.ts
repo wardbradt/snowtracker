@@ -1,7 +1,9 @@
+import { completeSum } from '../../shared/weatherExplorer.ts';
 import type {
   DailyForecastPoint,
   HourlyForecastPoint,
   ModelSummary,
+  Confidence,
   PowderQuality,
   Resort,
   WeatherModelId,
@@ -72,9 +74,9 @@ const EUROPE_WEATHER_MODELS: WeatherModelConfig[] = [
   },
   {
     id: 'meteofrance_seamless',
-    name: 'Météo-France AROME (1.3km)',
-    shortName: 'AROME',
-    description: 'Météo-France 1.3 km Alpine / ARPEGE seamless blend',
+    name: 'Météo-France (AROME/ARPEGE)',
+    shortName: 'Météo-Fr.',
+    description: 'AROME at 1.3 km in and around France, the global ARPEGE elsewhere',
     color: '#fbbf24',
     weight: 0.22,
   },
@@ -88,9 +90,9 @@ const EUROPE_WEATHER_MODELS: WeatherModelConfig[] = [
   },
   {
     id: 'icon_seamless',
-    name: 'DWD ICON-D2 (2.2km)',
-    shortName: 'ICON-D2',
-    description: 'German Weather Service 2.2 km Central Europe & Alps model',
+    name: 'DWD ICON (D2/EU)',
+    shortName: 'ICON',
+    description: 'ICON-D2 at 2.2 km in Central Europe and the Alps, ICON-EU elsewhere',
     color: '#fb7185',
     weight: 0.16,
   },
@@ -148,7 +150,7 @@ const JAPAN_WEATHER_MODELS: WeatherModelConfig[] = [
 ];
 
 export function getModelProfileForLocation(
-  resort: Pick<Resort, 'region' | 'lat' | 'lon'>
+  resort: Pick<Resort, 'lat' | 'lon'> & Partial<Pick<Resort, 'region'>>
 ): ModelProfile {
   if (
     resort.region === 'europe' ||
@@ -266,6 +268,31 @@ export function computeDynamicSLR(wetBulbF: number, windMph: number): number {
   return Math.round(baseSlr * (1 - windPenalty) * 10) / 10;
 }
 
+const FREEZING_RAIN = [56, 57, 66, 67];
+
+/**
+ * The weather code comes from one model. It decides about sky, fog, ice and thunder, but whether snow or rain
+ * falls has to match the blended amounts beside it. Otherwise a dry, freezing day can get a rain cloud.
+ */
+export function matchWeatherCode(
+  code: number | null,
+  h: { precipIn: number; snowIn: number; rainIn: number; cloudCoverPct: number | null }
+): number | null {
+  if (code === null || code >= 95 || FREEZING_RAIN.includes(code)) return code;
+  const saysFalling = code > 48;
+  if (saysFalling && h.precipIn < 0.002 && h.snowIn < 0.02) {
+    if (h.cloudCoverPct === null) return 3;
+    return h.cloudCoverPct < 10 ? 0 : h.cloudCoverPct < 85 ? 2 : 3;
+  }
+  if (!saysFalling && h.precipIn < 0.01) return code;
+
+  const showers = code >= 80;
+  const saysSnow = (code >= 71 && code <= 77) || code >= 85;
+  if (h.rainIn < h.precipIn * 0.1) return saysSnow ? code : showers ? 85 : 71;
+  if (h.rainIn > h.precipIn * 0.9) return saysFalling && !saysSnow ? code : showers ? 80 : 61;
+  return saysFalling ? code : 61;
+}
+
 /**
  * Fraction of total precipitation falling as snow vs rain using wet-bulb temp (°F).
  */
@@ -283,6 +310,16 @@ export function computePowderQuality(params: {
   avgTempF: number;
 }): PowderQuality {
   const { snowIn, rainIn, avgSlr, maxWindMph, avgTempF } = params;
+
+  if (snowIn < 0.25 && rainIn >= 0.1) {
+    return {
+      score: 0,
+      label: 'Rain / No Snow',
+      color: '#f97316',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: 'Rain is forecast at this elevation, with little or no snow.',
+    };
+  }
 
   if (snowIn < 0.25) {
     return {
@@ -318,9 +355,13 @@ export function computePowderQuality(params: {
   else if (maxWindMph > 25) score -= 12;
   else if (maxWindMph > 18) score -= 5;
 
-  score = Math.max(10, Math.min(100, Math.round(score)));
+  // Cold air makes light snow of any amount, but an inch or two is no powder day.
+  const isLittle = snowIn < 3;
+  if (isLittle) score = Math.min(score, snowIn * 10);
+  score = Math.max(isLittle ? 1 : 10, Math.min(100, Math.round(score)));
 
-  if (maxWindMph >= 34 && score < 72) {
+  // Wind builds slabs from any amount of snow, so a big storm must not outscore the warning.
+  if (maxWindMph > 35 || (maxWindMph >= 34 && score < 72)) {
     return {
       score,
       label: 'Wind-Affected',
@@ -330,13 +371,23 @@ export function computePowderQuality(params: {
     };
   }
 
+  if (isLittle) {
+    return {
+      score,
+      label: 'Little New Snow',
+      color: '#94a3b8',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: `Only ${snowIn.toFixed(1)}" in total, too little to ski as powder.`,
+    };
+  }
+
   if (avgSlr >= 14.5 && score >= 78) {
     return {
       score,
       label: 'Blower Pow',
       color: '#38bdf8',
       avgSlr: Math.round(avgSlr * 10) / 10,
-      summary: `Ultra-light ${avgSlr.toFixed(1)}:1 crystal density with cold wet-bulb temps — snorkel conditions.`,
+      summary: `Ultra-light ${avgSlr.toFixed(1)}:1 crystal density with cold wet-bulb temps${snowIn >= 12 ? ' — snorkel conditions' : ''}.`,
     };
   }
 
@@ -369,9 +420,9 @@ export function computePowderQuality(params: {
   };
 }
 
-export function computeConfidence(values: number[]): 'High' | 'Medium' | 'Low' {
+export function computeConfidence(values: number[]): Confidence | null {
   const valid = values.filter((v) => Number.isFinite(v));
-  if (valid.length < 2) return 'Medium';
+  if (valid.length < 2) return null;
   const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
   if (mean < 0.8) return 'High';
   const variance =
@@ -381,6 +432,16 @@ export function computeConfidence(values: number[]): 'High' | 'Medium' | 'Low' {
   if (cv <= 0.25 || std <= 1.2) return 'High';
   if (cv <= 0.50 || std <= 3.0) return 'Medium';
   return 'Low';
+}
+
+/**
+ * The lowest and highest forecast. One model alone has no spread to show. The blend counts too: it also
+ * uses models that end within the period, so it can lie outside the models that cover all of it.
+ */
+export function modelRange(totals: number[], blend: number | null): { min: number | null; max: number | null } {
+  if (totals.length < 2) return { min: null, max: null };
+  const all = blend === null ? totals : [...totals, blend];
+  return { min: round1(Math.min(...all)), max: round1(Math.max(...all)) };
 }
 
 export function round1(n: number): number {
@@ -409,7 +470,11 @@ function getSeries(
 }
 
 /**
- * Core APEX Blend Engine (v2 with Wet-Bulb Snow Level & Kuchera SLR):
+ * Core APEX Blend Engine (v2 with Wet-Bulb Snow Level & Kuchera SLR).
+ *
+ * Hours and days that no model covers are left out instead of being filled in. The hours returned
+ * run without gaps around `nowIndex`, and the days run without gaps from today. Throws when there
+ * is no data for right now or for today.
  */
 export function buildApexForecast(params: {
   hourly: OpenMeteoHourlyPayload;
@@ -418,7 +483,11 @@ export function buildApexForecast(params: {
   profile?: ModelProfile;
 }): {
   hourlyPoints: HourlyForecastPoint[];
+  /** Position of the current hour in `hourlyPoints`. */
+  nowIndex: number;
   dailyPoints: DailyForecastPoint[];
+  /** Only the hours of today that are still to come. Null in the last hour of the day. */
+  todayLeft: DailyForecastPoint | null;
   modelSummaries: ModelSummary[];
 } {
   const { hourly, queriedElevationFt, nowIndex = 0, profile = 'north-america' } = params;
@@ -436,7 +505,11 @@ export function buildApexForecast(params: {
     jma_seamless: [],
   };
 
-  const hourlyPoints: HourlyForecastPoint[] = [];
+  /** Rain of each model by hour, in inches. */
+  const modelHourlyRain: Partial<Record<WeatherModelId, number[]>> = {};
+  const points: (HourlyForecastPoint | null)[] = [];
+  /** The blended wind misses three of four windy days at mountain stations, the strongest model fewer than half. */
+  const strongestWind: number[] = [];
   let cumulativeSnow = 0;
 
   for (let i = 0; i < times.length; i++) {
@@ -450,6 +523,7 @@ export function buildApexForecast(params: {
     let precipWeightSum = 0;
     let weightedWind = 0;
     let windWeightSum = 0;
+    strongestWind[i] = 0;
     let weightedPop = 0;
     let popWeightSum = 0;
     let precipModelCount = 0;
@@ -485,6 +559,7 @@ export function buildApexForecast(params: {
       if (w !== null && w !== undefined) {
         weightedWind += w * m.weight;
         windWeightSum += m.weight;
+        strongestWind[i] = Math.max(strongestWind[i], w);
       }
       if (pop !== null && pop !== undefined) {
         weightedPop += pop * m.weight;
@@ -498,14 +573,13 @@ export function buildApexForecast(params: {
         maxGust = g;
       }
 
-      if (p !== null && p !== undefined && t !== null && t !== undefined) {
-        const windVal = w ?? 10;
-        const rhVal = rh ?? 78;
-        const tw = computeWetBulbF(t, rhVal);
-        const slr = computeDynamicSLR(tw, windVal);
+      if (p != null && t != null && rh != null && w != null) {
+        const tw = computeWetBulbF(t, rh);
+        const slr = computeDynamicSLR(tw, w);
         const snowFrac = computeSnowFraction(tw);
         const slrSnow = p * snowFrac * slr;
         const nativeSnow = rs !== null && rs !== undefined ? rs : slrSnow;
+        (modelHourlyRain[m.id] ??= [])[i] = p * (1 - snowFrac);
         // Trust NOAA NBM 2.5km native snowfall heavily (85%), high-res Alpine/Japan regional
         // models at 65% native + 35% wet-bulb SLR, and coarse global models at 45% native + 55% SLR.
         const modelSnow =
@@ -536,20 +610,24 @@ export function buildApexForecast(params: {
       }
     }
 
-    const tempF = tempWeightSum > 0 ? weightedTemp / tempWeightSum : 25;
-    const humidityPct = rhWeightSum > 0 ? weightedRh / rhWeightSum : 75;
+    if (!(tempWeightSum > 0 && rhWeightSum > 0 && windWeightSum > 0 && precipWeightSum > 0)) {
+      points.push(null);
+      continue;
+    }
+    const tempF = weightedTemp / tempWeightSum;
+    const humidityPct = weightedRh / rhWeightSum;
     const wetBulbF = computeWetBulbF(tempF, humidityPct);
-    const windMph = windWeightSum > 0 ? weightedWind / windWeightSum : 10;
+    const windMph = weightedWind / windWeightSum;
     const feelsLikeF = computeFeelsLikeF(tempF, windMph);
-    const precipIn = precipWeightSum > 0 ? weightedPrecip / precipWeightSum : 0;
+    const precipIn = weightedPrecip / precipWeightSum;
     const precipProbPct =
       popWeightSum > 0
         ? Math.round(weightedPop / popWeightSum)
         : precipModelCount > 0
         ? Math.round((wetModelCount / precipModelCount) * 100)
         : null;
-    const snowIn = weightSum > 0 ? weightedSnow / weightSum : 0;
-    const rawModelSnowIn = weightSum > 0 ? weightedRawSnow / weightSum : 0;
+    const snowIn = weightedSnow / weightSum;
+    const rawModelSnowIn = weightedRawSnow / weightSum;
     const slr = computeDynamicSLR(wetBulbF, windMph);
     const snowFrac = computeSnowFraction(wetBulbF);
     const rainIn = precipIn * (1 - snowFrac);
@@ -577,16 +655,16 @@ export function buildApexForecast(params: {
       Math.round((Math.max(0, freezingLevelFt - 900) * 0.45 + wetBulbSnowLevelFt * 0.55) / 100) * 100
     );
 
-    const windDirDeg = pickFirstValid('wind_direction_10m') ?? 270;
-    const cloudCoverPct = pickFirstValid('cloud_cover') ?? 50;
-    const weatherCode = pickFirstValid('weather_code') ?? 0;
+    const windDirDeg = pickFirstValid('wind_direction_10m');
+    const cloudCoverPct = pickFirstValid('cloud_cover');
+    const weatherCode = matchWeatherCode(pickFirstValid('weather_code'), { precipIn, snowIn, rainIn, cloudCoverPct });
 
-    // Accumulate forward from current local hour
-    if (i >= nowIndex) {
+    // Snowfall is stamped at the end of its hour, so the current stamp is already past.
+    if (i > nowIndex) {
       cumulativeSnow += snowIn;
     }
 
-    hourlyPoints.push({
+    points.push({
       time: times[i],
       tempF: round1(tempF),
       feelsLikeF,
@@ -599,15 +677,22 @@ export function buildApexForecast(params: {
       slr: round1(slr),
       windMph: round1(windMph),
       windGustMph: round1(Math.max(windMph, maxGust)),
-      windDirDeg: Math.round(windDirDeg),
+      windDirDeg: windDirDeg === null ? null : Math.round(windDirDeg),
       freezingLevelFt,
       snowLevelFt,
-      cloudCoverPct: Math.round(cloudCoverPct),
+      cloudCoverPct: cloudCoverPct === null ? null : Math.round(cloudCoverPct),
       humidityPct: Math.round(humidityPct),
-      weatherCode: Math.round(weatherCode),
-      cumulativeSnowIn: i >= nowIndex ? round1(cumulativeSnow) : 0,
+      weatherCode,
+      cumulativeSnowIn: i > nowIndex ? round1(cumulativeSnow) : 0,
     });
   }
+
+  if (!points[nowIndex]) throw new Error('No weather model has data for the current hour');
+  let first = nowIndex;
+  let end = nowIndex + 1;
+  while (first > 0 && points[first - 1]) first--;
+  while (end < points.length && points[end]) end++;
+  const hourlyPoints = points.slice(first, end).filter((p) => p !== null);
 
   // Group hourly points into days (YYYY-MM-DD)
   const dayIndicesMap = new Map<string, number[]>();
@@ -619,60 +704,59 @@ export function buildApexForecast(params: {
   }
 
   const dailyPoints: DailyForecastPoint[] = [];
+  const today = times[nowIndex].slice(0, 10);
 
-  for (const [date, indices] of dayIndicesMap.entries()) {
-    if (indices.length < 6) continue;
+  const summarizeHours = (date: string, indices: number[]): DailyForecastPoint | null => {
+    const dayHours = indices.map((i) => points[i]).filter((p) => p !== null);
+    if (dayHours.length !== indices.length || dayHours.length === 0) return null;
+    const windMaxMph = Math.max(...indices.map((i) => strongestWind[i]));
 
     let snowIn = 0;
+    let earlySnowIn = 0;
     let amSnowIn = 0;
     let pmSnowIn = 0;
-    let nightSnowIn = 0;
+    let eveningSnowIn = 0;
     let rainIn = 0;
     let precipIn = 0;
     let tempHighF = -999;
     let tempLowF = 999;
-    let windMaxMph = 0;
     let windGustMaxMph = 0;
     let snowLevelSum = 0;
+    let wetLevelSum = 0;
+    let rainLevelSum = 0;
     let slrWeightedSum = 0;
     let slrWeightTotal = 0;
     let tempSnowWeighted = 0;
-    let worstCode = 0;
+    let worstCode: number | null = null;
 
-    for (const idx of indices) {
-      const h = hourlyPoints[idx];
+    for (const h of dayHours) {
       const hourNum = Number(h.time.slice(11, 13));
       snowIn += h.snowIn;
-      if (hourNum >= 6 && hourNum < 12) amSnowIn += h.snowIn;
-      else if (hourNum >= 12 && hourNum < 18) pmSnowIn += h.snowIn;
-      else nightSnowIn += h.snowIn;
+      // Snowfall is stamped at the end of its hour, so 06:00 is the last hour before 6 AM.
+      if (hourNum <= 6) earlySnowIn += h.snowIn;
+      else if (hourNum <= 12) amSnowIn += h.snowIn;
+      else if (hourNum <= 18) pmSnowIn += h.snowIn;
+      else eveningSnowIn += h.snowIn;
 
       rainIn += h.rainIn;
       precipIn += h.precipIn;
       if (h.tempF > tempHighF) tempHighF = h.tempF;
       if (h.tempF < tempLowF) tempLowF = h.tempF;
-      if (h.windMph > windMaxMph) windMaxMph = h.windMph;
       if (h.windGustMph > windGustMaxMph) windGustMaxMph = h.windGustMph;
       snowLevelSum += h.snowLevelFt;
+      wetLevelSum += h.snowLevelFt * h.precipIn;
+      rainLevelSum += h.snowLevelFt * h.rainIn;
       if (h.snowIn > 0.01) {
         slrWeightedSum += h.slr * h.snowIn;
         tempSnowWeighted += h.wetBulbF * h.snowIn;
         slrWeightTotal += h.snowIn;
       }
-      if (h.weatherCode > worstCode) worstCode = h.weatherCode;
+      if (h.weatherCode !== null && h.weatherCode > (worstCode ?? -1)) worstCode = h.weatherCode;
     }
 
-    const modelSnow: Record<WeatherModelId, number> = {
-      ncep_nbm_conus: 0,
-      ecmwf_ifs025: 0,
-      gfs_seamless: 0,
-      gem_seamless: 0,
-      icon_seamless: 0,
-      meteoswiss_icon_seamless: 0,
-      meteofrance_seamless: 0,
-      jma_seamless: 0,
-    };
+    const modelSnow: DailyForecastPoint['modelSnow'] = {};
     const validModelTotals: number[] = [];
+    let rainyModels = 0;
 
     for (const m of profileModels) {
       let sum = 0;
@@ -684,12 +768,11 @@ export function buildApexForecast(params: {
           count++;
         }
       }
-      if (count >= 6) {
+      if (count === indices.length) {
         const rounded = round1(sum);
         modelSnow[m.id] = rounded;
         validModelTotals.push(rounded);
-      } else {
-        modelSnow[m.id] = round1(snowIn);
+        if (indices.reduce((rain, idx) => rain + (modelHourlyRain[m.id]?.[idx] ?? 0), 0) >= 0.1) rainyModels++;
       }
     }
 
@@ -702,27 +785,27 @@ export function buildApexForecast(params: {
         ? tempSnowWeighted / slrWeightTotal
         : (tempHighF + tempLowF) / 2;
 
-    const snowMinIn =
-      validModelTotals.length > 0 ? Math.min(...validModelTotals) : round1(snowIn * 0.7);
-    const snowMaxIn =
-      validModelTotals.length > 0 ? Math.max(...validModelTotals) : round1(snowIn * 1.3);
+    const range = modelRange(validModelTotals, snowIn);
 
-    dailyPoints.push({
+    return {
       date,
       dayName: getDayName(date),
       snowIn: round1(snowIn),
-      snowMinIn: round1(snowMinIn),
-      snowMaxIn: round1(snowMaxIn),
+      snowMinIn: range.min,
+      snowMaxIn: range.max,
+      earlySnowIn: round1(earlySnowIn),
       amSnowIn: round1(amSnowIn),
       pmSnowIn: round1(pmSnowIn),
-      nightSnowIn: round1(nightSnowIn),
+      eveningSnowIn: round1(eveningSnowIn),
       rainIn: Math.round(rainIn * 100) / 100,
+      rainyModels,
       precipIn: Math.round(precipIn * 100) / 100,
       tempHighF: Math.round(tempHighF),
       tempLowF: Math.round(tempLowF),
       windMaxMph: Math.round(windMaxMph),
       windGustMaxMph: Math.round(windGustMaxMph),
-      snowLevelAvgFt: Math.round(snowLevelSum / indices.length),
+      snowLevelAvgFt: Math.round(precipIn >= 0.01 ? wetLevelSum / precipIn : snowLevelSum / indices.length),
+      rainLevelFt: rainIn >= 0.01 ? Math.round(rainLevelSum / rainIn) : null,
       avgSlr: round1(avgSlr),
       powderQuality: computePowderQuality({
         snowIn,
@@ -734,11 +817,26 @@ export function buildApexForecast(params: {
       confidence: computeConfidence(validModelTotals),
       weatherCode: worstCode,
       modelSnow,
-    });
+    };
+  };
+
+  for (const [date, indices] of dayIndicesMap.entries()) {
+    if (date < today) continue;
+    // Stop at the first day with missing hours, so totals never skip over a day.
+    const day = indices.length < 23 ? null : summarizeHours(date, indices);
+    if (!day) break;
+    dailyPoints.push(day);
   }
 
-  const sumRange = (arr: number[], days: number) =>
-    round1(arr.slice(0, days).reduce((a, b) => a + b, 0));
+  if (dailyPoints.length === 0) throw new Error('No weather model has complete data for today');
+
+  // Totals ahead must not include snow that has already fallen today. Null in the last hour of the day.
+  const todayLeft = summarizeHours(today, dayIndicesMap.get(today)!.filter((i) => i > nowIndex));
+
+  const sumRange = (arr: (number | null)[], days: number) => {
+    const sum = completeSum(arr.slice(0, days), days);
+    return sum == null ? null : round1(sum);
+  };
 
   const activeModels = profileModels.filter((m) =>
     modelHourlySnow[m.id].some((v) => Number.isFinite(v))
@@ -746,7 +844,10 @@ export function buildApexForecast(params: {
   const hasNbm = activeModels.some((m) => m.id === 'ncep_nbm_conus');
 
   const apexMeta =
-    profile === 'europe'
+    profile === 'europe' && !activeModels.some((m) => m.id === 'meteoswiss_icon_seamless')
+      ? // ICON-CH ends a little beyond the Alps. The French and German series are global models further out.
+        { name: 'APEX Blend (Europe)', description: 'Météo-France + DWD ICON + Euro + GFS multi-model wet-bulb blend' }
+      : profile === 'europe'
       ? {
           name: 'APEX Blend (Alpine High-Res)',
           description: 'MeteoSwiss ICON-CH (1–2km) + Météo-France AROME + DWD ICON-D2 + Euro + GFS',
@@ -766,7 +867,8 @@ export function buildApexForecast(params: {
           description: 'ECMWF (Euro) + GFS, GEM & ICON multi-model wet-bulb blend',
         };
 
-  const apexDaily = dailyPoints.map((d) => d.snowIn);
+  // From the current hour on, so the first value is what is left of today.
+  const apexDaily = dailyPoints.map((d, i) => (i > 0 ? d.snowIn : todayLeft?.snowIn ?? 0));
   const modelSummaries: ModelSummary[] = [
     {
       id: 'apex',
@@ -781,7 +883,9 @@ export function buildApexForecast(params: {
       dailySnow: apexDaily,
     },
     ...(activeModels.length > 0 ? activeModels : profileModels).map((m) => {
-      const dailySnow = dailyPoints.map((d) => d.modelSnow[m.id]);
+      const dailySnow = dailyPoints.map((d, i) =>
+        i > 0 || d.modelSnow[m.id] === undefined ? d.modelSnow[m.id] ?? null : todayLeft?.modelSnow[m.id] ?? 0
+      );
       return {
         id: m.id,
         name: m.name,
@@ -797,5 +901,5 @@ export function buildApexForecast(params: {
     }),
   ];
 
-  return { hourlyPoints, dailyPoints, modelSummaries };
+  return { hourlyPoints, nowIndex: nowIndex - first, dailyPoints, todayLeft, modelSummaries };
 }

@@ -1,5 +1,10 @@
 @import "tailwindcss";
-@import "leaflet/dist/leaflet.css";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+/* Lighter than Tailwind's, so small gray text reaches 4.5:1 on the dark cards. */
+@theme {
+  --color-slate-500: #8391a7;
+}
 
 @layer base {
   html,
@@ -50,52 +55,72 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* Leaflet dark styling tweaks */
-.leaflet-container {
+/* MapLibre GL dark alpine styling */
+.maplibregl-map {
   background: #0b1222;
   font-family: 'Inter', sans-serif;
 }
 
-.leaflet-popup-content-wrapper {
-  background: #0f172a;
-  color: #f1f5f9;
-  border: 1px solid #334155;
-  border-radius: 12px;
-  box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.7);
+/* Above the radar bar and the legends. */
+.maplibregl-popup {
+  z-index: 30;
 }
 
-.leaflet-popup-tip {
-  background: #0f172a;
+.maplibregl-popup-content {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #334155 !important;
+  border-radius: 14px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.75) !important;
 }
 
-.leaflet-popup-close-button {
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+  border-top-color: #0f172a !important;
+}
+.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+  border-bottom-color: #0f172a !important;
+}
+.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: #0f172a !important;
+}
+.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: #0f172a !important;
+}
+
+.maplibregl-popup-close-button {
   color: #94a3b8 !important;
-  width: 28px !important;
-  height: 28px !important;
   font-size: 18px !important;
-  line-height: 26px !important;
+  padding: 4px 8px !important;
 }
 
-.leaflet-control-attribution {
+.maplibregl-popup-close-button:hover {
+  color: #fff !important;
+  background: transparent !important;
+}
+
+.maplibregl-ctrl-group {
+  background: rgba(15, 23, 42, 0.92) !important;
+  border: 1px solid #334155 !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid #334155 !important;
+}
+
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+
+.maplibregl-ctrl-attrib {
   background: rgba(2, 6, 23, 0.78) !important;
   color: #94a3b8 !important;
-  font-size: 9px !important;
-  padding: 2px 6px !important;
+  font-size: 9.5px !important;
 }
 
-.leaflet-control-attribution a {
+.maplibregl-ctrl-attrib a {
   color: #38bdf8 !important;
-}
-
-.leaflet-bar a {
-  background-color: rgba(15, 23, 42, 0.92) !important;
-  color: #e2e8f0 !important;
-  border-color: #334155 !important;
-}
-
-.leaflet-bar a:hover {
-  background-color: #1e293b !important;
-  color: #fff !important;
 }
 
 /* Custom sleek scrollbars (desktop) */

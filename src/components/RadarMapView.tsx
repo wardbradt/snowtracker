@@ -1,13 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
+import { darkCanvas } from '../utils/basemap.ts';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import type { FeatureCollection, Geometry } from 'geojson';
 import {
+  Box,
+  CloudSnow,
   Crosshair,
   Layers,
+  Map as MapIcon,
+  Mountain,
   Pause,
   Play,
   Radio,
   ShieldAlert,
   Snowflake,
+  Triangle,
 } from 'lucide-react';
 import type {
   AvalancheZone,
@@ -16,189 +23,261 @@ import type {
   ResortLeaderboardItem,
 } from '../../shared/types.ts';
 import { getPointElevation } from '../api.ts';
-import { formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
+import { html, webLink } from '../utils/html.ts';
+import { describeAge, formatClock, formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
+import { currentRating, readableOn } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
+import { ensureMapProtocols, RADAR_TILE_SIZE } from '../utils/mapProtocols.ts';
+import { inDrawingOrder, MAP_REGIONS, pinAmount, type MapMetric } from '../utils/mapPins.ts';
+import { NOAA_TILE_SIZE, snowDepthTiles, wpcTiles, type WpcDay } from '../utils/noaaLayers.ts';
+import { useExpiredCount, useNow } from '../utils/useNow.ts';
+import { MapLayerNotice, useFailedSources, useLayerLoading } from './MapLayerNotice.tsx';
+import { baseDepthColor, OverlayKeys, PinScale } from './MapKeys.tsx';
+import { SLOPE_MIN_ZOOM, SlopeLegend } from './SlopeLegend.tsx';
 
-type MapMetric = 'snow5d' | 'snow24h' | 'snow10d' | 'snotelDepth';
+const pinColor = (amount: number, metric: MapMetric) =>
+  metric === 'snotelDepth' ? baseDepthColor(amount) : snowHeatColor(amount);
 
-const CARTO_API_KEY = import.meta.env.VITE_CARTO_API_KEY || '';
+type BasemapStyle = 'dark' | 'satellite' | 'topo';
 
-// RainViewer's Universal Blue ramp anchors (dBZ low -> high)
-const RV_STOPS: readonly [number, number, number, number][] = [
-  [0x70, 0x6a, 0x58, 0.04], // muddy trace edge
-  [0xb8, 0xa8, 0x78, 0.12], // light beige
-  [0xd8, 0xc8, 0x90, 0.20], // pale khaki
-  [0x88, 0xd8, 0xe8, 0.32], // light icy cyan
-  [0x18, 0xa8, 0xe0, 0.44], // moderate sky blue
-  [0x00, 0x68, 0xa0, 0.56], // deeper blue
-  [0x00, 0x3c, 0x68, 0.66], // dark navy
-  [0xf8, 0xe0, 0x00, 0.76], // yellow heavy
-  [0xf8, 0x80, 0x00, 0.86], // orange very heavy
-  [0xd8, 0x18, 0x00, 0.94], // red intense
-  [0xe8, 0x60, 0xe8, 1.00], // magenta extreme
-];
-
-// Clean Apple Weather / OpenSnow-inspired Alpine dark-mode palette:
-// [t, r, g, b, alphaMultiplier]
-const ALPINE_RAMP: readonly [number, number, number, number, number][] = [
-  [0.00, 0x38, 0xbd, 0xf8, 0.00], // fade out muddy virga/noise
-  [0.14, 0x7d, 0xd3, 0xfc, 0.26], // whisper-light ice mist
-  [0.30, 0x38, 0xbd, 0xf8, 0.56], // crisp glacial sky
-  [0.48, 0x0e, 0xa5, 0xe9, 0.74], // steady alpine snow/rain
-  [0.64, 0x3b, 0x82, 0xf6, 0.84], // solid storm cobalt
-  [0.77, 0x63, 0x66, 0xf1, 0.90], // heavy indigo
-  [0.88, 0xa8, 0x55, 0xf7, 0.95], // intense violet
-  [1.00, 0xf4, 0x72, 0xb6, 0.98], // extreme core rose-magenta
-];
-
-function classifyRainViewerPixel(r: number, g: number, b: number): number {
-  let bestDist = Infinity;
-  let bestT = 0;
-
-  for (let i = 0; i < RV_STOPS.length - 1; i++) {
-    const [r0, g0, b0, t0] = RV_STOPS[i];
-    const [r1, g1, b1, t1] = RV_STOPS[i + 1];
-    const dr = r1 - r0;
-    const dg = g1 - g0;
-    const db = b1 - b0;
-    const lenSq = dr * dr + dg * dg + db * db;
-    let u = lenSq > 0 ? ((r - r0) * dr + (g - g0) * dg + (b - b0) * db) / lenSq : 0;
-    if (u < 0) u = 0;
-    else if (u > 1) u = 1;
-    const pr = r0 + dr * u - r;
-    const pg = g0 + dg * u - g;
-    const pb = b0 + db * u - b;
-    const dist = pr * pr + pg * pg + pb * pb;
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestT = t0 + (t1 - t0) * u;
-    }
-  }
-  return bestT;
-}
-
-function sampleAlpineRamp(t: number): [number, number, number, number] {
-  if (t <= ALPINE_RAMP[0][0]) {
-    return [ALPINE_RAMP[0][1], ALPINE_RAMP[0][2], ALPINE_RAMP[0][3], ALPINE_RAMP[0][4]];
-  }
-  for (let i = 0; i < ALPINE_RAMP.length - 1; i++) {
-    const a = ALPINE_RAMP[i];
-    const b = ALPINE_RAMP[i + 1];
-    if (t <= b[0]) {
-      const f = (t - a[0]) / Math.max(1e-6, b[0] - a[0]);
-      return [
-        Math.round(a[1] + (b[1] - a[1]) * f),
-        Math.round(a[2] + (b[2] - a[2]) * f),
-        Math.round(a[3] + (b[3] - a[3]) * f),
-        a[4] + (b[4] - a[4]) * f,
-      ];
-    }
-  }
-  const last = ALPINE_RAMP[ALPINE_RAMP.length - 1];
-  return [last[1], last[2], last[3], last[4]];
-}
-
-const RADAR_MAX_NATIVE_ZOOM = 7;
-
-function createAlpineRadarLayer(tileUrlTemplate: string, initialOpacity: number): L.GridLayer {
-  const AlpineGridLayer = L.GridLayer.extend({
-    createTile(coords: L.Coords, done: L.DoneCallback) {
-      const tile = document.createElement('canvas');
-      const size = this.getTileSize();
-      tile.width = size.x;
-      tile.height = size.y;
-
-      const z = coords.z;
-      const srcZ = Math.min(z, RADAR_MAX_NATIVE_ZOOM);
-      const scale = Math.pow(2, z - srcZ);
-      const srcX = Math.floor(coords.x / scale);
-      const srcY = Math.floor(coords.y / scale);
-      const maxTile = Math.pow(2, srcZ);
-      const wrappedX = ((srcX % maxTile) + maxTile) % maxTile;
-
-      if (srcY < 0 || srcY >= maxTile) {
-        setTimeout(() => done(undefined, tile), 0);
-        return tile;
-      }
-
-      const url = tileUrlTemplate
-        .replace('{z}', String(srcZ))
-        .replace('{x}', String(wrappedX))
-        .replace('{y}', String(srcY));
-
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        try {
-          const ctx = tile.getContext('2d');
-          if (!ctx) {
-            done(undefined, tile);
-            return;
-          }
-
-          // Crop sub-region when zoomed past native max zoom 7
-          const subW = img.width / scale;
-          const subH = img.height / scale;
-          const subX = (coords.x - srcX * scale) * subW;
-          const subY = (coords.y - srcY * scale) * subH;
-
-          // Draw raw RainViewer pixels to scratch canvas
-          const scratch = document.createElement('canvas');
-          scratch.width = size.x;
-          scratch.height = size.y;
-          const sctx = scratch.getContext('2d', { willReadFrequently: true });
-          if (!sctx) {
-            done(undefined, tile);
-            return;
-          }
-          sctx.drawImage(img, subX, subY, subW, subH, 0, 0, size.x, size.y);
-
-          const imgData = sctx.getImageData(0, 0, size.x, size.y);
-          const d = imgData.data;
-          for (let i = 0; i < d.length; i += 4) {
-            const a = d[i + 3];
-            if (a < 12) {
-              d[i + 3] = 0;
-              continue;
-            }
-            const t = classifyRainViewerPixel(d[i], d[i + 1], d[i + 2]);
-            const [nr, ng, nb, na] = sampleAlpineRamp(t);
-            d[i] = nr;
-            d[i + 1] = ng;
-            d[i + 2] = nb;
-            d[i + 3] = Math.round(a * na);
-          }
-          sctx.putImageData(imgData, 0, 0);
-
-          // Soft atmospheric anti-alias pass so precipitation looks smooth instead of pixelated
-          ctx.filter = 'blur(0.75px)';
-          ctx.drawImage(scratch, 0, 0);
-          ctx.filter = 'none';
-        } catch {
-          // Ignore tainted canvas errors if any
-        }
-        done(undefined, tile);
-      };
-      img.onerror = () => {
-        done(undefined, tile);
-      };
-      img.src = url;
-      return tile;
+function buildInitialMapStyle(): maplibregl.StyleSpecification {
+  return {
+    version: 8,
+    sources: {
+      'base-dark': darkCanvas('Base'),
+      'base-satellite': {
+        type: 'raster',
+        tiles: [
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        ],
+        tileSize: 256,
+        maxzoom: 18,
+        attribution: '&copy; Esri World Imagery',
+      },
+      'base-labels': darkCanvas('Reference'),
+      'base-topo': {
+        type: 'raster',
+        tiles: [
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        ],
+        tileSize: 256,
+        maxzoom: 18,
+        attribution: '&copy; Esri World Topo',
+      },
+      'aws-terrarium': {
+        type: 'raster-dem',
+        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+        tileSize: 256,
+        maxzoom: 14,
+        encoding: 'terrarium',
+      },
+      'slope-angle': {
+        type: 'raster',
+        tiles: ['slope-angle://{z}/{x}/{y}'],
+        tileSize: 256,
+        minzoom: 8,
+        // The elevation tiles end here. MapLibre enlarges the finished colors beyond it.
+        maxzoom: 14,
+      },
+      'ski-pistes': {
+        type: 'raster',
+        tiles: ['https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'],
+        tileSize: 256,
+        minzoom: 9,
+        maxzoom: 18,
+        attribution: '&copy; OpenSnowMap',
+      },
+      'nohrsc-depth': {
+        type: 'raster',
+        tiles: [snowDepthTiles],
+        tileSize: NOAA_TILE_SIZE,
+        maxzoom: 14,
+        attribution: 'NOAA NOHRSC',
+      },
+      'wpc-snow-day1': {
+        type: 'raster',
+        tiles: [wpcTiles(1)],
+        tileSize: NOAA_TILE_SIZE,
+        maxzoom: 12,
+        attribution: 'NOAA WPC',
+      },
+      'wpc-snow-day2': {
+        type: 'raster',
+        tiles: [wpcTiles(2)],
+        tileSize: NOAA_TILE_SIZE,
+        maxzoom: 12,
+      },
+      'wpc-snow-day3': {
+        type: 'raster',
+        tiles: [wpcTiles(3)],
+        tileSize: NOAA_TILE_SIZE,
+        maxzoom: 12,
+      },
+      'avalanche-zones': {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      },
+      'resort-snow': {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      },
     },
-  });
+    layers: [
+      { id: 'layer-base-dark', type: 'raster', source: 'base-dark', layout: { visibility: 'visible' } },
+      { id: 'layer-base-satellite', type: 'raster', source: 'base-satellite', layout: { visibility: 'none' } },
+      { id: 'layer-base-topo', type: 'raster', source: 'base-topo', layout: { visibility: 'none' } },
+      {
+        id: 'layer-hillshade',
+        type: 'hillshade',
+        source: 'aws-terrarium',
+        layout: { visibility: 'visible' },
+        paint: {
+          'hillshade-shadow-color': '#020617',
+          'hillshade-highlight-color': '#38bdf8',
+          'hillshade-exaggeration': 0.25,
+        },
+      },
+      {
+        // One spot per resort in the color of its pin. A heatmap adds up neighbors, so five resorts with 5" looked like 25".
+        id: 'layer-resort-snow',
+        type: 'circle',
+        source: 'resort-snow',
+        layout: { visibility: 'none', 'circle-sort-key': ['get', 'amount'] },
+        paint: {
+          'circle-color': ['get', 'color'],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 16, 5, 40, 8, 72, 11, 95],
+          'circle-blur': 0.6,
+          'circle-opacity': 0.6,
+        },
+      },
+      {
+        id: 'layer-nohrsc-depth',
+        type: 'raster',
+        source: 'nohrsc-depth',
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': 0.65 },
+      },
+      {
+        id: 'layer-wpc-day1',
+        type: 'raster',
+        source: 'wpc-snow-day1',
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': 0.68 },
+      },
+      {
+        id: 'layer-wpc-day2',
+        type: 'raster',
+        source: 'wpc-snow-day2',
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': 0.68 },
+      },
+      {
+        id: 'layer-wpc-day3',
+        type: 'raster',
+        source: 'wpc-snow-day3',
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': 0.68 },
+      },
+      {
+        id: 'layer-slope-angle',
+        type: 'raster',
+        source: 'slope-angle',
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': 0.72 },
+      },
+      {
+        id: 'layer-avy-fill',
+        type: 'fill',
+        source: 'avalanche-zones',
+        layout: { visibility: 'visible' },
+        paint: {
+          'fill-color': ['get', 'color'],
+          'fill-opacity': ['case', ['>=', ['get', 'dangerLevel'], 3], 0.36, 0.22],
+        },
+      },
+      {
+        id: 'layer-avy-line',
+        type: 'line',
+        source: 'avalanche-zones',
+        layout: { visibility: 'visible' },
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 1.5,
+          'line-opacity': 0.85,
+        },
+      },
+      {
+        id: 'layer-ski-pistes',
+        type: 'raster',
+        source: 'ski-pistes',
+        layout: { visibility: 'visible' },
+        paint: { 'raster-opacity': 0.9 },
+      },
+      {
+        id: 'layer-base-labels',
+        type: 'raster',
+        source: 'base-labels',
+        layout: { visibility: 'visible' },
+        paint: { 'raster-opacity': 0.9 },
+      },
+    ],
+  };
+}
 
-  return new (AlpineGridLayer as unknown as new (opts: L.GridLayerOptions) => L.GridLayer)({
-    opacity: initialOpacity,
-    zIndex: 250,
-    maxZoom: 19,
-    tileSize: 256,
+const radarSourceId = (time: number) => `radar-frame-${time}`;
+
+/** Kept while the app is open, so that Back from a forecast returns to the same place. */
+const lastView: { center: [number, number]; zoom: number; metric: MapMetric } = {
+  center: [-110.5, 42.2],
+  zoom: 4.5,
+  metric: 'snow5d',
+};
+
+/** On a phone the map is not much larger than a popup. Moves the map when part of it would be cut off. */
+function keepInView(map: maplibregl.Map, popup: maplibregl.Popup): maplibregl.Popup {
+  popup.on('open', () => {
+    const container = map.getContainer();
+    // The popup takes the focus when it opens, and the browser scrolls the map to it.
+    container.scrollTo(0, 0);
+    // The arrow is there now and makes the popup higher, so MapLibre may want it on the other side of the pin.
+    popup.setMaxWidth(popup.options.maxWidth!);
+    const fit = (triesLeft: number) => {
+      if (!popup.isOpen()) return;
+      const box = popup.getElement().getBoundingClientRect();
+      const view = container.getBoundingClientRect();
+      const over = (px: number) => (px > 0 ? px + 8 : 0);
+      const right = over(box.right - view.right) - over(view.left - box.left);
+      const down = over(box.bottom - view.bottom);
+      if (!right && !down) return;
+      map.panBy([right, down], { duration: 250 });
+      // The popup can change to the other side of its pin while the map moves.
+      if (triesLeft > 0) map.once('moveend', () => fit(triesLeft - 1));
+    };
+    fit(2);
   });
+  return popup;
+}
+
+const frameTime = (frame: RadarFrame) =>
+  new Date(frame.time * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** True once `value` has been true for a while, so that short waits do not flicker. */
+function useLasting(value: boolean, ms: number): boolean {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!value) return setLasting(false);
+    const id = setTimeout(() => setLasting(true), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return value && lasting;
 }
 
 interface RadarMapViewProps {
   leaderboard: ResortLeaderboardItem[];
   avalancheZones: AvalancheZone[];
+  avalancheProblem: string | null;
   radarFrames: RadarFrame[];
+  radarFailed: boolean;
   onSelectResort: (resortId: string) => void;
   onSelectCustomLocation: (loc: CustomLocationResult) => void;
 }
@@ -206,16 +285,17 @@ interface RadarMapViewProps {
 export const RadarMapView: React.FC<RadarMapViewProps> = ({
   leaderboard,
   avalancheZones,
+  avalancheProblem,
   radarFrames,
+  radarFailed,
   onSelectResort,
   onSelectCustomLocation,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const resortLayerRef = useRef<L.LayerGroup | null>(null);
-  const avyLayerRef = useRef<L.LayerGroup | null>(null);
-  const customPinLayerRef = useRef<L.LayerGroup | null>(null);
-  const radarLayersRef = useRef<Map<string, L.GridLayer>>(new Map());
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const resortMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const customPinMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const radarLayerIdsRef = useRef<Map<string, string>>(new Map());
   const onSelectResortRef = useRef(onSelectResort);
   onSelectResortRef.current = onSelectResort;
   const onSelectCustomRef = useRef(onSelectCustomLocation);
@@ -224,97 +304,142 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   const { units } = useUnits();
   const unitsRef = useRef(units);
   unitsRef.current = units;
-  const [metric, setMetric] = useState<MapMetric>('snow5d');
+
+  const [metric, setMetric] = useState<MapMetric>(lastView.metric);
+  const isForecast = metric.startsWith('snow');
+  const [basemap, setBasemap] = useState<BasemapStyle>('dark');
+  const [terrain3d, setTerrain3d] = useState(false);
   const [showRadar, setShowRadar] = useState(true);
+  const [showForecastSnow, setShowForecastSnow] = useState(false);
+  const [wpcDay, setWpcDay] = useState<WpcDay>(1);
+  const [showSnowDepth, setShowSnowDepth] = useState(false);
+  const [showPistes, setShowPistes] = useState(true);
+  const [showSlopeAngle, setShowSlopeAngle] = useState(false);
   const [showAvalanche, setShowAvalanche] = useState(true);
   const [pinDropMode, setPinDropMode] = useState(false);
   const pinDropModeRef = useRef(pinDropMode);
   pinDropModeRef.current = pinDropMode;
   const [playing, setPlaying] = useState(false);
-  const [frameIdx, setFrameIdx] = useState(0);
+  // Null stands for the newest frame.
+  const [chosenIdx, setChosenIdx] = useState<number | null>(null);
+  const frameIdx = chosenIdx ?? Math.max(0, radarFrames.length - 1);
+  // The frame on the map. It stays there, with its time, until the chosen one has loaded.
+  const [shownFrame, setShownFrame] = useState<RadarFrame | null>(null);
+  const [mapReady, setMapReady] = useState(false);
 
-  // Default to latest radar frame once loaded
+  // Animate radar timeline. The next frame waits until the current one is on the map.
+  const chosenUrl = radarFrames[frameIdx]?.tileUrl;
+  const frameIsShown = shownFrame !== null && shownFrame.tileUrl === chosenUrl;
   useEffect(() => {
-    if (radarFrames.length > 0) {
-      setFrameIdx(radarFrames.length - 1);
-    }
-  }, [radarFrames.length]);
+    if (!playing || !frameIsShown) return;
+    const id = setTimeout(() => setChosenIdx((frameIdx + 1) % radarFrames.length), 700);
+    return () => clearTimeout(id);
+  }, [playing, frameIsShown, frameIdx, radarFrames.length]);
 
-  // Animate radar timeline
-  useEffect(() => {
-    if (!playing || radarFrames.length === 0) return;
-    const id = setInterval(() => {
-      setFrameIdx((prev) => (prev + 1) % radarFrames.length);
-    }, 650);
-    return () => clearInterval(id);
-  }, [playing, radarFrames.length]);
+  // Build Avalanche GeoJSON FeatureCollection
+  const now = useNow();
+  const expiredCount = useExpiredCount(avalancheZones);
+  const avyGeoJson = useMemo<FeatureCollection>(() => {
+    const features = avalancheZones
+      .filter((z) => Boolean(z.geometry))
+      .map((z) => {
+        const rating = currentRating(z, z.endDate);
+        return {
+          type: 'Feature' as const,
+          properties: {
+            id: z.id,
+            name: z.name,
+            center: z.center,
+            danger: rating.label,
+            dangerLevel: rating.level,
+            color: rating.color,
+            textColor: rating.textColor,
+            dates: z.endDate ? `${rating.expired ? 'Expired' : 'Expires'} ${formatClock(z.endDate)}` : '',
+            travelAdvice: (!rating.expired && z.travelAdvice) || '',
+            link: z.link,
+          },
+          geometry: z.geometry as Geometry,
+        };
+      });
+    return { type: 'FeatureCollection', features };
+  }, [avalancheZones, expiredCount]);
 
-  // Initialize Leaflet map once
+  const resortSnow = useMemo<FeatureCollection>(() => {
+    const features = leaderboard.flatMap((item) => {
+      const amount = pinAmount(item, metric);
+      if (amount === null || amount < 0.5) return [];
+      return {
+        type: 'Feature' as const,
+        properties: { amount, color: pinColor(amount, metric) },
+        geometry: { type: 'Point' as const, coordinates: [item.resort.lon, item.resort.lat] },
+      };
+    });
+    return { type: 'FeatureCollection', features };
+  }, [leaderboard, metric]);
+
+  // Initialize MapLibre GL map once
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container || mapRef.current) return;
 
-    const map = L.map(container, {
-      center: [42.2, -110.5],
-      zoom: 5,
-      minZoom: 3,
-      maxZoom: 19,
-      zoomControl: true,
+    ensureMapProtocols();
+
+    const map = new maplibregl.Map({
+      container,
+      style: buildInitialMapStyle(),
+      center: lastView.center,
+      zoom: lastView.zoom,
+      minZoom: 2,
+      maxZoom: 18,
+      pitch: 0,
+      maxPitch: 75,
     });
 
-    const cartoUrl = CARTO_API_KEY
-      ? `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(
-          CARTO_API_KEY
-        )}`
-      : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+    map.addControl(
+      new maplibregl.NavigationControl({ visualizePitch: true }),
+      'top-left'
+    );
 
-    L.tileLayer(
-      cartoUrl,
-      {
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> | Radar: RainViewer | Avy: Avalanche.org',
-        subdomains: 'abcd',
-        maxZoom: 19,
-      }
-    ).addTo(map);
+    const dropForecastPin = async (clicked: maplibregl.LngLat) => {
+      customPinMarkerRef.current?.remove();
+      // Zoomed far out, the map repeats and longitudes run past 180°.
+      const lngLat = clicked.wrap();
 
-    avyLayerRef.current = L.layerGroup().addTo(map);
-    resortLayerRef.current = L.layerGroup().addTo(map);
-    customPinLayerRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
+      const lat = Math.round(lngLat.lat * 10000) / 10000;
+      const lon = Math.round(lngLat.lng * 10000) / 10000;
 
-    const dropForecastPin = async (latlng: L.LatLng) => {
-      const group = customPinLayerRef.current;
-      if (!group) return;
-      group.clearLayers();
+      const el = document.createElement('div');
+      el.style.cssText =
+        'width:18px;height:18px;border-radius:999px;background:#22d3ee;border:3px solid #020617;box-shadow:0 0 0 5px rgba(34,211,238,0.35),0 4px 12px rgba(0,0,0,0.65);cursor:pointer;';
 
-      const lat = Math.round(latlng.lat * 10000) / 10000;
-      const lon = Math.round(latlng.lng * 10000) / 10000;
+      el.role = 'button';
+      el.ariaLabel = 'Forecast pin';
 
-      const pinIcon = L.divIcon({
-        className: 'custom-pin-marker',
-        html: `<div style="width:18px;height:18px;border-radius:999px;background:#22d3ee;border:3px solid #020617;box-shadow:0 0 0 4px rgba(34,211,238,0.35),0 4px 12px rgba(0,0,0,0.6);transform:translate(-50%,-50%);"></div>`,
-        iconSize: [0, 0],
-        popupAnchor: [0, -12],
-      });
+      const popup = keepInView(map, new maplibregl.Popup({ offset: 14, maxWidth: '250px' }));
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([lon, lat])
+        // In this order, or MapLibre drops the popup's key listener.
+        .addTo(map)
+        .setPopup(popup);
+      customPinMarkerRef.current = marker;
 
-      const marker = L.marker([lat, lon], { icon: pinIcon }).addTo(group);
-
-      const renderPopup = (elevFt: number | null) => {
-        const popupEl = document.createElement('div');
-        popupEl.style.minWidth = '210px';
+      const renderPopup = (elevFt: number | null, failed = false) => {
+        const box = document.createElement('div');
+        box.style.minWidth = '200px';
         const elevLabel =
           elevFt !== null
             ? formatElevation(elevFt, unitsRef.current)
-            : 'Looking up elevation...';
+            : failed
+            ? 'could not be loaded'
+            : 'looking up...';
 
-        popupEl.innerHTML = `
+        box.innerHTML = `
           <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:#22d3ee;font-weight:700">Forecast Anywhere Pin</div>
           <div style="font-size:13px;font-weight:800;color:#fff;margin-top:2px;font-family:'JetBrains Mono',monospace">${lat.toFixed(3)}°, ${lon.toFixed(3)}°</div>
           <div style="font-size:11px;color:#cbd5e1;margin-top:4px">DEM Elevation: <strong style="color:#38bdf8">${elevLabel}</strong></div>
         `;
 
-        if (elevFt !== null) {
+        if (elevFt !== null || failed) {
           const btn = document.createElement('button');
           btn.textContent = 'Forecast This Peak →';
           btn.style.cssText =
@@ -324,234 +449,429 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
               id: `pin-${lat.toFixed(3)}-${lon.toFixed(3)}`,
               name: `Pin ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`,
               country: 'Custom',
-              countryCode: 'US',
+              countryCode: '',
               lat,
               lon,
               elevationFt: elevFt,
             });
           };
-          popupEl.appendChild(btn);
+          box.appendChild(btn);
         }
-        marker.bindPopup(popupEl, { maxWidth: 250 }).openPopup();
+        popup.setDOMContent(box);
       };
 
       renderPopup(null);
+      marker.togglePopup();
       try {
         const elevFt = await getPointElevation(lat, lon);
         renderPopup(elevFt);
       } catch {
-        renderPopup(8000);
+        // The forecast looks the elevation up again.
+        renderPopup(null, true);
       }
     };
 
-    map.on('click', (e: L.LeafletMouseEvent) => {
-      if (pinDropModeRef.current) {
-        dropForecastPin(e.latlng);
-      }
+    // Not `load`, which waits for every tile, so one slow tile server would hold back pins and avalanche zones.
+    // It comes again after the browser took the map's graphics away, as phones do with pages in the background.
+    map.on('style.load', () => {
+      mapRef.current = map;
+      setMapReady(true);
     });
-    map.on('contextmenu', (e: L.LeafletMouseEvent) => {
-      dropForecastPin(e.latlng);
+    // Until then the map has no layers, and changing one throws. Effects of the last render may still be due, so the ref goes at once.
+    map.on('webglcontextlost', () => {
+      mapRef.current = null;
+      setMapReady(false);
     });
 
+    // A tap on a pin also counts as a tap on the map under it. The pin opens its own popup.
+    const onPin = (e: maplibregl.MapMouseEvent) =>
+      (e.originalEvent.target as Element).closest('.maplibregl-marker') !== null;
+
+    // Click avalanche zone popup (unless in pin-drop mode)
+    map.on('click', 'layer-avy-fill', (e) => {
+      if (pinDropModeRef.current || onPin(e)) return;
+      const feat = e.features?.[0];
+      if (!feat?.properties) return;
+      const p = feat.properties as Record<string, string | number>;
+      const content = html`
+        <div style="min-width:210px">
+          <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;font-weight:700">${p.center}</div>
+          <div style="font-size:14px;font-weight:700;color:#fff;margin-top:2px">${p.name}</div>
+          <div style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;text-transform:uppercase;background:${p.color};color:${p.textColor}">
+            ${p.danger}
+          </div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:4px">${p.dates}</div>
+          <p style="font-size:11.5px;color:#cbd5e1;margin-top:8px;line-height:1.4">${String(p.travelAdvice || 'Check official avalanche forecast before entering backcountry terrain.').slice(0, 220)}</p>
+          <a href="${webLink(p.link)}" target="_blank" rel="noreferrer" style="display:inline-block;margin-top:6px;font-size:12px;color:#38bdf8;font-weight:600">
+            Official Bulletin →
+          </a>
+        </div>
+      `;
+      keepInView(map, new maplibregl.Popup({ maxWidth: '280px' }))
+        .setLngLat(e.lngLat)
+        .setHTML(content)
+        .addTo(map);
+    });
+
+    map.on('mouseenter', 'layer-avy-fill', () => {
+      if (!pinDropModeRef.current) map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mouseleave', 'layer-avy-fill', () => {
+      map.getCanvas().style.cursor = pinDropModeRef.current ? 'crosshair' : '';
+    });
+
+    map.on('click', (e) => {
+      if (pinDropModeRef.current && !onPin(e)) {
+        dropForecastPin(e.lngLat);
+      }
+    });
+
+    map.on('contextmenu', (e) => {
+      e.preventDefault();
+      dropForecastPin(e.lngLat);
+    });
+
+    mapRef.current = map;
+
     const resizeObserver = new ResizeObserver(() => {
-      map.invalidateSize();
+      map.resize();
     });
     resizeObserver.observe(container);
 
     return () => {
+      lastView.center = map.getCenter().wrap().toArray();
+      lastView.zoom = map.getZoom();
       resizeObserver.disconnect();
-      radarLayersRef.current.clear();
-      avyLayerRef.current = null;
-      resortLayerRef.current = null;
-      customPinLayerRef.current = null;
+      resortMarkersRef.current.forEach((m) => m.remove());
+      resortMarkersRef.current = [];
+      customPinMarkerRef.current?.remove();
+      radarLayerIdsRef.current.clear();
       map.remove();
       mapRef.current = null;
     };
   }, []);
 
-  // Update Radar Tile Overlay (cached layers per frame for flicker-free animation + maxNativeZoom: 7)
+  // Sync Basemap Style
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !mapReady) return;
+    map.setLayoutProperty('layer-base-dark', 'visibility', basemap === 'dark' ? 'visible' : 'none');
+    map.setLayoutProperty('layer-base-satellite', 'visibility', basemap === 'satellite' ? 'visible' : 'none');
+    map.setLayoutProperty('layer-base-topo', 'visibility', basemap === 'topo' ? 'visible' : 'none');
+    map.setLayoutProperty('layer-base-labels', 'visibility', basemap !== 'topo' ? 'visible' : 'none');
+    map.setLayoutProperty('layer-hillshade', 'visibility', basemap === 'dark' ? 'visible' : 'none');
+  }, [basemap, mapReady]);
 
-    const cache = radarLayersRef.current;
+  // Sync 3D Terrain
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    if (terrain3d) {
+      map.setTerrain({ source: 'aws-terrarium', exaggeration: 1.35 });
+      const tilt = () => {
+        if (map.getPitch() < 30) map.easeTo({ pitch: 56, duration: 750 });
+      };
+      // "3D Trails" is already flying to a resort, with a tilt of its own.
+      if (!map.isMoving()) return tilt();
+      map.once('moveend', tilt);
+      return () => {
+        map.off('moveend', tilt);
+      };
+    } else {
+      map.setTerrain(null);
+      if (map.getPitch() > 0) {
+        map.easeTo({ pitch: 0, bearing: 0, duration: 550 });
+      }
+    }
+  }, [terrain3d, mapReady]);
+
+  // Sync Overlays Visibility
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    map.setLayoutProperty('layer-resort-snow', 'visibility', showForecastSnow ? 'visible' : 'none');
+    map.setLayoutProperty('layer-wpc-day1', 'visibility', showForecastSnow && isForecast && wpcDay === 1 ? 'visible' : 'none');
+    map.setLayoutProperty('layer-wpc-day2', 'visibility', showForecastSnow && isForecast && wpcDay === 2 ? 'visible' : 'none');
+    map.setLayoutProperty('layer-wpc-day3', 'visibility', showForecastSnow && isForecast && wpcDay === 3 ? 'visible' : 'none');
+    map.setLayoutProperty('layer-nohrsc-depth', 'visibility', showSnowDepth ? 'visible' : 'none');
+    map.setLayoutProperty('layer-ski-pistes', 'visibility', showPistes ? 'visible' : 'none');
+    map.setLayoutProperty('layer-slope-angle', 'visibility', showSlopeAngle ? 'visible' : 'none');
+    map.setLayoutProperty('layer-avy-fill', 'visibility', showAvalanche ? 'visible' : 'none');
+    map.setLayoutProperty('layer-avy-line', 'visibility', showAvalanche ? 'visible' : 'none');
+  }, [
+    showForecastSnow,
+    isForecast,
+    wpcDay,
+    showSnowDepth,
+    showPistes,
+    showSlopeAngle,
+    showAvalanche,
+    mapReady,
+  ]);
+
+  // Sync Avalanche GeoJSON source
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const src = map.getSource('avalanche-zones') as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(avyGeoJson);
+  }, [avyGeoJson, mapReady]);
+
+  // Sync the resort spots
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const src = map.getSource('resort-snow') as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(resortSnow);
+  }, [resortSnow, mapReady]);
+
+  // NOAA replaces its pictures under the same address, so an open map has to ask for them again.
+  const noaaVersion = Math.floor(now / 3_600_000);
+  const loadedNoaaVersion = useRef(noaaVersion);
+  const { failed, reload, retry } = useFailedSources(mapRef, mapReady);
+  useEffect(() => {
+    if (!mapReady || loadedNoaaVersion.current === noaaVersion) return;
+    loadedNoaaVersion.current = noaaVersion;
+    reload(['nohrsc-depth', 'wpc-snow-day1', 'wpc-snow-day2', 'wpc-snow-day3']);
+  }, [noaaVersion, mapReady]);
+
+  // Sync Pin-drop cursor
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    map.getCanvas().style.cursor = pinDropMode ? 'crosshair' : '';
+  }, [pinDropMode, mapReady]);
+
+  // Sync Animated Radar Layers via alpine-radar:// protocol
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    const cache = radarLayerIdsRef.current;
     const validUrls = new Set(radarFrames.map((f) => f.tileUrl));
 
-    // Remove stale layers from previous radar frame lists
-    for (const [url, layer] of cache.entries()) {
+    for (const [url, layerId] of cache.entries()) {
       if (!validUrls.has(url)) {
-        map.removeLayer(layer);
+        if (map.getLayer(layerId)) map.removeLayer(layerId);
+        if (map.getSource(layerId)) map.removeSource(layerId);
         cache.delete(url);
       }
     }
+    const shownUrl = shownFrame && cache.has(shownFrame.tileUrl) ? shownFrame.tileUrl : null;
 
-    if (!showRadar || radarFrames.length === 0) {
-      for (const layer of cache.values()) {
-        layer.setOpacity(0);
-      }
+    const active = radarFrames[frameIdx];
+    if (!showRadar || !active) {
+      for (const layerId of cache.values()) map.setLayoutProperty(layerId, 'visibility', 'none');
+      setShownFrame(null);
       return;
     }
 
-    const activeFrameUrl = radarFrames[frameIdx]?.tileUrl;
-    if (!activeFrameUrl) return;
-
-    // Ensure active layer exists (and next frame is pre-warmed when playing)
-    const urlsToEnsure = [activeFrameUrl];
-    if (playing && radarFrames.length > 1) {
-      const nextUrl = radarFrames[(frameIdx + 1) % radarFrames.length]?.tileUrl;
-      if (nextUrl) urlsToEnsure.push(nextUrl);
+    const next = playing ? radarFrames[(frameIdx + 1) % radarFrames.length] : active;
+    for (const { tileUrl, time } of [active, next]) {
+      if (cache.has(tileUrl)) continue;
+      const id = radarSourceId(time);
+      map.addSource(id, {
+        type: 'raster',
+        tiles: [`alpine-radar://{z}/{x}/{y}?tpl=${encodeURIComponent(tileUrl)}`],
+        tileSize: RADAR_TILE_SIZE,
+        maxzoom: 16,
+      });
+      map.addLayer(
+        { id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } },
+        'layer-avy-fill'
+      );
+      cache.set(tileUrl, id);
     }
 
-    for (const url of urlsToEnsure) {
-      if (!cache.has(url)) {
-        const layer = createAlpineRadarLayer(url, 0);
-        layer.addTo(map);
-        cache.set(url, layer);
+    const draw = (visibleUrl: string | null) => {
+      for (const [url, layerId] of cache.entries()) {
+        // The others are turned off. Otherwise every move of the map would load all of them again.
+        const needed = url === visibleUrl || url === active.tileUrl || url === next.tileUrl;
+        map.setLayoutProperty(layerId, 'visibility', needed ? 'visible' : 'none');
+        map.setPaintProperty(layerId, 'raster-opacity', url === visibleUrl ? 0.8 : 0);
       }
-    }
+    };
+    draw(shownUrl);
+    if (shownUrl === active.tileUrl) return;
 
-    for (const [url, layer] of cache.entries()) {
-      layer.setOpacity(url === activeFrameUrl ? 0.78 : 0);
-    }
-  }, [showRadar, frameIdx, radarFrames, playing]);
+    const showWhenLoaded = () => {
+      if (!map.isSourceLoaded(radarSourceId(active.time))) return;
+      draw(active.tileUrl);
+      setShownFrame(active);
+    };
+    // After every tile a frame is drawn. A tile that fails draws none.
+    map.on('render', showWhenLoaded);
+    map.on('error', showWhenLoaded);
+    map.triggerRepaint();
+    return () => {
+      map.off('render', showWhenLoaded);
+      map.off('error', showWhenLoaded);
+    };
+  }, [showRadar, frameIdx, radarFrames, playing, shownFrame, mapReady]);
 
-  // Update Avalanche GeoJSON Layer
+  // Sync Resort Snow Pill Markers
   useEffect(() => {
-    const group = avyLayerRef.current;
-    if (!group) return;
-    group.clearLayers();
-    if (!showAvalanche) return;
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
 
-    for (const z of avalancheZones) {
-      if (!z.geometry) continue;
-      try {
-        const geo = L.geoJSON(z.geometry as GeoJSON.GeoJsonObject, {
-          style: {
-            color: z.color || '#64748b',
-            weight: 1.5,
-            fillColor: z.color || '#64748b',
-            fillOpacity: z.dangerLevel >= 3 ? 0.36 : 0.22,
-          },
-        });
-        geo.bindPopup(`
-          <div style="min-width:210px">
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;font-weight:700">${z.center}</div>
-            <div style="font-size:14px;font-weight:700;color:#fff;margin-top:2px">${z.name}</div>
-            <div style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;text-transform:uppercase;background:${z.color};color:#0f172a">
-              ${z.danger}
-            </div>
-            <p style="font-size:12px;color:#cbd5e1;margin-top:8px;line-height:1.4">${z.travelAdvice || 'Check official avalanche forecast before entering backcountry terrain.'}</p>
-            <a href="${z.link}" target="_blank" rel="noreferrer" style="display:inline-block;margin-top:6px;font-size:12px;color:#38bdf8;font-weight:600">
-              Official Forecast →
-            </a>
-          </div>
-        `);
-        geo.addTo(group);
-      } catch {
-        // skip malformed geometry
-      }
-    }
-  }, [showAvalanche, avalancheZones]);
+    resortMarkersRef.current.forEach((m) => m.remove());
+    resortMarkersRef.current = [];
 
-  // Update Resort Snow Markers
-  useEffect(() => {
-    const group = resortLayerRef.current;
-    if (!group) return;
-    group.clearLayers();
-
-    for (const item of leaderboard) {
-      const val =
-        metric === 'snow24h'
-          ? item.snow24hIn
-          : metric === 'snow10d'
-          ? item.snow10dIn
-          : metric === 'snotelDepth'
-          ? item.snotelDepthIn ?? 0
-          : item.snow5dIn;
+    for (const item of inDrawingOrder(leaderboard, metric)) {
+      const val = pinAmount(item, metric) ?? 0;
 
       const labelText =
-        metric === 'snotelDepth' && item.snotelDepthIn === null
+        pinAmount(item, metric) === null
           ? '—'
           : formatSnow(val, units, true);
 
-      const bg =
-        metric === 'snotelDepth'
-          ? val >= 40
-            ? '#6366f1'
-            : val >= 20
-            ? '#0ea5e9'
-            : '#334155'
-          : snowHeatColor(metric === 'snow24h' ? val * 2.5 : val);
+      const bg = pinColor(val, metric);
 
-      const safeName = item.resort.name.replace(/"/g, '&quot;');
-      const icon = L.divIcon({
-        className: 'snow-pill-marker',
-        html: `<div title="${safeName}: ${labelText}" style="
-          display:inline-flex;align-items:center;gap:4px;
-          background:${bg};color:#fff;font-weight:800;font-size:11px;
-          padding:3px 7px;border-radius:999px;border:1.5px solid rgba(255,255,255,0.65);
-          box-shadow:0 4px 12px rgba(0,0,0,0.55);white-space:nowrap;cursor:pointer;
-          font-family:'JetBrains Mono',monospace;transform:translate(-50%,-50%);
-        ">${labelText}</div>`,
-        iconSize: [0, 0],
-        popupAnchor: [0, -14],
-      });
-
-      const marker = L.marker([item.resort.lat, item.resort.lon], { icon });
+      const el = document.createElement('div');
+      el.title = `${item.resort.name}: ${labelText}`;
+      el.role = 'button';
+      el.ariaLabel = el.title;
+      el.style.cssText = `
+        display:inline-flex;align-items:center;gap:4px;
+        background:${bg};color:${readableOn(bg)};font-weight:800;font-size:11px;
+        padding:3px 7px;border-radius:999px;border:1.5px solid rgba(255,255,255,0.7);
+        box-shadow:0 4px 12px rgba(0,0,0,0.55);white-space:nowrap;cursor:pointer;
+        font-family:'JetBrains Mono',monospace;
+      `;
+      el.textContent = labelText;
 
       const popupEl = document.createElement('div');
-      popupEl.style.minWidth = '210px';
+      popupEl.style.minWidth = '215px';
       popupEl.innerHTML = `
         <div style="font-size:14px;font-weight:800;color:#fff">${item.resort.name}, ${item.resort.state}</div>
         <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">${formatElevation(item.resort.midElevationFt, units)} mid · ${item.resort.pass}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;background:#020617;padding:8px;border-radius:8px;font-family:'JetBrains Mono',monospace">
-          <div><div style="font-size:10px;color:#64748b">24h</div><div style="font-size:13px;font-weight:700;color:#7dd3fc">${formatSnow(item.snow24hIn, units, true)}</div></div>
-          <div><div style="font-size:10px;color:#64748b">5-Day</div><div style="font-size:13px;font-weight:800;color:#22d3ee">${formatSnow(item.snow5dIn, units, true)}</div></div>
-          <div><div style="font-size:10px;color:#64748b">10-Day</div><div style="font-size:13px;font-weight:700;color:#cbd5e1">${formatSnow(item.snow10dIn, units, true)}</div></div>
+          <div><div style="font-size:10px;color:#8391a7">Next 24h</div><div style="font-size:13px;font-weight:700;color:#7dd3fc">${formatSnow(item.snow24hIn, units, true)}</div></div>
+          <div><div style="font-size:10px;color:#8391a7">5-Day</div><div style="font-size:13px;font-weight:800;color:#22d3ee">${formatSnow(item.snow5dIn, units, true)}</div></div>
+          <div><div style="font-size:10px;color:#8391a7">15-Day</div><div style="font-size:13px;font-weight:700;color:#fbbf24">${formatSnow(item.snow15dIn, units, true)}</div></div>
         </div>
-        <div style="margin-top:8px;font-size:11px;color:#cbd5e1">
-          Quality: <strong>${item.powderQuality.label}</strong> (${item.powderQuality.avgSlr}:1)
-        </div>
+        ${
+          item.powderQuality
+            ? `<div style="margin-top:8px;font-size:11px;color:#cbd5e1">Quality: <strong>${item.powderQuality.label}</strong> (${item.powderQuality.avgSlr}:1)</div>`
+            : ''
+        }
       `;
 
+      if (metric === 'report24h' || metric === 'report7d') {
+        const source = document.createElement('p');
+        source.style.cssText = 'color:#7dd3fc;font-size:12px;margin-top:6px';
+        source.textContent = [metric === 'report24h' ? 'Past 24h' : 'Past 7d', labelText,
+          item.timeline.report?.source, item.timeline.last24hTimestamp].join(' · ');
+        popupEl.appendChild(source);
+      }
+      const btnRow = document.createElement('div');
+      btnRow.style.cssText = 'display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:10px;';
+
       const btn = document.createElement('button');
-      btn.textContent = 'Open Full Forecast →';
+      btn.textContent = 'Full Forecast →';
       btn.style.cssText =
-        'margin-top:10px;width:100%;padding:10px 12px;border-radius:10px;background:#0ea5e9;color:#020617;font-weight:700;font-size:13px;border:none;cursor:pointer;';
+        'padding:9px 10px;border-radius:10px;background:#0ea5e9;color:#020617;font-weight:800;font-size:12px;border:none;cursor:pointer;';
       btn.onclick = () => onSelectResortRef.current(item.resort.id);
-      popupEl.appendChild(btn);
 
-      marker.bindPopup(popupEl, { maxWidth: 260 });
-      marker.addTo(group);
+      const zoomBtn = document.createElement('button');
+      zoomBtn.textContent = '3D Trails';
+      zoomBtn.style.cssText =
+        'padding:9px 10px;border-radius:10px;background:#1e293b;color:#38bdf8;font-weight:700;font-size:11.5px;border:1px solid #334155;cursor:pointer;';
+      zoomBtn.onclick = () => {
+        setBasemap('satellite');
+        setTerrain3d(true);
+        setShowPistes(true);
+        map.flyTo({
+          center: [item.resort.lon, item.resort.lat],
+          zoom: 13.2,
+          pitch: 62,
+          bearing: -15,
+          duration: 1200,
+        });
+      };
+
+      btnRow.appendChild(btn);
+      btnRow.appendChild(zoomBtn);
+      popupEl.appendChild(btnRow);
+
+      const popup = keepInView(map, new maplibregl.Popup({ offset: 14, maxWidth: '270px' }).setDOMContent(popupEl));
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([item.resort.lon, item.resort.lat])
+        .addTo(map)
+        .setPopup(popup);
+      resortMarkersRef.current.push(marker);
     }
-  }, [leaderboard, metric, units]);
+  }, [leaderboard, metric, units, mapReady]);
 
+  const unmappedZones = avalancheZones.filter((z) => !z.geometry).length;
   const activeFrame = radarFrames[frameIdx];
+  const frameOnMap = radarFrames.find((f) => f.tileUrl === shownFrame?.tileUrl);
+  const activeRadarId = showRadar && activeFrame ? radarSourceId(activeFrame.time) : null;
+  const wpcId = showForecastSnow && isForecast ? `wpc-snow-day${wpcDay}` : null;
+  const depthId = showSnowDepth ? 'nohrsc-depth' : null;
+  const wpcLoading = useLayerLoading(mapRef, mapReady, wpcId);
+  const depthLoading = useLayerLoading(mapRef, mapReady, depthId);
+  // Also after a move of the map, when the frame on it still lacks tiles.
+  const tilesLoading = useLayerLoading(mapRef, mapReady, activeRadarId);
+  const radarLoading = useLasting(activeRadarId !== null && (tilesLoading || !frameIsShown), 300);
+  const radarAgeMin = (Date.now() / 1000 - (radarFrames.at(-1)?.time ?? 0)) / 60;
 
-  const jumpToRegion = (center: [number, number], zoom: number) => {
-    mapRef.current?.flyTo(center, zoom, { duration: 0.9 });
+  const jumpToRegion = (bounds: [number, number, number, number]) => {
+    mapRef.current?.fitBounds(bounds, {
+      // Room for the pins, the zoom buttons on the left and the radar bar below, which ends 113 px above the edge on phones.
+      padding: { top: 40, bottom: 127, left: 62, right: 30 },
+      pitch: terrain3d ? 52 : 0,
+      duration: 950,
+    });
+  };
+
+  const sourcesOn = [showSlopeAngle ? 'slope-angle' : null, activeRadarId, wpcId, depthId];
+  // The notice moves the map down. While frames change, it would do so at each frame that failed.
+  const frameFailed = activeRadarId !== null && failed.includes(activeRadarId);
+  const [failedWhilePlaying, setFailedWhilePlaying] = useState(false);
+  useEffect(() => {
+    if (!playing) setFailedWhilePlaying(false);
+    else if (frameFailed) setFailedWhilePlaying(true);
+  }, [playing, frameFailed]);
+
+  const toggleSlopeWithZoomHint = () => {
+    setShowSlopeAngle((prev) => {
+      const next = !prev;
+      const map = mapRef.current;
+      if (next && map && map.getZoom() < SLOPE_MIN_ZOOM) {
+        map.easeTo({ zoom: SLOPE_MIN_ZOOM + 0.5, duration: 750 });
+      }
+      return next;
+    });
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-3 sm:space-y-4">
-      {/* Map Control Bar */}
-      <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-2.5 sm:gap-3 bg-slate-900/85 border border-slate-800 rounded-2xl p-2.5 sm:p-3.5">
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar scroll-touch">
-          <span className="hidden sm:flex text-xs font-semibold uppercase tracking-wider text-slate-400 items-center gap-1.5 mr-1 shrink-0">
-            <Layers className="w-3.5 h-3.5 text-sky-400" /> Map Pins:
+    <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-3 sm:space-y-3.5">
+      <h1 className="sr-only">Snow, radar and avalanche map</h1>
+      {/* Row 1: Metric Pins + Region Jumps + Basemap & 3D Terrain */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 bg-slate-900/85 border border-slate-800 rounded-2xl p-2.5 sm:p-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-touch">
+          <span className="hidden sm:flex text-[11px] font-semibold uppercase tracking-wider text-slate-400 items-center gap-1 mr-1 shrink-0">
+            <Layers className="w-3.5 h-3.5 text-sky-400" /> Pins:
           </span>
           {(
             [
-              { id: 'snow24h', label: '24h Snow' },
-              { id: 'snow5d', label: '5-Day Snow' },
-              { id: 'snow10d', label: '10-Day Snow' },
-              { id: 'snotelDepth', label: 'SNOTEL Base' },
+              { id: 'report24h', label: 'Past 24h' },
+              { id: 'report7d', label: 'Past 7d' },
+              { id: 'snow24h', label: 'Next 24h' },
+              { id: 'snow5d', label: '5-Day' },
+              { id: 'snow10d', label: '10-Day' },
+              { id: 'snow15d', label: '15-Day' },
+              { id: 'snotelDepth', label: 'Base' },
             ] as const
           ).map((m) => (
             <button
               key={m.id}
-              onClick={() => setMetric(m.id)}
-              className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+              onClick={() => {
+                lastView.metric = m.id;
+                setMetric(m.id);
+              }}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
                 metric === m.id
                   ? 'bg-sky-500 text-slate-950'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -562,82 +882,226 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           ))}
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
-          <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-1">
-            {(
-              [
-                { label: 'US West', center: [42.2, -110.5] as [number, number], zoom: 5 },
-                { label: 'Northeast', center: [44.0, -72.1] as [number, number], zoom: 7 },
-                { label: 'Europe', center: [46.2, 8.8] as [number, number], zoom: 6 },
-                { label: 'Japan', center: [39.5, 139.5] as [number, number], zoom: 5 },
-              ] as const
-            ).map((preset) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Region Quick-Jump */}
+          <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-1 overflow-x-auto no-scrollbar">
+            {MAP_REGIONS.map((region) => (
               <button
-                key={preset.label}
-                onClick={() => jumpToRegion(preset.center, preset.zoom)}
-                className="px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 active:bg-slate-800 transition cursor-pointer text-center"
+                key={region.label}
+                onClick={() => jumpToRegion(region.bounds)}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer whitespace-nowrap"
               >
-                {preset.label}
+                {region.label}
               </button>
             ))}
           </div>
 
-          <div className="grid grid-cols-3 sm:flex items-center gap-2">
-            <button
-              onClick={() => setPinDropMode((v) => !v)}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                pinDropMode
-                  ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-sm'
-                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-              }`}
-              title="Tap anywhere on the map (or right-click) to forecast any peak or backcountry coordinate"
-            >
-              <Crosshair className="w-3.5 h-3.5" />
-              {pinDropMode ? 'Tap Map to Pin' : 'Pin Anywhere'}
-            </button>
-
-            <button
-              onClick={() => setShowRadar((v) => !v)}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                showRadar
-                  ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                  : 'bg-slate-800 text-slate-400 border-slate-700'
-              }`}
-            >
-              <Radio className="w-3.5 h-3.5" />
-              Live Radar
-            </button>
-
-            <button
-              onClick={() => setShowAvalanche((v) => !v)}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                showAvalanche
-                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                  : 'bg-slate-800 text-slate-400 border-slate-700'
-              }`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              Avy ({avalancheZones.length})
-            </button>
+          {/* Basemap Switcher */}
+          <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-1">
+            {(
+              [
+                { id: 'dark', label: 'Dark' },
+                { id: 'satellite', label: 'Satellite' },
+                { id: 'topo', label: 'Topo' },
+              ] as const
+            ).map((b) => (
+              <button
+                key={b.id}
+                onClick={() => setBasemap(b.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  basemap === b.id
+                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                {b.label}
+              </button>
+            ))}
           </div>
+
+          {/* 3D Terrain Toggle */}
+          <button
+            onClick={() => setTerrain3d((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              terrain3d
+                ? 'bg-indigo-500/25 text-indigo-200 border-indigo-400/60 shadow-sm'
+                : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+            }`}
+            title="Toggle interactive 3D WebGL mountain terrain (drag with right-click or Ctrl+drag to tilt/rotate)"
+          >
+            <Box className="w-3.5 h-3.5" />
+            3D Terrain
+          </button>
         </div>
       </div>
 
-      {/* Interactive Map Canvas — isolated stacking context so Leaflet panes stay below navbar/modals */}
-      <div className={`relative isolate z-0 rounded-2xl overflow-hidden border shadow-2xl ${pinDropMode ? 'border-cyan-400/70' : 'border-slate-800'}`}>
-        <div
-          ref={mapContainerRef}
-          className={`w-full h-[calc(100dvh-310px)] min-h-[360px] sm:h-[620px] ${pinDropMode ? 'cursor-crosshair' : ''}`}
-        />
-        {pinDropMode && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[650] px-3.5 py-1.5 rounded-full bg-slate-950/90 border border-cyan-400/50 text-cyan-200 text-xs font-semibold shadow-lg pointer-events-none whitespace-nowrap">
-            Click anywhere on the map to forecast that peak &amp; elevation
+      {/* Row 2: Weather & Backcountry Overlays Bar */}
+      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar scroll-touch bg-slate-900/75 border border-slate-800 rounded-2xl p-2 sm:p-2.5">
+        <button
+          onClick={() => setPinDropMode((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 ${
+            pinDropMode
+              ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-sm'
+              : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+          }`}
+          title="Click anywhere on the map (or right-click) to forecast any peak"
+        >
+          <Crosshair className="w-3.5 h-3.5" />
+          {pinDropMode ? 'Tap Map to Pin' : 'Pin Anywhere'}
+        </button>
+
+        <button
+          onClick={() => setShowRadar((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 ${
+            showRadar
+              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+              : 'bg-slate-800 text-slate-400 border-slate-700'
+          }`}
+        >
+          <Radio className="w-3.5 h-3.5" />
+          Live Radar
+        </button>
+
+        <button
+          onClick={() => setShowForecastSnow((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 ${
+            showForecastSnow
+              ? 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40'
+              : 'bg-slate-800 text-slate-400 border-slate-700'
+          }`}
+          title={isForecast ? 'The forecast of each resort as a color, and the snow probability of NOAA' : 'The measurement or estimate of each resort as a color'}
+        >
+          <CloudSnow className="w-3.5 h-3.5" />
+          {isForecast ? 'Forecast Snow' : 'Resort colors'}
+        </button>
+
+        {showForecastSnow && isForecast && (
+          <div className="inline-flex items-center bg-slate-950 border border-fuchsia-500/35 rounded-xl p-0.5 shrink-0">
+            {([1, 2, 3] as const).map((d) => (
+              <button
+                key={d}
+                onClick={() => setWpcDay(d)}
+                className={`px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  wpcDay === d ? 'bg-fuchsia-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                WPC D{d}
+              </button>
+            ))}
           </div>
         )}
 
+        <button
+          onClick={() => setShowSnowDepth((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 ${
+            showSnowDepth
+              ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+              : 'bg-slate-800 text-slate-400 border-slate-700'
+          }`}
+          title="NOAA NOHRSC Live Gridded US Snowpack Depth"
+        >
+          <Mountain className="w-3.5 h-3.5" />
+          Snow Depth
+        </button>
+
+        <button
+          onClick={() => setShowPistes((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 ${
+            showPistes
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+              : 'bg-slate-800 text-slate-400 border-slate-700'
+          }`}
+          title="OpenSnowMap Ski Trails & Lifts (visible at mountain zoom)"
+        >
+          <MapIcon className="w-3.5 h-3.5" />
+          Ski Trails
+        </button>
+
+        <button
+          onClick={toggleSlopeWithZoomHint}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 ${
+            showSlopeAngle
+              ? 'bg-rose-500/20 text-rose-300 border-rose-500/45'
+              : 'bg-slate-800 text-slate-400 border-slate-700'
+          }`}
+          title="CalTopo/OpenSnow-style 27°–50°+ Avalanche Terrain Slope Angle Shading (zoom >= 8)"
+        >
+          <Triangle className="w-3.5 h-3.5" />
+          Slope Angle
+        </button>
+
+        <button
+          onClick={() => setShowAvalanche((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer shrink-0 ${
+            showAvalanche
+              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+              : 'bg-slate-800 text-slate-400 border-slate-700'
+          }`}
+        >
+          <ShieldAlert className="w-3.5 h-3.5" />
+          Avy Zones ({avalancheZones.length - unmappedZones})
+        </button>
+      </div>
+
+      {avalancheProblem && showAvalanche && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+          {avalancheProblem} An area without color is not necessarily safe.
+        </p>
+      )}
+      {unmappedZones > 0 && showAvalanche && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+          {unmappedZones} avalanche zones cannot be drawn, because their outlines could not be loaded. Their ratings are
+          on the Avalanche page. An area without color is not necessarily safe.
+        </p>
+      )}
+
+      {(radarFailed || (radarFrames.length > 0 && radarAgeMin > 30)) && showRadar && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+          {radarFrames.length > 0
+            ? `The radar could not be updated. Its newest picture is ${describeAge(radarAgeMin)} old.`
+            : 'The radar could not be loaded. A map without rain or snow does not mean it is dry.'}
+        </p>
+      )}
+
+      <MapLayerNotice
+        sources={[...failed.filter((id) => sourcesOn.includes(id)), ...(playing && failedWhilePlaying && activeRadarId ? [activeRadarId] : [])]}
+        onRetry={() => {
+          setFailedWhilePlaying(false);
+          retry();
+        }}
+      />
+      <OverlayKeys
+        wpcDay={wpcId ? wpcDay : null}
+        wpcLoading={wpcLoading}
+        snowDepth={showSnowDepth}
+        snowDepthLoading={depthLoading}
+        version={noaaVersion}
+        units={units}
+      />
+
+      {/* Interactive 3D WebGL Map Canvas */}
+      <div
+        className={`relative isolate z-0 rounded-2xl overflow-hidden border shadow-2xl ${
+          pinDropMode ? 'border-cyan-400/70' : 'border-slate-800'
+        }`}
+      >
+        <div
+          ref={mapContainerRef}
+          className="w-full h-[calc(100dvh-340px)] min-h-[380px] sm:h-[650px]"
+        />
+
+        {pinDropMode && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-slate-950/90 border border-cyan-400/50 text-cyan-200 text-xs font-semibold shadow-lg pointer-events-none whitespace-nowrap">
+            Tap the map for a forecast there
+          </div>
+        )}
+
+        {/* Slope Angle Legend (when active) */}
+        {showSlopeAngle && <SlopeLegend mapRef={mapRef} ready={mapReady} failed={failed.includes('slope-angle')} className="top-14 right-3 sm:right-4" />}
+
         {/* Radar Playback Bar */}
         {showRadar && radarFrames.length > 0 && (
-          <div className="absolute bottom-7 left-3 right-3 sm:bottom-6 sm:left-4 sm:right-auto sm:w-96 z-[650] bg-slate-950/92 backdrop-blur-md border border-slate-700 rounded-xl p-2.5 sm:p-3 flex items-center gap-2.5 sm:gap-3 shadow-xl">
+          <div className="absolute bottom-7 left-3 right-3 sm:bottom-6 sm:left-4 sm:right-auto sm:w-96 z-20 bg-slate-950/92 backdrop-blur-md border border-slate-700 rounded-xl p-2.5 sm:p-3 flex items-center gap-2.5 sm:gap-3 shadow-xl">
             <button
               onClick={() => setPlaying((p) => !p)}
               className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-sky-500 text-slate-950 flex items-center justify-center shrink-0 hover:bg-sky-400 cursor-pointer"
@@ -647,24 +1111,25 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
             </button>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between text-[11px] font-mono-num mb-1">
-                <span className="text-sky-300 font-semibold">Live Precip Radar</span>
-                <span className="text-slate-300">
-                  {activeFrame
-                    ? new Date(activeFrame.time * 1000).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })
-                    : ''}
-                </span>
+                {radarLoading && activeFrame ? (
+                  <span role="status" className="text-amber-300 font-semibold">
+                    Loading {frameIsShown ? 'this area' : frameTime(activeFrame)}…
+                  </span>
+                ) : (
+                  <span className="text-sky-300 font-semibold">Live Precip Radar</span>
+                )}
+                <span className="text-slate-300">{frameOnMap ? frameTime(frameOnMap) : ''}</span>
               </div>
               <input
                 type="range"
+                aria-label="Radar time"
                 min={0}
                 max={Math.max(0, radarFrames.length - 1)}
                 value={frameIdx}
                 onChange={(e) => {
                   setPlaying(false);
-                  setFrameIdx(Number(e.target.value));
+                  const idx = Number(e.target.value);
+                  setChosenIdx(idx === radarFrames.length - 1 ? null : idx);
                 }}
                 className="w-full accent-sky-400"
               />
@@ -677,50 +1142,18 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           </div>
         )}
 
-        {/* Desktop Snow Legend */}
-        <div className="hidden sm:flex absolute top-4 right-4 z-[650] bg-slate-950/85 backdrop-blur-md border border-slate-700 rounded-xl px-3 py-2 items-center gap-2.5 text-[11px]">
-          <Snowflake className="w-3.5 h-3.5 text-sky-400" />
-          {units === 'metric' ? (
-            <>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#334155]" /> &lt;5cm</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#0284c7]" /> 5–15cm</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#0ea5e9]" /> 15–30cm</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8]" /> 30–60cm</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#c084fc]" /> 60cm+</span>
-            </>
-          ) : (
-            <>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#334155]" /> &lt;2&quot;</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#0284c7]" /> 2–6&quot;</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#0ea5e9]" /> 6–12&quot;</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8]" /> 12–24&quot;</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#c084fc]" /> 24&quot;+</span>
-            </>
-          )}
-        </div>
+        <PinScale
+          base={metric === 'snotelDepth'}
+          units={units}
+          className="hidden sm:flex absolute top-3 right-4 z-20 bg-slate-950/85 backdrop-blur-md border border-slate-700 rounded-xl px-3 py-2 items-center gap-2.5 text-[11px]"
+        />
       </div>
 
-      {/* Compact Mobile Snow Legend */}
-      <div className="flex sm:hidden items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-[10.5px] font-mono-num text-slate-300">
-        <Snowflake className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-        {units === 'metric' ? (
-          <>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#334155]" />&lt;5cm</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0284c7]" />5–15</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0ea5e9]" />15–30</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#38bdf8]" />30–60</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#c084fc]" />60+</span>
-          </>
-        ) : (
-          <>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#334155]" />&lt;2&quot;</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0284c7]" />2–6&quot;</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0ea5e9]" />6–12&quot;</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#38bdf8]" />12–24&quot;</span>
-            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#c084fc]" />24&quot;+</span>
-          </>
-        )}
-      </div>
+      <PinScale
+        base={metric === 'snotelDepth'}
+        units={units}
+        className="flex sm:hidden items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-[10.5px] font-mono-num text-slate-300"
+      />
     </div>
   );
 };

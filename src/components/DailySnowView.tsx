@@ -9,12 +9,15 @@ import {
   Terminal,
 } from 'lucide-react';
 import type { DailySnowReport, MeteorologistPost } from '../../shared/types.ts';
-import { RESORT_BY_ID } from '../../shared/resorts.ts';
+import { DAILY_SNOW_OFFICES, RESORT_BY_ID } from '../../shared/resorts.ts';
 
 interface DailySnowViewProps {
   reports: DailySnowReport[];
-  blogPosts: MeteorologistPost[];
+  /** Null when they could not be loaded. */
+  blogPosts: MeteorologistPost[] | null;
   loading: boolean;
+  error: string | null;
+  onRetry: () => void;
   onSelectResort: (resortId: string) => void;
 }
 
@@ -22,6 +25,8 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
   reports,
   blogPosts,
   loading,
+  error,
+  onRetry,
   onSelectResort,
 }) => {
   const [selectedOffice, setSelectedOffice] = useState<string>('SLC');
@@ -38,6 +43,18 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
     );
   }
 
+  if (reports.length === 0 && !blogPosts?.length) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-12 text-center space-y-4">
+        <p role="alert" className="text-rose-300">{error ?? 'No forecast discussions are available right now.'}</p>
+        <button onClick={onRetry} className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-sm cursor-pointer">
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  const missing = DAILY_SNOW_OFFICES.filter((o) => !reports.some((r) => r.officeId === o.officeId));
   const active =
     reports.find((r) => r.officeId === selectedOffice) ?? reports[0];
 
@@ -57,8 +74,24 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
         </div>
       </div>
 
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+          <span>NWS discussions could not be loaded. {error}</span>
+          <button onClick={onRetry} className="rounded-lg border border-amber-500/40 px-2.5 py-1 font-semibold cursor-pointer">
+            Try again
+          </button>
+        </div>
+      )}
+
+      {!error && missing.length > 0 && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+          No discussion could be loaded for {missing.map((o) => o.regionName).join('; ')}.
+        </p>
+      )}
+
       {/* Independent Regional Ski Meteorologist Blogs Strip — Horizontal snap carousel on mobile */}
-      {blogPosts.length > 0 && (
+      {!blogPosts && <p className="text-xs text-slate-400">The local forecaster blogs could not be loaded.</p>}
+      {blogPosts && blogPosts.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold uppercase tracking-wider text-cyan-300">
             <span>Independent Local Ski Meteorologists (RSS)</span>
@@ -90,7 +123,7 @@ export const DailySnowView: React.FC<DailySnowViewProps> = ({
                 <div className="text-[11px] text-slate-500 mt-3 flex items-center justify-between">
                   <span className="truncate">{post.author}</span>
                   <span className="font-mono-num shrink-0 ml-2">
-                    {new Date(post.publishedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                    {post.publishedAt && new Date(post.publishedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                   </span>
                 </div>
               </a>

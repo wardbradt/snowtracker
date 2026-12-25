@@ -1,6 +1,9 @@
-import express from 'express';
+import { weatherExplorer } from './services/weatherExplorer.ts';
+import express, { type Request, type Response } from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import path from 'node:path';
+import { registerPreviewPages } from './linkPreview.ts';
 import { fileURLToPath } from 'node:url';
 import { RESORT_BY_ID, RESORTS } from '../shared/resorts.ts';
 import type { ElevationBand, Resort } from '../shared/types.ts';
@@ -12,18 +15,30 @@ import {
   geocodeLocation,
   refreshAllSnapshots,
 } from './services/openMeteo.ts';
+import { RateLimitError } from './services/openMeteoFetch.ts';
+import { getModelProfileForLocation } from './services/snowEngine.ts';
+import { checkCronSecret } from './services/cronAuth.ts';
 import { fetchDailySnowReports } from './services/nws.ts';
-import { fetchAvalancheZones } from './services/avalanche.ts';
+import { fetchAvalancheReport } from './services/avalanche.ts';
 import { fetchLocalMeteorologistBlogs } from './services/forecasters.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
 
+app.use(compression());
 app.use(cors());
 app.use(express.json());
 
 const API_CACHE_HEADER = 'public, max-age=180, stale-while-revalidate=900';
+
+/** A rate limit passes by itself, so the visitor is told when to try again. */
+function sendError(res: Response, err: unknown, message: string): void {
+  const limited = err instanceof RateLimitError;
+  res.status(limited ? 503 : 500).json({ error: limited ? err.message : message });
+}
+
+app.get('/api/weather-explorer', weatherExplorer);
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -36,12 +51,12 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/leaderboard', async (_req, res) => {
   try {
-    const items = await fetchLeaderboard();
+    const { data: items, updatedAt } = await fetchLeaderboard();
     res.setHeader('Cache-Control', API_CACHE_HEADER);
-    res.json({ items, generatedAt: new Date().toISOString() });
+    res.json({ items, generatedAt: new Date(updatedAt).toISOString() });
   } catch (err) {
     console.error('Leaderboard error:', err);
-    res.status(500).json({ error: 'Failed to load snow forecast leaderboard' });
+    sendError(res, err, 'Failed to load snow forecast leaderboard');
   }
 });
 
@@ -72,29 +87,49 @@ app.get('/api/resort/:id', async (req, res) => {
     res.json(detail);
   } catch (err) {
     console.error('Resort detail error:', err);
-    res.status(500).json({ error: 'Failed to load resort forecast' });
+    sendError(res, err, 'Failed to load resort forecast');
   }
 });
 
-app.get('/api/custom-forecast', async (req, res) => {
-  const lat = Number(req.query.lat);
-  const lon = Number(req.query.lon);
-  const name = String(req.query.name ?? 'Custom Mountain Location');
-  const state = String(req.query.state ?? '');
-  const country = String(req.query.country ?? 'US').toUpperCase();
-  const elevationFt = Math.max(0, Math.min(20000, Number(req.query.elevationFt) || 8500));
+/** Null unless both are real coordinates. An empty value must not turn into 0°, 0°. */
+function parsePoint(query: Request['query']): { lat: number; lon: number } | null {
+  const lat = parseFloat(String(query.lat));
+  const lon = parseFloat(String(query.lon));
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+app.get('/api/custom-forecast', async (req, res) => {
+  const point = parsePoint(req.query);
+  const name = String(req.query.name ?? 'Custom Mountain Location').slice(0, 80);
+  const state = String(req.query.state ?? '').slice(0, 80);
+  const country = String(req.query.country ?? '').toUpperCase();
+  if (!point) {
     res.status(400).json({ error: 'Valid lat and lon are required' });
     return;
   }
+  const { lat, lon } = point;
 
+  let elevationFt = parseFloat(String(req.query.elevationFt));
+  // Older saved places can hold the place search's mark for an unknown height, -9999 m.
+  if (!Number.isFinite(elevationFt) || elevationFt < -1500) {
+    try {
+      elevationFt = await fetchPointElevation(lat, lon);
+    } catch (err) {
+      console.error('Elevation error:', err);
+      sendError(res, err, 'The elevation of this place could not be looked up');
+      return;
+    }
+  }
+  elevationFt = Math.max(0, Math.min(30000, elevationFt));
+
+  const profile = getModelProfileForLocation({ lat, lon });
   const customResort: Resort = {
     id: `custom-${lat.toFixed(3)}-${lon.toFixed(3)}`,
     name,
-    state: state || 'Custom',
+    state,
     country,
-    region: 'colorado',
+    // Only Europe and Japan matter to a pin: they decide which weather service it points to.
+    region: profile === 'north-america' ? 'colorado' : profile,
     regionLabel: 'Custom Pin',
     pass: 'Independent',
     lat,
@@ -116,7 +151,7 @@ app.get('/api/custom-forecast', async (req, res) => {
     res.json(detail);
   } catch (err) {
     console.error('Custom forecast error:', err);
-    res.status(500).json({ error: 'Failed to load custom location forecast' });
+    sendError(res, err, 'Failed to load custom location forecast');
   }
 });
 
@@ -128,32 +163,31 @@ app.get('/api/geocode', async (req, res) => {
     res.json({ results });
   } catch (err) {
     console.error('Geocode error:', err);
-    res.status(500).json({ error: 'Geocoding failed' });
+    sendError(res, err, 'Geocoding failed');
   }
 });
 
 app.get('/api/elevation', async (req, res) => {
-  const lat = Number(req.query.lat);
-  const lon = Number(req.query.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+  const point = parsePoint(req.query);
+  if (!point) {
     res.status(400).json({ error: 'Valid lat and lon are required' });
     return;
   }
   try {
-    const elevationFt = await fetchPointElevation(lat, lon);
+    const elevationFt = await fetchPointElevation(point.lat, point.lon);
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.json({ elevationFt });
   } catch (err) {
     console.error('Elevation error:', err);
-    res.status(500).json({ error: 'Elevation lookup failed' });
+    sendError(res, err, 'Elevation lookup failed');
   }
 });
 
 app.get('/api/daily-snow', async (_req, res) => {
   try {
-    const reports = await fetchDailySnowReports();
+    const { data: reports, updatedAt } = await fetchDailySnowReports();
     res.setHeader('Cache-Control', API_CACHE_HEADER);
-    res.json({ reports, generatedAt: new Date().toISOString() });
+    res.json({ reports, generatedAt: new Date(updatedAt).toISOString() });
   } catch (err) {
     console.error('Daily snow error:', err);
     res.status(500).json({ error: 'Failed to load NWS Daily Snow discussions' });
@@ -162,12 +196,12 @@ app.get('/api/daily-snow', async (_req, res) => {
 
 app.get('/api/avalanche', async (_req, res) => {
   try {
-    const zones = await fetchAvalancheZones();
+    const { data, updatedAt } = await fetchAvalancheReport();
     res.setHeader('Cache-Control', API_CACHE_HEADER);
-    res.json({ zones, generatedAt: new Date().toISOString() });
+    res.json({ ...data, generatedAt: new Date(updatedAt).toISOString() });
   } catch (err) {
     console.error('Avalanche error:', err);
-    res.status(500).json({ error: 'Failed to load Avalanche.org data' });
+    res.status(500).json({ error: 'Failed to load avalanche forecasts' });
   }
 });
 
@@ -183,7 +217,13 @@ app.get('/api/radar', async (_req, res) => {
 });
 
 // Background cache warmer (called by Cloud Scheduler every 30 min)
-app.all('/api/cron/refresh', async (_req, res) => {
+app.all('/api/cron/refresh', async (req, res) => {
+  const access = checkCronSecret(req.get('x-cron-secret'));
+  if (access !== 'ok') {
+    if (access === 'not-configured') console.error('Refused /api/cron/refresh: CRON_SECRET is not set');
+    res.status(access === 'denied' ? 401 : 503).json({ ok: false, error: 'Not authorized' });
+    return;
+  }
   const t0 = Date.now();
   try {
     const summary = await refreshAllSnapshots();
@@ -202,6 +242,7 @@ app.all('/api/cron/refresh', async (_req, res) => {
 // Serve production frontend build if present
 if (process.env.NODE_ENV === 'production') {
   const distDir = path.resolve(__dirname, '../dist');
+  registerPreviewPages(app, distDir);
   app.use(
     express.static(distDir, {
       maxAge: '1h',
@@ -212,11 +253,16 @@ if (process.env.NODE_ENV === 'production') {
       },
     })
   );
+  // A missing file must not get the page below, or a browser would keep HTML as a script.
+  app.get('/assets/{*path}', (_req, res) => {
+    res.status(404).type('text').send('Not found');
+  });
   app.get('/{*path}', (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }
 
-app.listen(PORT, '0.0.0.0', () => {
+/** Exported so that tests can stop it. */
+export const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`❄️  WardSnow API running on http://0.0.0.0:${PORT}`);
 });
