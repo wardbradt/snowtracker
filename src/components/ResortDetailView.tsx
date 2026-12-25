@@ -1054,7 +1054,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <Wind className="w-4 h-4 text-indigo-400" /> Zone-by-Zone Lift Wind Hold Predictor
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Estimated from the highest gust of the next 24 hours, scaled to each zone
+                    Estimated from the strongest gust that any model expects in the next 24 hours, scaled to each zone. Actual gusts are often weaker.
                   </p>
                 </div>
                 <div className="space-y-3">
@@ -1189,7 +1189,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                   <ReferenceLine y={windHoldRefLine} stroke="#f59e0b" strokeDasharray="3 3" label={{ value: resort.isCustom ? 'Strong wind' : 'Wind Hold Zone', fill: '#f59e0b', fontSize: 10, position: 'insideTopRight' }} />
                   <Line type="monotone" dataKey="windDisp" name={`Sustained (${units === 'metric' ? 'km/h' : 'mph'})`} stroke="#818cf8" dot={false} strokeWidth={2} />
-                  <Line type="monotone" dataKey="gustDisp" name={`Gusts (${units === 'metric' ? 'km/h' : 'mph'})`} stroke="#f59e0b" dot={false} strokeWidth={1.5} strokeDasharray="4 2" />
+                  <Line type="monotone" dataKey="gustDisp" name={`Strongest gust of any model (${units === 'metric' ? 'km/h' : 'mph'})`} stroke="#f59e0b" dot={false} strokeWidth={1.5} strokeDasharray="4 2" />
                 </LineChart>
               </ResponsiveContainer>
             </div>

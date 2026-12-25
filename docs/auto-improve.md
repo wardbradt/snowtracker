@@ -496,6 +496,22 @@ Found while reading
   Clean: old caches of 2 and 14 days, clock change in March, New Year, off-season answers made by hand, first visit and
   update offline, refused storage. Not reached: the clock change in November and real off-season answers.
 
+- **Gusts are the strongest of any model, and the page did not say so.** For 48 hours at 16 US resorts they were 36% above
+  the NWS grid. Compared with ten mountain weather stations (NOAA global-hourly data, daily peak, Jan 1 to Feb 14, 2025, 389
+  station-days), the rule being fixed before any result was seen:
+
+  | Combination | Bias (mph) | Mean error (mph) | Days with 45+ mph caught | False among its 45+ days |
+  | --- | --- | --- | --- | --- |
+  | Strongest of any model (app) | +6.5 | 10.4 | 91% | 44% |
+  | Weighted mean | -5.8 | 8.3 | 49% | 6% |
+  | NBM alone | -4.5 | 7.4 | 58% | 10% |
+  | Mean of the strongest and the weighted mean | 0.0 | 7.7 | 77% | 22% |
+
+  The rule allowed a change only if it did not miss clearly more windy days, and every other combination does. So the numbers
+  stay, and the lift card and the wind chart now say what they show and that actual gusts are often weaker. Limits: these are
+  forecasts for the same day, some stations report only once an hour and miss peaks, and most stand on passes, not at lifts.
+  Feb 15 to Mar 31 was not looked at and remains free for a later test. The table is input for your choice, see Questions.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
@@ -548,3 +564,7 @@ Found while reading
   3. Add the header `X-Cron-Secret` with the same value to the Cloud Scheduler job. An existing OIDC setting on
      the job can stay.
   4. Run the job once and check that it answers 200.
+- **How cautious should lift holds be?** Averaging the strongest gust with the weighted mean would cut the error of the daily
+  peak by a quarter (10.4 to 7.7 mph) and halve the false alarms, but it would miss 23% instead of 9% of the days with 45 mph
+  or more. I kept the cautious version. To change it, edit `windGustMph` in `server/services/snowEngine.ts` and check the
+  result once on Feb 15 to Mar 31, 2025.
