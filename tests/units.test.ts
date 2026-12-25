@@ -54,3 +54,7 @@ test('a drop in snow depth is not shown as no change', () => {
   assert.deepEqual([-3, 9.3, 0, -0.04, null].map((v) => formatDepthChange(v)), ['−3.0"', '+9.3"', '0"', '0"', '—']);
   assert.equal(formatDepthChange(-3, 'metric'), '−8cm');
 });
+
+test('rain in a sentence is in millimeters for metric users, and snow in centimeters', () => {
+  assert.equal(textInUnits('2.7" of rain, then 5" of new snow at 20°F.', 'metric'), '69 mm of rain, then 13 cm of new snow at -7°C.');
+});

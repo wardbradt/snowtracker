@@ -234,6 +234,7 @@ export function textInUnits(text: string, units: UnitSystem): string {
   // Quotes from NWS forecasters stay as they were written.
   if (units !== 'metric' || text.startsWith('NWS ')) return text;
   return text
+    .replace(/(\d+(?:\.\d+)?)" of rain/g, (_, digits: string) => `${Math.round(Number(digits) * IN_TO_MM)} mm of rain`)
     .replace(/(-?\d+)°–(-?\d+)°F/g, (_, a, b) => `${convertTemp(Number(a), units)}°–${formatTemp(Number(b), units)}`)
     .replace(/(-?\d[\d,]*(?:\.\d+)?)("|°F| mph| ft\b| mi\b)/g, (_, digits: string, unit: string) => {
       const n = Number(digits.replaceAll(',', ''));
