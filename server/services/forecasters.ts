@@ -274,7 +274,8 @@ export function buildApexSynthesis(params: {
   } else if (totals.next5dIn >= 2) {
     headline = `Light refresher snowfall (${totals.next5dIn}" / 5d) for ${resort.name}; watch surface quality and wind transport.`;
   } else {
-    headline = `Mostly dry pattern for ${resort.name} over the next 5 days (${totals.next5dIn}"); ${
+    const pattern = { 'Rain / No Snow': 'Rain instead of snow', 'Wet / Mixed': 'Rain or a little wet snow' }[powderQuality.label as string];
+    headline = `${pattern ?? 'Mostly dry pattern'} for ${resort.name} over the next 5 days (${totals.next5dIn}"${pattern ? ' of snow' : ''}); ${
       totals.next10dIn !== null && totals.next10dIn >= 6
         ? `longer-range models hint at ${totals.next10dIn}" by Day 10.`
         : 'little new snow in sight.'
@@ -292,7 +293,7 @@ export function buildApexSynthesis(params: {
     );
   } else if (totals.next48hIn !== null && firstChair) {
     bullets.push(
-      `Next 48h stays mostly quiet (${totals.next48hIn}" forecast). Overnight refill (4 PM → 8 AM): ${firstChair.overnightForecastSnowIn}".`
+      `Next 48h: ${totals.next48hIn}" of snow forecast. Overnight refill (4 PM → 8 AM): ${firstChair.overnightForecastSnowIn}".`
     );
   }
 

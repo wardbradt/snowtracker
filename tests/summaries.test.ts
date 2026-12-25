@@ -146,3 +146,19 @@ test('the shady side of a mountain faces south in the southern hemisphere', () =
   assert.match(note(snowbird, freezeThaw), /early on S\/SE slopes.*N-facing chalk/);
   assert.match(note(portillo, freezeThaw), /early on N\/NE slopes.*S-facing chalk/);
 });
+
+test('strong wind is named however much snow falls', () => {
+  const label = (snowIn: number, maxWindMph: number) =>
+    computePowderQuality({ snowIn, rainIn: 0, avgSlr: 15, maxWindMph, avgTempF: 15 }).label;
+  for (const snowIn of [3, 5, 9, 14, 30]) assert.equal(label(snowIn, 45), 'Wind-Affected', `${snowIn}"`);
+  assert.equal(label(14, 20), 'Blower Pow');
+});
+
+test('a week of rain is not called dry', () => {
+  const of = (rainIn: number, snowIn = 0) => computePowderQuality({ snowIn, rainIn, avgSlr: 10, maxWindMph: 5, avgTempF: 40 });
+  assert.equal(of(0.05).label, 'Dry / No Snow');
+  assert.equal(of(1.4).label, 'Rain / No Snow');
+  assert.match(week(() => ({}), 0, of(0)).headline, /^Mostly dry pattern for Snowbird over the next 5 days \(0"\);/);
+  assert.match(week(() => ({ rainIn: 0.3 }), 0, of(1.4)).headline, /^Rain instead of snow for Snowbird over the next 5 days \(0" of snow\);/);
+  assert.match(week(() => ({ rainIn: 0.3 }), 1, of(1.4, 1)).headline, /^Rain or a little wet snow for Snowbird/);
+});

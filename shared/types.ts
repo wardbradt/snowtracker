@@ -85,6 +85,7 @@ export interface PowderQuality {
     | 'Dense / Sierra Cement'
     | 'Wind-Affected'
     | 'Wet / Mixed'
+    | 'Rain / No Snow'
     | 'Dry / No Snow';
   color: string;
   avgSlr: number;

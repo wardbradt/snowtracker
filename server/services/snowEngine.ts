@@ -311,6 +311,16 @@ export function computePowderQuality(params: {
 }): PowderQuality {
   const { snowIn, rainIn, avgSlr, maxWindMph, avgTempF } = params;
 
+  if (snowIn < 0.25 && rainIn >= 0.1) {
+    return {
+      score: 0,
+      label: 'Rain / No Snow',
+      color: '#f97316',
+      avgSlr: Math.round(avgSlr * 10) / 10,
+      summary: 'Rain is forecast at this elevation, with little or no snow.',
+    };
+  }
+
   if (snowIn < 0.25) {
     return {
       score: 0,
@@ -347,7 +357,8 @@ export function computePowderQuality(params: {
 
   score = Math.max(10, Math.min(100, Math.round(score)));
 
-  if (maxWindMph >= 34 && score < 72) {
+  // Wind builds slabs from any amount of snow, so a big storm must not outscore the warning.
+  if (maxWindMph > 35 || (maxWindMph >= 34 && score < 72)) {
     return {
       score,
       label: 'Wind-Affected',

@@ -390,6 +390,13 @@ Found while reading
 - **Known and left alone.** The 72-hour total can be 0.1" above the 5-day total (10 of 175 recorded pages), because daily
   values are rounded before they are summed.
 
+- **Wind and rain in the quality labels (eighth review).** A windy storm of 9" or more was called "Cold Dry Powder" or
+  "Blower Pow" (55 of 187 recorded windy, dry periods), because more snow raised the score above the limit for the wind
+  label. Above 35 mph it now always says "Wind-Affected". A week of rain was called "Dry / No Snow" and "Mostly dry
+  pattern". It now says "Rain / No Snow" and "Rain instead of snow". Tried and dropped: counting only the part of today's
+  rain that is still to come. The list has no hourly rain, and both estimates agreed with the resort pages on "wet or not"
+  at 16 of 26 resorts, against 24 with the whole day.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
