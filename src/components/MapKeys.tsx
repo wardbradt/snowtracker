@@ -1,6 +1,6 @@
 import { Snowflake } from 'lucide-react';
 import type { UnitSystem } from '../../shared/types.ts';
-import { snowDepthTimeUrl, useLayerTime, wpcTimeUrl, type WpcDay } from '../utils/noaaLayers.ts';
+import { snowDepthTimeUrl, useLayerTime, wpcTimeUrl, type LayerTime, type WpcDay } from '../utils/noaaLayers.ts';
 import { snowHeatColor } from '../utils/weather.ts';
 
 type Step = { from: number; color: string; imperial: string; metric: string };
@@ -42,6 +42,16 @@ const DEPTHS = [
   ['#3c3fc2', '20–39"', '50–100'], ['#5720c3', '39–59"', '100–150'], ['#7d01bb', '59–98"', '150–250'], ['#b404b1', '98"+', '250+'],
 ];
 
+export function LayerDate({ label = '', time, old }: { label?: string; time: LayerTime; old: boolean }) {
+  return (
+    <span className={`font-mono-num ${old ? 'text-amber-300' : 'text-slate-100'}`}>
+      {label}
+      {time.text}
+      {old && '. NOAA has nothing newer.'}
+    </span>
+  );
+}
+
 interface OverlayKeysProps {
   wpcDay: WpcDay | null;
   wpcLoading: boolean;
@@ -66,7 +76,7 @@ export function OverlayKeys({ wpcDay, wpcLoading, snowDepth, snowDepthLoading, v
       {wpcDay !== null && (
         <div className={row}>
           <strong className="text-fuchsia-300">NOAA lines, day {wpcDay} · US only</strong>
-          {wpcTime && wpcTime !== 'nothing' && <span className="font-mono-num text-slate-100">{wpcTime}</span>}
+          {wpcTime && wpcTime !== 'nothing' && <LayerDate time={wpcTime} old={wpcTime.until < Date.now()} />}
           {wpcTime === null && <span className="text-amber-300">NOAA’s period is unknown right now.</span>}
           <span>Chance of {metric ? '10 cm' : '4"'} of snow or more:</span>
           {CHANCES.map(([color, label]) => (
@@ -82,7 +92,10 @@ export function OverlayKeys({ wpcDay, wpcLoading, snowDepth, snowDepthLoading, v
       {snowDepth && (
         <div className={row}>
           <strong className="text-sky-300">NOAA snow depth{metric && ', cm'} · US only</strong>
-          {depthTime && depthTime !== 'nothing' && <span className="font-mono-num text-slate-100">As of {depthTime}</span>}
+          {depthTime && depthTime !== 'nothing' && (
+            // NOAA makes a new one every day.
+            <LayerDate label="As of " time={depthTime} old={depthTime.until < Date.now() - 36 * 3_600_000} />
+          )}
           {(depthTime === null || depthTime === 'nothing') && <span className="text-amber-300">NOAA’s date is unknown right now.</span>}
           {DEPTHS.map(([color, inches, cm]) => (
             <span key={color} className="flex items-center gap-1 whitespace-nowrap font-mono-num">

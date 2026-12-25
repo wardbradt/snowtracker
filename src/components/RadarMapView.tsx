@@ -820,6 +820,13 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   };
 
   const sourcesOn = [showSlopeAngle ? 'slope-angle' : null, activeRadarId, wpcId, depthId];
+  // The notice moves the map down. While frames change, it would do so at each frame that failed.
+  const frameFailed = activeRadarId !== null && failed.includes(activeRadarId);
+  const [failedWhilePlaying, setFailedWhilePlaying] = useState(false);
+  useEffect(() => {
+    if (!playing) setFailedWhilePlaying(false);
+    else if (frameFailed) setFailedWhilePlaying(true);
+  }, [playing, frameFailed]);
 
   const toggleSlopeWithZoomHint = () => {
     setShowSlopeAngle((prev) => {
@@ -1050,7 +1057,13 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         </p>
       )}
 
-      <MapLayerNotice sources={failed.filter((id) => sourcesOn.includes(id))} onRetry={retry} />
+      <MapLayerNotice
+        sources={[...failed.filter((id) => sourcesOn.includes(id)), ...(playing && failedWhilePlaying && activeRadarId ? [activeRadarId] : [])]}
+        onRetry={() => {
+          setFailedWhilePlaying(false);
+          retry();
+        }}
+      />
       <OverlayKeys
         wpcDay={wpcId ? wpcDay : null}
         wpcLoading={wpcLoading}

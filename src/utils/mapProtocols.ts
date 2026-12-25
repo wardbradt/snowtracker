@@ -1,5 +1,6 @@
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { fetchNoaa } from './noaaLayers.ts';
 import { classifyRainViewerPixel, sampleAlpineRamp } from './radarColors.ts';
 
 let protocolsRegistered = false;
@@ -144,6 +145,12 @@ export function ensureMapProtocols(): void {
 
     sctx.putImageData(out, 0, 0);
     return { data: await canvasToArrayBuffer(scratch) };
+  });
+
+  // MapLibre says nothing about a tile that answers 404. An error from here is always reported.
+  maplibregl.addProtocol('noaa', async (params, abortController) => {
+    const res = await fetchNoaa(params.url.replace('noaa://', 'https://'), abortController.signal);
+    return { data: await res.arrayBuffer() };
   });
 
   // 2. Alpine Dark-Mode Recolored RainViewer Radar Protocol (upscales past z7)

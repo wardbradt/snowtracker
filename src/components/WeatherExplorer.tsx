@@ -66,7 +66,7 @@ function useWeather<T>(data: ResortDetailResponse, kind: 'history' | 'runs', mon
             <button
               className={control}
               onClick={() => {
-                setState((last) => (last?.result ? last : undefined));
+                setState((last) => (last?.result ? { ...last, error: 'Trying again…' } : undefined));
                 setAttempt((n) => n + 1);
               }}
             >

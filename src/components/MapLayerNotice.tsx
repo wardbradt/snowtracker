@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type * as maplibregl from 'maplibre-gl';
 
 /** Map layers where an area without color would be read as "nothing there". Ids are the start of the source id. */
@@ -11,32 +11,45 @@ const LAYERS = {
 type MapLayerId = keyof typeof LAYERS;
 const layerOf = (sourceId?: string) => (Object.keys(LAYERS) as MapLayerId[]).find((layer) => sourceId?.startsWith(layer));
 
-/** Remembers the ids of the sources with a tile that failed, until the tiles are asked for again. */
+/** The ids of the sources that have a failed tile in view. */
 export function useFailedSources(mapRef: RefObject<maplibregl.Map | null>, ready: boolean) {
   const [failed, setFailed] = useState<string[]>([]);
+  const failedTiles = useRef(new Map<maplibregl.Tile, string>());
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const onError = (e: maplibregl.ErrorEvent & { sourceId?: string }) => {
+    const update = () => {
+      for (const tile of failedTiles.current.keys()) {
+        // A tile without a use is out of view, or its layer is off. It is asked for again when it is needed.
+        if (tile.state !== 'errored' || tile.uses === 0) failedTiles.current.delete(tile);
+      }
+      const ids = [...new Set(failedTiles.current.values())];
+      setFailed((prev) => (prev.join() === ids.join() ? prev : ids));
+    };
+    const onError = (e: maplibregl.ErrorEvent & { sourceId?: string; tile?: maplibregl.Tile }) => {
       console.warn('Map error', e.sourceId, e.error?.message);
-      const id = e.sourceId;
-      if (id && layerOf(id)) setFailed((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      if (e.tile && e.sourceId && layerOf(e.sourceId)) failedTiles.current.set(e.tile, e.sourceId);
+      update();
     };
     map.on('error', onError);
+    map.on('render', update);
     return () => {
       map.off('error', onError);
+      map.off('render', update);
+      failedTiles.current.clear();
       setFailed([]);
     };
   }, [mapRef, ready]);
 
   /** Asks for all tiles of these sources again. */
   const reload = (sourceIds: string[]) => {
+    for (const [tile, id] of failedTiles.current) if (sourceIds.includes(id)) failedTiles.current.delete(tile);
+    setFailed((prev) => prev.filter((id) => !sourceIds.includes(id)));
     for (const id of sourceIds) {
       const source = mapRef.current?.getSource(id) as maplibregl.RasterTileSource | undefined;
       source?.setTiles(source.tiles);
     }
-    setFailed((prev) => prev.filter((id) => !sourceIds.includes(id)));
   };
 
   return { failed, reload, retry: () => reload(failed) };
