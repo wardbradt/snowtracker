@@ -427,6 +427,10 @@ Found while reading
   - Hourly rows in History showed light snow as 0" (80 of 191 snowy hours at Snowbird in February 2025). They now show it.
   Clean in this review: clock changes in March 2027, five dates in October, the share links, History, Compare models and metric units.
 
+- **The first resort opens 0.3 s faster.** React keeps a loading screen for at least 300 ms, also when the code of the page is
+  already there, and the page asked for its data only after that. Views loaded in the background are now shown directly.
+  Median of 10 clicks from the list to the finished page: 372 ms before, 94 ms after (local server, answer already cached).
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

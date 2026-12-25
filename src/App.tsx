@@ -1,4 +1,4 @@
-import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AvalancheReport,
   CustomLocationResult,
@@ -30,19 +30,21 @@ import { useUnits } from './context/UnitsContext.tsx';
 import { nextAlert, notify, type SentAlert } from './utils/notify.ts';
 import { useAutoRefresh } from './utils/useAutoRefresh.ts';
 import { closeTopDialog } from './utils/useDialog.ts';
+import { lazyView } from './utils/lazyView.tsx';
 
 const DEFAULT_FAVORITES = ['snowbird', 'palisades-tahoe', 'alta', 'vail'];
 
 // Loaded when first needed, so that the resort list opens fast on a slow connection.
-const loadDetail = () => import('./components/ResortDetailView.tsx');
-const loadDaily = () => import('./components/DailySnowView.tsx');
-const loadAvalancheView = () => import('./components/AvalancheView.tsx');
-const loadCompare = () => import('./components/CompareResortsModal.tsx');
-const ResortDetailView = lazy(() => loadDetail().then((m) => ({ default: m.ResortDetailView })));
-const DailySnowView = lazy(() => loadDaily().then((m) => ({ default: m.DailySnowView })));
-const AvalancheView = lazy(() => loadAvalancheView().then((m) => ({ default: m.AvalancheView })));
-const CompareResortsModal = lazy(() => loadCompare().then((m) => ({ default: m.CompareResortsModal })));
-const RadarMapView = lazy(() => import('./components/RadarMapView.tsx').then((m) => ({ default: m.RadarMapView })));
+const detail = lazyView(() => import('./components/ResortDetailView.tsx').then((m) => m.ResortDetailView));
+const daily = lazyView(() => import('./components/DailySnowView.tsx').then((m) => m.DailySnowView));
+const avalancheView = lazyView(() => import('./components/AvalancheView.tsx').then((m) => m.AvalancheView));
+const compare = lazyView(() => import('./components/CompareResortsModal.tsx').then((m) => m.CompareResortsModal));
+const map = lazyView(() => import('./components/RadarMapView.tsx').then((m) => m.RadarMapView));
+const ResortDetailView = detail.View;
+const DailySnowView = daily.View;
+const AvalancheView = avalancheView.View;
+const CompareResortsModal = compare.View;
+const RadarMapView = map.View;
 
 /** The endpoints under /api/ that each tab shows data from. */
 const SOURCES_BY_TAB: Record<ActiveTab, string[]> = {
@@ -333,7 +335,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!boardReady) return;
     const id = setTimeout(() => {
-      Promise.all([loadDetail(), loadCompare(), loadDaily(), loadAvalancheView()]).catch(() => {});
+      Promise.all([detail.load(), compare.load(), daily.load(), avalancheView.load()]).catch(() => {});
     }, 1500);
     return () => clearTimeout(id);
   }, [boardReady]);
