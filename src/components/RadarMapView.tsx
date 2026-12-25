@@ -484,10 +484,10 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           box.appendChild(btn);
         }
         popup.setDOMContent(box);
-        if (!popup.isOpen()) marker.togglePopup();
       };
 
       renderPopup(null);
+      marker.togglePopup();
       try {
         const elevFt = await getPointElevation(lat, lon);
         renderPopup(elevFt);
@@ -1087,7 +1087,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
 
         {pinDropMode && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-slate-950/90 border border-cyan-400/50 text-cyan-200 text-xs font-semibold shadow-lg pointer-events-none whitespace-nowrap">
-            Click anywhere on the map to forecast that peak &amp; elevation
+            Tap the map for a forecast there
           </div>
         )}
 

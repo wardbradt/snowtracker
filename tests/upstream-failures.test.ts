@@ -39,7 +39,7 @@ test('a place without a known elevation says so', async () => {
 });
 
 test('the place search understands short names and the mark for an unknown height', async () => {
-  const known: Record<string, number> = { 'Mount Hood': 3425, 'St. Moritz': 1845, 'Saint Gervais': 860, Svolv: -9999 };
+  const known: Record<string, number> = { 'Mount Hood': 3425, 'St. Moritz': 1845, 'Saint Gervais': 860, 'Mount Saint Helens': 2549, Svolv: -9999 };
   const heights = (query: string) =>
     withFetch(
       Object.entries(known).map(([name, elevation]): [RegExp, () => Response] => [
@@ -51,6 +51,8 @@ test('the place search understands short names and the mark for an unknown heigh
   assert.deepEqual(await heights('mt. Hood'), [11237]);
   assert.deepEqual(await heights('St Moritz'), [6053]);
   assert.deepEqual(await heights('st. Gervais'), [2822]);
+  assert.deepEqual(await heights('mt. st. Helens'), [8363]);
+  assert.deepEqual(await heights('Mount St Helens'), [8363]);
   assert.deepEqual(await heights('Svolv'), [null]);
   assert.deepEqual(await heights('Stowe'), []);
 });

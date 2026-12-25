@@ -185,10 +185,11 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
 
           {/* Metric Comparison Grid */}
           <div className="overflow-x-auto scroll-touch rounded-2xl border border-slate-800 bg-slate-950/70">
-            <table className="w-full text-left border-collapse text-xs">
+            {/* The names of the rows stay in view while a phone scrolls sideways. */}
+            <table className="w-full text-left border-collapse text-xs [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:z-10 [&_tr>:first-child]:bg-slate-950 max-sm:[&_tr>:first-child]:min-w-24 max-sm:[&_tr>:first-child]:px-2.5">
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-950">
-                  <th className="py-3 px-3.5 text-[11px] uppercase tracking-wider text-slate-500 w-36">
+                  <th className="py-3 px-3.5 text-[11px] uppercase tracking-wider text-slate-500 w-24 sm:w-36">
                     Metric
                   </th>
                   {items.map((item, idx) => (

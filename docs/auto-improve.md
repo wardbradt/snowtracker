@@ -619,6 +619,24 @@ Found while reading
   - Known and left: a chosen height band is not in the address, a fifth resort in Compare replaces the first, invalid
     links show the list without a word, distances in Colorado zone names are in miles for everyone.
 
+- **Sixteenth review (fresh eyes on the state after the fifteenth).** No regression. Fixed, all reproduced first:
+  - **Cold air alone earned the best powder label.** 12 of 83 resorts with less than 3" in five days were called "Blower Pow", "Cold Dry
+    Powder" or "Creamy Powder", and sorted by powder quality Vail (2.7") stood above Palisades Tahoe (42"). Below 3" the label is "Little
+    New Snow" now, with a score of at most 10 points per inch. The best 40 held 7 such resorts, now none. The limit of 3" is
+    my choice, not a measurement. The wind warning still comes first, whatever the amount.
+  - **"None of the bulletins this app reads covers it"** was untrue for a pin in Tyrol: the bulletin the app had loaded rates that
+    region high (4), but the app keeps only 7 of its 90 regions and 9 of 149 Swiss ones. The text says so now. Proposal: look pins
+    up in all regions, which needs their shapes in the saved report (it would grow several times).
+  - **Pins were told about lifts, groomed runs and trees**, for example "expect upper lift delays and stick to tree runs" on a glacier. The
+    briefing of a pin has its own words now. A resort without new snow gets "Wind Watch", not "Storm Skiing".
+  - **Compare on phones:** the names of the rows scrolled out of view and left bare numbers. They stay now.
+  - **Pin Anywhere:** a second tap before the first height arrived caused an error, and a popup closed early opened again. The
+    hint covered a zoom button on small phones.
+  - "Mt St Helens" is found, too.
+  - Known and left: on a phone held sideways the top of a popup can lie above the map (it can be dragged), "mt blanc" does not find
+    Mont Blanc, and an NWS alert can stay up to 15 minutes past its end.
+- **My own search on the same state** was clean: clean checkout with 178 tests, 83 pages, list against pages, and the 48 outages again.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

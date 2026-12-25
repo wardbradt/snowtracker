@@ -1328,11 +1328,15 @@ export async function fetchPointElevation(lat: number, lon: number): Promise<num
   });
 }
 
-/** The place search knows "Mount Hood" but not "Mt Hood", and "St. Moritz" but not "St Moritz". Some saints are written out. */
+/**
+ * The place search knows "Mount Hood" but not "Mt Hood", and "St. Moritz" but not "St Moritz". Some saints are
+ * written out, as in "Mount Saint Helens".
+ */
 function spellings(query: string): string[] {
-  const [, short, rest] = /^(mt|st)\.?\s+(.+)$/i.exec(query) ?? [];
+  const [, short, rest] = /^(mt|mount|st)\.?\s+(.+)$/i.exec(query) ?? [];
   if (!short) return [query];
-  return short.toLowerCase() === 'mt' ? [`Mount ${rest}`, query] : [`St. ${rest}`, `Saint ${rest}`, query];
+  if (/^st$/i.test(short)) return [`St. ${rest}`, `Saint ${rest}`, query];
+  return [`Mount ${rest.replace(/^st\.?\s+/i, 'Saint ')}`, query];
 }
 
 export async function geocodeLocation(query: string): Promise<CustomLocationResult[]> {
