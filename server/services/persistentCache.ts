@@ -9,10 +9,18 @@ interface Envelope<T> {
 const BUCKET = process.env.GCS_CACHE_BUCKET?.trim() || '';
 const localCacheDir = () => path.resolve(process.cwd(), process.env.SNOW_CACHE_DIR?.trim() || '.cache');
 
+// Every snapshot is read before a refresh and written after it. When the storage hangs, waiting for each of
+// them adds up to half a minute, so after one timeout nothing is asked of it for a while.
+const STORAGE_PAUSE_MS = 60_000;
+let storagePausedUntil = 0;
+const pauseStorage = () => {
+  storagePausedUntil = Date.now() + STORAGE_PAUSE_MS;
+};
+
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
 async function getGcpAccessToken(): Promise<string | null> {
-  if (!BUCKET) return null;
+  if (!BUCKET || Date.now() < storagePausedUntil) return null;
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
     return cachedToken.token;
   }
@@ -32,6 +40,7 @@ async function getGcpAccessToken(): Promise<string | null> {
     };
     return cachedToken.token;
   } catch {
+    pauseStorage();
     return null;
   }
 }
@@ -51,6 +60,7 @@ async function readPersistent<T>(objectName: string): Promise<Envelope<T> | null
       if (!res.ok) return null;
       return (await res.json()) as Envelope<T>;
     } catch {
+      pauseStorage();
       return null;
     }
   }
@@ -87,6 +97,7 @@ async function writePersistent<T>(objectName: string, envelope: Envelope<T>): Pr
       if (!res.ok) console.warn(`Saving ${objectName} failed: ${res.status}`);
     } catch (err) {
       // Non-fatal: the in-memory copy is still current.
+      pauseStorage();
       console.warn(`Saving ${objectName} failed:`, err instanceof Error ? err.message : err);
     }
     return;

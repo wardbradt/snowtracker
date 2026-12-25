@@ -2,6 +2,7 @@ import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TtlCache } from '../server/services/cache.ts';
 import { PersistentSwrCache, type SnapshotStore } from '../server/services/persistentCache.ts';
+import { json, withFetch } from './helpers.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -124,4 +125,27 @@ test('a refresh that hangs does not keep people waiting when there is an old ans
   } finally {
     mock.timers.reset();
   }
+});
+
+test('storage that does not answer is asked once, not for every snapshot', async () => {
+  process.env.GCS_CACHE_BUCKET = 'bucket';
+  // The query gives this test its own copy of the module, which reads the variable when it loads.
+  const copy = '../server/services/persistentCache.ts?bucket';
+  const { PersistentSwrCache: Cache } = (await import(copy)) as typeof import('../server/services/persistentCache.ts');
+  delete process.env.GCS_CACHE_BUCKET;
+  const limits = { freshMs: 0, maxStaleMs: 0, maxFallbackMs: 0 };
+  const calls = await withFetch(
+    [
+      [/metadata\.google\.internal/, json({ access_token: 't', expires_in: 3000 })],
+      [/storage\.googleapis\.com/, async () => Promise.reject(new DOMException('timeout', 'TimeoutError'))],
+    ],
+    async (urls) => {
+      const cache = new Cache();
+      for (const name of ['a.json', 'b.json', 'c.json']) {
+        assert.equal((await cache.getOrRefresh(name, limits, async () => name)).data, name);
+      }
+      return urls;
+    }
+  );
+  assert.equal(calls.filter((url) => url.includes('storage.googleapis.com')).length, 1);
 });

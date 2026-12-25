@@ -679,6 +679,15 @@ Found while reading
     mouse controls.
 - **My own search on the same state** was clean: list against pages, sentences against numbers, and the 48 outages.
 
+- **My own search, the deployment.** I rebuilt the folder of the production image (`npm ci --omit=dev`, only `dist`, `server` and `shared`) and ran
+  it in production mode on Node 23, the closest version installed here to the image's Node 22. All routes answer, nothing needs a
+  development package, all tests pass there too, and the scheduled refresh refuses calls while `CRON_SECRET` is missing. Not tested: the
+  image itself (Docker is not running) and the real Cloud Storage.
+  - Fixed with a stand-in for Cloud Storage: when storage hangs, the first list after a cold start took 33 s, because each snapshot waited
+    for its own read and write. After one timeout nothing is asked of it for a minute: 7 s now. Without an access token
+    18 s became 5.5 s. Test: `tests/cache.test.ts`.
+  - `.cache` (18 MB, mostly downloads of the backtest) is kept out of local Docker builds.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
