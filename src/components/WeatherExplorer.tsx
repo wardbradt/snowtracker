@@ -71,9 +71,18 @@ function useWeather<T>(data: ResortDetailResponse, kind: 'history' | 'runs', mon
   };
 }
 
+/** The month to show, '' for the past 15 days, or null while it is incomplete or out of range. */
+export function monthFromText(text: string, min: string, max: string): string | null {
+  if (text === '') return '';
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(text) && text >= min && text <= max ? text : null;
+}
+
+const MIN_MONTH = '2000-01';
+
 export function WeatherArchive({ data }: Props) {
   const { units } = useUnits();
   const [month, setMonth] = useState('');
+  const [monthText, setMonthText] = useState('');
   const [expanded, setExpanded] = useState('');
   const { result, status } = useWeather<WeatherHistory>(data, 'history', month);
   const now = new Date();
@@ -100,7 +109,7 @@ export function WeatherArchive({ data }: Props) {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button className={control} aria-pressed={!month} onClick={() => setMonth('')}>
+          <button className={control} aria-pressed={!month} onClick={() => { setMonth(''); setMonthText(''); }}>
             Past 15 days
           </button>
           <label className="text-xs text-slate-300">
@@ -108,12 +117,16 @@ export function WeatherArchive({ data }: Props) {
             <input
               type="month"
               aria-label="History month"
-              min="2000-01"
+              // Browsers without a month picker show a text field.
+              placeholder="YYYY-MM"
+              min={MIN_MONTH}
               max={maxMonth}
-              value={month}
+              value={monthText}
               className={control + ' [color-scheme:dark]'}
               onChange={(e) => {
-                if (e.target.validity.valid) setMonth(e.target.value);
+                setMonthText(e.target.value);
+                const chosen = monthFromText(e.target.value, MIN_MONTH, maxMonth);
+                if (chosen !== null) setMonth(chosen);
               }}
             />
           </label>
@@ -148,7 +161,8 @@ export function WeatherArchive({ data }: Props) {
           </div>
           <p className="text-xs text-slate-400">
             Select a day for hourly weather. Liquid includes rain and melted snow. A dash marks incomplete
-            totals.
+            totals. This is the weather model’s own snowfall. The Snow report uses this app’s snow ratios, so the
+            two can differ.
           </p>
           <div className="overflow-x-auto">
             <table className={table}>

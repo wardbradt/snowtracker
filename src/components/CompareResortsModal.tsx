@@ -31,6 +31,7 @@ import {
   formatSnowInt,
   formatTemp,
   formatWind,
+  pctNormalClass,
   snowUnitSuffix,
 } from '../utils/weather.ts';
 
@@ -338,7 +339,7 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
                       <div className="text-slate-200 font-semibold">
                         Base: {formatSnow(i.snotelDepthIn, units, true)}
                         {i.snotelPctNormal !== null && (
-                          <span className="text-emerald-400 ml-1">({i.snotelPctNormal}%)</span>
+                          <span className={`ml-1 ${pctNormalClass(i.snotelPctNormal)}`}>({i.snotelPctNormal}%)</span>
                         )}
                       </div>
                       <div className="text-[11px] text-indigo-300">

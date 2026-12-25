@@ -33,6 +33,7 @@ import {
   formatSnowInt,
   formatTemp,
   formatWindShort,
+  pctNormalClass,
   snowHeatColor,
   snowTextClass,
   byMostSnow,
@@ -288,7 +289,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between gap-2">
               <span className="truncate">Base {formatSnow(seasonLeader.snotelDepthIn, units, true)} (Oct 1+)</span>
               {seasonLeader.snotelPctNormal !== null && (
-                <span className="font-mono-num text-emerald-300 shrink-0">
+                <span className={`font-mono-num shrink-0 ${pctNormalClass(seasonLeader.snotelPctNormal)}`}>
                   {seasonLeader.snotelPctNormal}% norm
                 </span>
               )}
@@ -581,13 +582,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             {formatSnow(item.snotelDepthIn, units, true)}
                             {item.snotelPctNormal !== null && (
                               <span
-                                className={`block sm:inline sm:ml-1 text-[9px] sm:text-[10px] font-semibold ${
-                                  item.snotelPctNormal >= 100
-                                    ? 'text-emerald-400'
-                                    : item.snotelPctNormal >= 75
-                                    ? 'text-amber-300'
-                                    : 'text-rose-400'
-                                }`}
+                                className={`block sm:inline sm:ml-1 text-[9px] sm:text-[10px] font-semibold ${pctNormalClass(item.snotelPctNormal)}`}
                               >
                                 {item.snotelPctNormal}%
                               </span>
@@ -791,7 +786,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <td className="py-3.5 px-3 text-right font-mono-num text-xs text-indigo-300">
                         {formatSnow(item.snotelDepthIn, units, true)}
                         {item.snotelPctNormal !== null && (
-                          <div className="text-emerald-400">{item.snotelPctNormal}%</div>
+                          <div className={pctNormalClass(item.snotelPctNormal)}>{item.snotelPctNormal}%</div>
                         )}
                       </td>
                       <td className="py-3.5 px-3 text-right hidden xl:table-cell font-mono-num text-xs text-slate-300">

@@ -213,6 +213,11 @@ export function snowTextClass(inches: number | null): string {
 }
 
 /** The spread between the lowest and highest model. */
+/** Snowpack as a share of the 30-year median. */
+export function pctNormalClass(pct: number): string {
+  return pct >= 100 ? 'text-emerald-400' : pct >= 75 ? 'text-amber-300' : 'text-rose-400';
+}
+
 export function formatSnowRange(min: number | null, max: number | null, units: UnitSystem = 'imperial'): string {
   if (min === null || max === null) return 'No model range';
   return `${formatSnow(min, units, true)}–${formatSnow(max, units, true)}`;
