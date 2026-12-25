@@ -35,6 +35,15 @@ Screenshots of the five main screens at 390 px and 1440 px were taken for compar
 
 The five main screens were compared at 390 px and 1440 px, with live data. No sideways overflow and no script errors.
 
+## Production (2026-12-25)
+
+- wardsnow.com runs revision `snowtracker-00026-zer`, built from commit `f850b6a`. The one before it is `snowtracker-00022-mir`. To go back:
+  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00022-mir=100 --region=us-west1 --project=snowtracker-apex-2026`.
+  After that, a new deployment gets no traffic until `--to-latest` is set again.
+- The secret `snowtracker-cron-secret` in Secret Manager is `CRON_SECRET` in the service and the `X-Cron-Secret` header of the scheduler job
+  `snowtracker-cache-refresh`. The first run after the switch answered 200, calls without the secret get 401.
+- Checked on the live address: all pages and feeds, the five main screens at 390 and 1440 px without script errors, and the server log.
+
 ## Backlog, ranked
 
 Safety and honesty
@@ -50,7 +59,7 @@ Accuracy
 8. ~~Backtest model weights, snow ratios and summit multipliers~~ done, see docs/backtest.md
 
 Reliability and speed
-9. ~~`/api/cron/refresh` is unauthenticated~~ done in code, see Questions and actions
+9. ~~`/api/cron/refresh` is unauthenticated~~ done, also in production
 10. ~~Main bundle is about 2 MB and nothing is compressed~~ done
 11. ~~"PWA Push Notifications" only fire while the app is open~~ now says so; real push is a proposal
 
@@ -832,6 +841,14 @@ Found while reading
   card says so now.
   - Left: if a station's daily value is still missing after 6 AM, the report switches to the model estimate and can be far from the bars. Not seen live.
 
+- **First test on Cloud Run: Caltrans refuses most Google addresses** (`3279638`). 7 of 8 test instances got no connection. There the old version shows
+  "Clear / Normal, R-0", even on a day with R-2 on every Tahoe approach, and the new one said "unknown" after up to 11 seconds. The feed is open to browsers, so
+  the page now reads it itself when the server has no reading, only when the roads tab is open (229 kB for Tahoe). Both use the same rules in
+  `shared/roadStatus.ts`. The server waits 2 seconds, then remembers the failure for 5 minutes. The camera list is saved in the bucket for up to 30 days, and the browser
+  reads the picture times. Tests: `tests/roads.test.ts`, `tests/webcams.test.ts`. Checked with the server cut off, with both cut off, and on Cloud Run.
+- **Rate limits in production** (`f850b6a`). Ten new resort pages at once plus a list refresh made Open-Meteo answer 429 on a test instance. The app paused for a
+  minute and said so. A page costs about 11 calls of the limit (10 before) and a usual list refresh about 290 (480 before). The server now logs the reason.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
@@ -878,16 +895,8 @@ Found while reading
 
 ## Questions and actions for the owner
 
-- **Files from someone else.** While I worked, a link preview feature appeared in this folder (`server/linkPreview.ts`,
-  its test, two lines in `server/index.ts`). I left those uncommitted. Its image `public/wardsnow-share.jpg` went into
-  my commit 0ddc497 by accident. I left it there, because removing it could break the feature.
-- **Before deploying: cron secret.** Without these steps the scheduled refresh stops. Pages still refresh on
-  demand, but the first visitor after a quiet period waits a few seconds.
-  1. Create a random value, for example with `openssl rand -hex 32`, and store it in Secret Manager.
-  2. Give the Cloud Run service that value as `CRON_SECRET`.
-  3. Add the header `X-Cron-Secret` with the same value to the Cloud Scheduler job. An existing OIDC setting on
-     the job can stay.
-  4. Run the job once and check that it answers 200.
+- **Link previews.** `server/linkPreview.ts`, its test and two lines in `server/index.ts` were live since 2026-12-24 but not committed. I committed
+  them unchanged (`6564155`), because the next deployment would have removed them.
 - **How cautious should lift holds be?** Averaging the strongest gust with the weighted mean would cut the error of the daily
   peak by a quarter (10.4 to 7.7 mph) and halve the false alarms, but it would miss 23% instead of 9% of the days with 45 mph
   or more. I kept the cautious version. To change it, edit `windGustMph` in `server/services/snowEngine.ts` and check the
@@ -897,6 +906,5 @@ Found while reading
   days from 35" to 42", Palisades from 159" to 167") and halve the bias, but single forecasts get worse in Tahoe and the
   Pacific Northwest. The change is one factor on `ensCalibrated` in `buildTimeline30d` (`server/services/openMeteo.ts`). If
   you prefer the right average over the smaller error, check it once on the held-out season first.
-- **Page titles.** Your unfinished `server/linkPreview.ts` gives each page its title in the first answer, but the app does not
-  change the title when the user moves on, so a tab opened at Alta keeps "Alta" on the map. When you finish it, set `document.title`
-  in `src/App.tsx` from the same list.
+- **Page titles.** `server/linkPreview.ts` gives each page its title in the first answer, but the app does not change the title when
+  the user moves on, so a tab opened at Alta keeps "Alta" on the map. Fix: set `document.title` in `src/App.tsx` from the same list.
