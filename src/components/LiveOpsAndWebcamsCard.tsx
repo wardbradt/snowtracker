@@ -44,17 +44,22 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
   const { units } = useUnits();
   const reportTime = liveReport && describeReportTime(liveReport.updatedAt, localTimeIso);
   const [refreshSeed, setRefreshSeed] = useState(0);
-  const [brokenIds, setBrokenIds] = useState<Set<string>>(new Set());
+  const [brokenUrls, setBrokenUrls] = useState<Set<string>>(new Set());
   const [lightboxCam, setLightboxCam] = useState<MountainWebcam | null>(null);
 
   const lightbox = useDialog(lightboxCam !== null, () => setLightboxCam(null));
 
-  const visibleCams = webcams.filter((c) => !brokenIds.has(c.id));
-
-  const cacheBust = (url: string) => {
-    if (refreshSeed === 0) return url;
-    return `${url}${url.includes('?') ? '&' : '?'}_r=${refreshSeed}`;
+  // The address holds the time of the picture. Without it the browser keeps an old picture under a new time.
+  // Ski Utah answers 404 to any parameter but `_ts`. Caltrans takes every name.
+  const pictureUrl = ({ imageUrl, updatedAt }: MountainWebcam) => {
+    const version = (updatedAt ? Date.parse(updatedAt) : 0) + refreshSeed;
+    if (version === 0) return imageUrl;
+    const url = new URL(imageUrl);
+    url.searchParams.set('_ts', String(version));
+    return url.href;
   };
+  // A picture that failed is tried again under its next address.
+  const visibleCams = webcams.filter((c) => !brokenUrls.has(pictureUrl(c)));
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -206,7 +211,7 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {visibleCams.length > 0 && (
+            {webcams.length > 0 && (
               <button
                 type="button"
                 onClick={() => setRefreshSeed((s) => s + 1)}
@@ -239,12 +244,12 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
               >
                 <div className="relative aspect-video bg-slate-900 overflow-hidden">
                   <img
-                    src={cacheBust(cam.imageUrl)}
+                    // A new element, so that the old picture does not stay under the new time while the next one loads.
+                    key={pictureUrl(cam)}
+                    src={pictureUrl(cam)}
                     alt={cam.name}
                     loading="lazy"
-                    onError={() =>
-                      setBrokenIds((prev) => new Set([...prev, cam.id]))
-                    }
+                    onError={() => setBrokenUrls((prev) => new Set([...prev, pictureUrl(cam)]))}
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300"
                   />
                   <span
@@ -278,7 +283,9 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
             <div className="flex items-center gap-2.5 text-xs text-slate-400">
               <Snowflake className="w-4 h-4 text-sky-400 shrink-0" />
               <span>
-                No camera pictures are available here right now. They come from Ski Utah and Caltrans, so most resorts outside Utah and California have none.
+                {webcams.length > 0
+                  ? 'The camera pictures could not be loaded.'
+                  : 'No camera pictures are available here right now. They come from Ski Utah and Caltrans, so most resorts outside Utah and California have none.'}
               </span>
             </div>
             {webcamFallbackUrl && (
@@ -327,7 +334,7 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
             </div>
             <div className="bg-black flex items-center justify-center max-h-[78dvh]">
               <img
-                src={cacheBust(lightboxCam.imageUrl)}
+                src={pictureUrl(lightboxCam)}
                 alt={lightboxCam.name}
                 className="max-h-[78dvh] w-auto object-contain"
               />
