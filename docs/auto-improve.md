@@ -414,6 +414,19 @@ Found while reading
   under it and left the dialog open. Now it closes the dialog, and the page and its scroll position stay. Checked at 390 and
   1440 px, also with Forward. When the dialog was opened on the very first page, Back still leaves the app.
 
+- **Ninth review: five findings, all fixed.** Two came from changes made earlier the same day.
+  - Back with an open dialog loaded a custom pin's page again and reset its elevation, tab and scroll position. My own check
+    had only covered resort pages. Now nothing under the dialog changes, for pins too.
+  - The new note about doubtful days spoke of rain at 14°F. It now gives the number of ensemble runs, mentions rain only when
+    the day has rain or is warmer than 34°F, and leaves out today.
+  - A Blizzard Warning that came after a snow alert for the same resort was held back for up to 6 hours. The pause now belongs
+    to the kinds of reasons, so it came at the next refresh, 30 minutes later. Moving a limit slider no longer sends
+    alerts for values passed on the way. A second alert makes a sound again (`renotify`), which was not tried on a real phone.
+  - "Compare models" named ICON-CH for Grandvalira and pins in Norway or Scotland, where it has no data. The text now follows
+    the models that answered, and the French and German cards name both of their model ranges.
+  - Hourly rows in History showed light snow as 0" (80 of 191 snowy hours at Snowbird in February 2025). They now show it.
+  Clean in this review: clock changes in March 2027, five dates in October, the share links, History, Compare models and metric units.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

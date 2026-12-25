@@ -8,6 +8,7 @@ import {
   formatHourLabel,
   formatRain,
   formatShortDate,
+  formatHourSnow,
   formatSnow,
   formatTemp,
   formatWind,
@@ -234,7 +235,7 @@ export function WeatherArchive({ data }: Props) {
                                     time.startsWith(date) && (
                                       <tr key={j}>
                                         <td className={fixed}>{formatHourLabel(time)}</td>
-                                        <td>{formatSnow(h.snowfall[j], units)}</td>
+                                        <td>{h.snowfall[j] == null ? '—' : formatHourSnow(h.snowfall[j], units)}</td>
                                         <td>{water(h.precipitation[j])}</td>
                                         <td>{temp(h.temperature_2m[j])}</td>
                                         <td>{wind(h.wind_gusts_10m[j])}</td>
