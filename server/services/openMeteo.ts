@@ -67,18 +67,6 @@ function getModelsParamForProfile(profile: ModelProfile): string {
     .join(',');
 }
 
-function getLeaderboardModelsParamForProfile(profile: ModelProfile): string {
-  if (profile === 'europe') return 'meteoswiss_icon_seamless,ecmwf_ifs025,icon_seamless';
-  if (profile === 'japan') return 'jma_seamless,ecmwf_ifs025,gfs_seamless';
-  return 'ncep_nbm_conus,ecmwf_ifs025,gfs_seamless';
-}
-
-function getExtendedModelsParamForProfile(profile: ModelProfile): string {
-  if (profile === 'europe') return 'meteoswiss_icon_seamless,ecmwf_ifs025,icon_seamless,gfs_seamless';
-  if (profile === 'japan') return 'jma_seamless,ecmwf_ifs025,gfs_seamless';
-  return 'ncep_nbm_conus,ecmwf_ifs025,gfs_seamless';
-}
-
 export function getElevationForBand(resort: Resort, band: ElevationBand): number {
   if (band === 'base') return resort.baseElevationFt;
   if (band === 'summit') return resort.summitElevationFt;
@@ -282,6 +270,9 @@ const DAILY_BLEND_MODELS: Record<ModelProfile, { id: WeatherModelId; weight: num
     { id: 'gfs_seamless', weight: 0.22 },
   ],
 };
+
+/** Requests name every model of the blend. Without one of them, its weight would silently go to the others. */
+const dailyBlendModelsParam = (profile: ModelProfile) => DAILY_BLEND_MODELS[profile].map((m) => m.id).join(',');
 
 /** Above this high, part of the day's precipitation can fall as rain although its mean is below freezing. */
 const MIXED_DAY_HIGH_F = 35;
@@ -689,7 +680,7 @@ export async function fetchResortDetail(
   const elevM = Math.round(queriedElevationFt * FT_TO_M);
   const profile = getModelProfileForLocation(resort);
   const modelsParam = getModelsParamForProfile(profile);
-  const extendedModelsParam = getExtendedModelsParamForProfile(profile);
+  const extendedModelsParam = dailyBlendModelsParam(profile);
   // The answer contains the name, and for a pin the visitor chose it.
   const cacheKey = `resort-detail:v19:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
@@ -1075,7 +1066,7 @@ const fetchPastSnow = () =>
       FORECAST_API,
       (profile) =>
         `${DAILY_FIELDS}&past_hours=408&forecast_hours=1&past_days=16&forecast_days=1` +
-        `&models=${getLeaderboardModelsParamForProfile(profile)}`
+        `&models=${dailyBlendModelsParam(profile)}`
     )
   );
 
@@ -1110,7 +1101,7 @@ export function joinSeries<T extends Series>(older: T | undefined, newer: T | un
 type ListForecast = Omit<ResortLeaderboardItem, 'activeAlertCount' | 'topAlertEvent'>;
 
 /**
- * The resort list: a daily blend of three models, the ensemble for days 11 to 15, and SNOTEL
+ * The resort list: a daily blend of three or four models, the ensemble for days 11 to 15, and SNOTEL
  * stations for the past days where a resort has one.
  */
 async function computeLeaderboardLive(): Promise<ListForecast[]> {
@@ -1127,7 +1118,7 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
           `${DAILY_FIELDS}&current=temperature_2m,relative_humidity_2m,wind_speed_10m` +
           // Two past days cover the time since the past was fetched.
           `&past_hours=48&forecast_hours=98&past_days=2&forecast_days=15` +
-          `&models=${getLeaderboardModelsParamForProfile(profile)}`
+          `&models=${dailyBlendModelsParam(profile)}`
       );
       // Without the past there are no reports. That is no reason to have no list.
       const past: Record<string, OpenMeteoDailyExtendedResponse> = await fetchPastSnow().then(

@@ -50,6 +50,9 @@ test('the scheduled refresh fills the list that visitors get, and slow data is n
       const groups = count(/api\.open-meteo\.com.*past_days=2&/);
       assert.ok(groups > 0);
       assert.equal(count(/past_days=16/), groups);
+      const european = calls.filter((url) => /meteoswiss/.test(url));
+      assert.equal(european.length, 2);
+      assert.ok(european.every((url) => /ecmwf_ifs025,icon_seamless,gfs_seamless/.test(url)), 'every model of the blend');
 
       const zermatt = data.find((i) => i.resort.id === 'zermatt')!;
       const past = zermatt.timeline.past15.map((d) => d.snowIn!);
