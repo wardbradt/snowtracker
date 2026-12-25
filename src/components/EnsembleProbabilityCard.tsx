@@ -26,6 +26,9 @@ import {
 interface EnsembleProbabilityCardProps {
   ensembleDaily: EnsembleDayProbability[];
   ensembleSummary: EnsembleSummary | null;
+  /** The forecast totals that the page shows. */
+  next5dIn: number | null;
+  next10dIn: number | null;
 }
 
 function probBarColor(pct: number): string {
@@ -38,6 +41,8 @@ function probBarColor(pct: number): string {
 export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = ({
   ensembleDaily,
   ensembleSummary,
+  next5dIn,
+  next10dIn,
 }) => {
   const { units } = useUnits();
   const [windowMode, setWindowMode] = useState<'5d' | '10d'>('5d');
@@ -46,6 +51,9 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
 
   const activeOdds =
     windowMode === '5d' ? ensembleSummary.next5d : ensembleSummary.next10d;
+  const forecastIn = windowMode === '5d' ? next5dIn : next10dIn;
+  const disagrees =
+    forecastIn !== null && (forecastIn > activeOdds.p90In + 0.5 || forecastIn < activeOdds.p10In - 0.5);
   const sUnit = snowUnitSuffix(units);
 
   const thresholds =
@@ -168,6 +176,13 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
           ))}
         </div>
       </div>
+
+      {disagrees && (
+        <p className="text-xs text-amber-200/90">
+          The forecast for these days is {formatSnow(forecastIn, units)}. The global ensemble sees{' '}
+          {forecastIn > activeOdds.p90In ? 'less' : 'more'} snow here, so these odds are uncertain.
+        </p>
+      )}
 
       {/* 15-Day P10 / P50 / P90 Daily Range Chart */}
       <div>

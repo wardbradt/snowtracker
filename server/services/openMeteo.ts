@@ -149,6 +149,17 @@ function summarizeStormMembers(values: number[]): EnsembleStormOdds {
 }
 
 /**
+ * The global ensemble knows how uncertain a storm is, but not how much snow this mountain catches. Its members are
+ * scaled so that their mean is the forecast total. Almost no snow cannot be scaled to a storm, so then they stay as is.
+ */
+function scaleMembers(members: number[], forecastIn: number | null): number[] {
+  const mean = members.reduce((a, b) => a + b, 0) / members.length;
+  if (forecastIn === null || mean < 0.5) return members;
+  const factor = Math.max(0.3, Math.min(3, forecastIn / mean));
+  return members.map((v) => v * factor);
+}
+
+/**
  * Extracts full 82-member ECMWF ENS + NOAA GEFS probability analytics:
  * - Mean snowfall by date (for Days 11-15 timeline)
  * - Per-day P10/P50/P90 + chance of snow / 2" / 6" / 12"
@@ -157,7 +168,12 @@ function summarizeStormMembers(values: number[]): EnsembleStormOdds {
 function parseEnsembleAnalytics(
   ens: EnsembleDailyResponse | undefined,
   orographicFactor = 1.0,
-  todayLeftShare = 1
+  /** The snow still to come, as shown on the page. */
+  ahead: { todayLeftShare: number; next5dIn: number | null; next10dIn: number | null } = {
+    todayLeftShare: 1,
+    next5dIn: null,
+    next10dIn: null,
+  }
 ): {
   meanByDate: Map<string, number>;
   daily: EnsembleDayProbability[];
@@ -186,9 +202,9 @@ function parseEnsembleAnalytics(
         const scaled = Math.max(0, raw * orographicFactor);
         vals.push(scaled);
         if (i < 10) memberDays[mIdx]++;
-        const ahead = i > 0 ? scaled : scaled * todayLeftShare;
-        if (i < 5) member5dSums[mIdx] += ahead;
-        if (i < 10) member10dSums[mIdx] += ahead;
+        const left = Math.max(0, i > 0 ? raw : raw * ahead.todayLeftShare);
+        if (i < 5) member5dSums[mIdx] += left;
+        if (i < 10) member10dSums[mIdx] += left;
       }
     }
     if (vals.length > 0) {
@@ -223,8 +239,8 @@ function parseEnsembleAnalytics(
     valid5d.length > 0
       ? {
           memberCount: valid5d.length,
-          next5d: summarizeStormMembers(valid5d),
-          next10d: summarizeStormMembers(valid10d),
+          next5d: summarizeStormMembers(scaleMembers(valid5d, ahead.next5dIn)),
+          next10d: summarizeStormMembers(scaleMembers(valid10d, ahead.next10dIn)),
         }
       : null;
 
@@ -473,23 +489,6 @@ function sumDaysAhead(values: (number | null)[], days: number, todayLeftShare: n
   return sum === null ? null : round1(sum);
 }
 
-function estimateSummitFromDailyPoint(d: DailyForecastPoint, deltaFt: number): number {
-  if (deltaFt <= 50) return d.snowIn;
-  const deltaKft = deltaFt / 1000;
-  const avgMidTemp = (d.tempHighF + d.tempLowF) / 2;
-  const summitTemp = avgMidTemp - deltaKft * 3.3;
-  const summitWind = d.windMaxMph * (1 + deltaKft * 0.12);
-  const orographicMult = Math.min(1.2, 1 + deltaKft * 0.08);
-  const summitPrecip = d.precipIn * orographicMult;
-
-  if (summitPrecip <= 0.005) return d.snowIn;
-  const slr = computeDynamicSLR(summitTemp, summitWind);
-  const frac = computeSnowFraction(summitTemp);
-  const summitSnow = round1(summitPrecip * frac * slr);
-  const scaled = round1(d.snowIn * (1 + Math.min(0.28, deltaKft * 0.14)));
-  return round1(Math.max(d.snowIn, summitSnow * 0.55 + scaled * 0.45));
-}
-
 function formatLocalTimestampLabel(localTimeIso: string): string {
   const [datePart, timePart] = localTimeIso.split('T');
   const [y, m, d] = datePart.split('-').map(Number);
@@ -634,17 +633,12 @@ export function buildTimeline30d(params: {
     // Scaled like the elevation cards. The day's mean temperature alone turns rain ahead of a cold front into snow.
     const atMid = blendOn(date, midDeltaFromQueried)?.blended;
     const atSummit = blendOn(date, summitDeltaFromQueried)?.blended;
-    const summitSnow =
-      midSnow === null || atMid === undefined || atSummit === undefined
-        ? estimateSummitFromDailyPoint(apexPt, summitDeltaFromQueried)
-        : atMid >= 0.5
-        ? round1((midSnow * atSummit) / atMid)
-        : atSummit;
-    next15.push({
-      date,
-      snowIn: midSnow,
-      summitSnowIn: midSnow === null ? null : Math.max(midSnow, summitSnow),
-    });
+    if (midSnow === null || atMid === undefined || atSummit === undefined) {
+      next15.push({ date, snowIn: midSnow, summitSnowIn: null });
+      continue;
+    }
+    const summitSnow = atMid >= 0.5 ? round1((midSnow * atSummit) / atMid) : atSummit;
+    next15.push({ date, snowIn: midSnow, summitSnowIn: Math.max(midSnow, summitSnow) });
   }
 
   return {
@@ -673,7 +667,7 @@ export async function fetchResortDetail(
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = getExtendedModelsParamForProfile(profile);
   // The answer contains the name, and for a pin the visitor chose it.
-  const cacheKey = `resort-detail:v18:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v19:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   // Alerts and roads change quickly and have their own short limits on old answers. They are not part
   // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.
@@ -772,7 +766,6 @@ export async function fetchResortDetail(
       ens10dRawSum >= 1.5
         ? Math.max(0.85, Math.min(2.0, apex10dSum / ens10dRawSum))
         : 1.1;
-    const ensAnalytics = parseEnsembleAnalytics(ensemblePayload, detailOrographicFactor, todayLeftShare);
 
     const timeline = buildTimeline30d({
       resort,
@@ -792,6 +785,11 @@ export async function fetchResortDetail(
     const apexSnow = dailyPoints.map((d) => d.snowIn);
     const next5dIn = sumDaysAhead(apexSnow, 5, todayLeftShare);
     const next10dIn = sumDaysAhead(apexSnow, 10, todayLeftShare);
+    const ensAnalytics = parseEnsembleAnalytics(ensemblePayload, detailOrographicFactor, {
+      todayLeftShare,
+      next5dIn,
+      next10dIn,
+    });
 
     // Base / Mid / Summit comparison without extra API calls. The other two elevations scale the
     // forecast above by how the daily blend changes with height, which docs/auto-improve.md compares with their own pages.

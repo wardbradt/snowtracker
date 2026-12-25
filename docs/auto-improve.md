@@ -288,6 +288,16 @@ Found while reading
   discussion (Breckenridge, A-Basin, Winter Park) and all of Anchorage's text for Alyeska were missing. Checked against
   the raw text of the 14 offices: those two are complete now, and the others changed only by losing number tables.
 
+- **Storm odds.** One factor from ten whole days scaled the odds for both windows, so they could contradict the total
+  above them: Snowbird showed 29.8" for ten days and a "top 10%" of 24". Each window is now centered on its own total.
+  Over 114 recorded pages, totals outside their own P10 to P90 went from 17 of 223 to 0, and the mean gap between total
+  and odds from 2.6" to 0.3". The scale stops at 3 times the ensemble; where the forecast then lies outside the range,
+  the card says so. This makes the numbers agree. It does not show that the odds are well calibrated.
+- **Summit bars** are left out when the daily request fails. A rough guess took its place (Niseko 75" for ten days, the
+  summit's own page 50"), while the elevation cards already showed a dash.
+- **Wet storms** (23 of 114 pages, most in the Northeast) were headlined "Active powder window". They now read "Wet storm
+  ahead". Surface notes no longer say that little will change when 2" or more of snow is due.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

@@ -940,6 +940,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           <EnsembleProbabilityCard
             ensembleDaily={ensembleDaily}
             ensembleSummary={ensembleSummary}
+            next5dIn={totals.next5dIn}
+            next10dIn={totals.next10dIn}
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">

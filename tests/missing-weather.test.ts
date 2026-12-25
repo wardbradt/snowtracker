@@ -142,6 +142,7 @@ test('when the 15-day request fails, days 11 to 15 and the other elevations are 
   assert.ok(detail.timeline.past15.every((d) => d.snowIn === null));
   const summit = detail.elevationComparison.find((e) => e.band === 'summit')!;
   assert.deepEqual([summit.snow5dIn, summit.snow15dIn], [null, null]);
+  assert.ok(detail.timeline.next15.every((d) => d.summitSnowIn === null), 'no guessed summit bars');
   assert.equal(detail.ensembleSummary, null);
 });
 
@@ -174,4 +175,24 @@ test('the 15-day total for the base does not count mid-mountain snow on days 11 
 test('a range contains the forecast that it belongs to', () => {
   assert.deepEqual(modelRange([8.8, 10.8], 6.5), { min: 6.5, max: 10.8 });
   assert.deepEqual(modelRange([8.8], 6.5), { min: null, max: null });
+});
+
+test('storm odds are centered on the totals for the same days', async () => {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const days = Array.from({ length: 15 }, (_, i) => new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10));
+  // The ensemble expects its snow late, the forecast is even.
+  const member = (share: number) => days.map((_, i) => (i < 5 ? 4 : 14) * share);
+  const ensemble = { time: days, snowfall_sum: member(1), snowfall_sum_member01: member(0.6), snowfall_sum_member02: member(1.4) };
+  const detail = await withFetch(
+    [
+      [/ensemble-api/, json({ daily: ensemble })],
+      [/past_days=16/, json({}, 400)],
+      [/api\.open-meteo\.com/, json({ utc_offset_seconds: 0, hourly: payload(stamps(yesterday, 11 * 24), ['jma_seamless', 'gfs_seamless']) })],
+      [/./, json({}, 500)],
+    ],
+    () => fetchResortDetail(resort('niseko'), 'mid')
+  );
+  const { next5d, next10d } = detail.ensembleSummary!;
+  assert.ok(Math.abs(next5d.meanIn - detail.totals.next5dIn!) <= 0.1, `5 days: ${next5d.meanIn}, forecast ${detail.totals.next5dIn}`);
+  assert.ok(Math.abs(next10d.meanIn - detail.totals.next10dIn!) <= 0.1, `10 days: ${next10d.meanIn}, forecast ${detail.totals.next10dIn}`);
 });
