@@ -36,7 +36,8 @@ export class TtlCache {
     key: string,
     ttlMs: number | (() => number),
     loader: () => Promise<T>,
-    maxStaleMs = 2 * HOUR
+    maxStaleMs = 2 * HOUR,
+    retryDelayMs = RETRY_DELAY_MS
   ): Promise<T> {
     const now = Date.now();
     const existing = this.store.get(key);
@@ -65,7 +66,7 @@ export class TtlCache {
         return value;
       })
       .catch((error) => {
-        this.failures.set(key, { error, retryAt: Date.now() + RETRY_DELAY_MS });
+        this.failures.set(key, { error, retryAt: Date.now() + retryDelayMs });
         if (stale) return stale.value as T;
         throw error;
       })

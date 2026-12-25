@@ -4,10 +4,10 @@ import { cache } from '../server/services/cache.ts';
 import {
   buildLittleCottonwoodRoadStatus,
   fetchRoadAccessForResort,
-  pacificToEpoch,
-  type CaltransCcEntry,
 } from '../server/services/roads.ts';
-import { currentRoadStatus } from '../src/utils/roads.ts';
+import { pacificToEpoch, type CaltransCcEntry } from '../shared/roadStatus.ts';
+import { currentRoadStatus, readMissingRoadStatus } from '../src/utils/roads.ts';
+import type { ResortDetailResponse } from '../shared/types.ts';
 import { hours, json, resort, withFetch } from './helpers.ts';
 
 function stamp(ageMinutes = 0) {
@@ -165,6 +165,35 @@ test('a saved page does not show old road status as current', async () => {
   const saved = new Date(readAt).toISOString();
   assert.equal(currentRoadStatus(estimate, readAt + 600 * 60_000, null), estimate);
   assert.equal(currentRoadStatus(estimate, readAt + 61 * 60_000, saved).overallStatus, 'Risk unknown');
+});
+
+test('when the server cannot reach Caltrans, the page is not held up and the browser reads the feed', async () => {
+  const never = () => new Promise<Response>(() => {});
+  const start = Date.now();
+  await withFetch([[/ccStatusD03/, never]], async (calls) => {
+    const blocked = (await road('palisades-tahoe', hours(24, { snowIn: 1 })))!;
+    assert.ok(Date.now() - start < 3000, 'the page waited too long');
+    assert.equal(blocked.overallStatus, 'Status unknown');
+    assert.equal(calls.length, 1);
+
+    const page = { resort: resort('palisades-tahoe'), generatedAt: new Date().toISOString(), roadAccess: blocked } as ResortDetailResponse;
+    const read = (feed: () => Response, p = page) =>
+      withFetch([[/ccStatusD03/, feed]], (made) =>
+        readMissingRoadStatus(p, new AbortController().signal).then((status) => ({ status, made: made.length }))
+      );
+    const { status } = await read(json({ data: [...d3Clear, entry('I-80', 'Kingvale', 'R-2')] }));
+    assert.equal(status?.overallStatus, 'Restricted or closed');
+    assert.ok(status!.observedAt);
+    assert.deepEqual(status!.forecast, blocked.forecast);
+
+    // No reading in the browser either: the card stays unknown.
+    assert.equal((await read(json({}, 503))).status, null);
+    assert.equal((await read(json({ data: [entry('I-80', 'Kingvale', 'R-0', { age: 180 })] }))).status, null);
+    // A page that has a reading does not load the feed again, and an old page does not lend its forecast.
+    assert.equal((await read(json({}, 503), { ...page, roadAccess: status })).made, 0);
+    const hourOld = { ...page, generatedAt: new Date(Date.now() - 61 * 60_000).toISOString() };
+    assert.equal((await read(json({ data: d3Clear }), hourOld)).status?.overallStatus, 'No chain controls');
+  });
 });
 
 test('Pacific timestamps resolve in winter and summer', () => {

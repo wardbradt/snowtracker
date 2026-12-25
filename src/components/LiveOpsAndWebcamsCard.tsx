@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -15,6 +15,26 @@ import { useDialog } from '../utils/useDialog.ts';
 import { describeAge, formatClock, formatSnow, formatSnowInt, textInUnits } from '../utils/weather.ts';
 
 const OLD_IMAGE_MINUTES = 120;
+
+/**
+ * Adds the picture times the server could not read. Caltrans refuses many cloud servers, but lets browsers
+ * read when a picture was taken.
+ */
+function useImageTimes(webcams: MountainWebcam[]): MountainWebcam[] {
+  const [times, setTimes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    for (const { imageUrl, updatedAt } of webcams) {
+      if (updatedAt || !imageUrl.startsWith('https://cwwp2.dot.ca.gov/')) continue;
+      fetch(imageUrl, { method: 'HEAD', cache: 'no-store' })
+        .then((res) => {
+          const at = Date.parse((res.ok && res.headers.get('last-modified')) || '');
+          if (at) setTimes((known) => ({ ...known, [imageUrl]: new Date(at).toISOString() }));
+        })
+        .catch(() => undefined);
+    }
+  }, [webcams]);
+  return webcams.map((cam) => (cam.updatedAt ? cam : { ...cam, updatedAt: times[cam.imageUrl] }));
+}
 
 function ImageTime({ at }: { at?: string }) {
   if (!at) return <span>Image time unknown</span>;
@@ -37,10 +57,11 @@ interface LiveOpsAndWebcamsCardProps {
 export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
   liveReport,
   localTimeIso,
-  webcams,
+  webcams: servedCams,
   resortName,
   webcamFallbackUrl,
 }) => {
+  const webcams = useImageTimes(servedCams);
   const { units } = useUnits();
   const reportTime = liveReport && describeReportTime(liveReport.updatedAt, localTimeIso);
   const [refreshSeed, setRefreshSeed] = useState(0);

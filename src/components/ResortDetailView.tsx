@@ -85,7 +85,7 @@ import {
   windUnitSuffix,
 } from '../utils/weather.ts';
 import { currentRating } from '../utils/avalanche.ts';
-import { currentRoadStatus } from '../utils/roads.ts';
+import { useRoadStatus } from '../utils/roads.ts';
 import { useNow } from '../utils/useNow.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { SnowTimelineChart } from './SnowTimelineChart.tsx';
@@ -150,6 +150,8 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   const [attempt, setAttempt] = useState(0);
   const now = useNow();
   useAutoRefresh(response?.generatedAt ?? null, () => setAttempt((n) => n + 1), { saved: isSavedCopy });
+  const savedAt = response && (isSavedCopy || error) ? response.generatedAt : null;
+  const { roadAccess, isReadingRoads } = useRoadStatus(response, subTab === 'ops', now, savedAt);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,7 +257,6 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   } = data;
   const wx = weatherCodeLabel(current.weatherCode);
   const avyBrief = localForecasters.avalancheBrief;
-  const roadAccess = data.roadAccess && currentRoadStatus(data.roadAccess, now, isSavedCopy || error ? data.generatedAt : null);
   const doubtNote = noteOnDoubt(daily, ensembleDaily, data.localTimeIso.slice(0, 10));
   const avyRating = avyBrief && currentRating(avyBrief, avyBrief.expiresAt);
 
@@ -1105,7 +1106,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       </h2>
                       <p className="text-[11px] text-slate-400">
                         {roadAccess.sourceLabel}
-                        {roadAccess.observedAt && ` · read ${formatClock(roadAccess.observedAt)}`}
+                        {isReadingRoads ? ' · loading…' : roadAccess.observedAt && ` · read ${formatClock(roadAccess.observedAt)}`}
                       </p>
                     </div>
                     <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${roadPill(roadAccess.severity)}`}>

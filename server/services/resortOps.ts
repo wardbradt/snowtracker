@@ -5,8 +5,9 @@ import type {
   SnotelData,
   SnowTimeline30d,
 } from '../../shared/types.ts';
-import { cache } from './cache.ts';
+import { atMost, cache } from './cache.ts';
 import { decodeEntities } from './entities.ts';
+import { persistentCache } from './persistentCache.ts';
 
 const HEADERS = { 'User-Agent': 'WardSnow/1.0 (open-data snow forecast)' };
 
@@ -281,13 +282,17 @@ interface CaltransCctvEntry {
   };
 }
 
+// The list changes every few weeks. Caltrans refuses connections from many cloud addresses, so a server that
+// gets through saves it for the others. The pictures load in the browser.
+const CAMERA_LIST_LIMITS = { freshMs: 6 * 3_600_000, maxStaleMs: 30 * 86_400_000, maxFallbackMs: 30 * 86_400_000 };
+
 async function fetchCaltransDistrictCams(
   district: 'd3' | 'd9' | 'd10'
 ): Promise<
   { name: string; route: string; lat: number; lon: number; imageUrl: string }[]
 > {
   const num = district.slice(1).padStart(2, '0');
-  return cache.getOrSet(`ops:caltrans-cctv:${district}`, 10 * 60 * 1000, async () => {
+  const list = persistentCache.getOrRefresh(`caltrans-cams-${district}-v1.json`, CAMERA_LIST_LIMITS, async () => {
     const url = `https://cwwp2.dot.ca.gov/data/${district}/cctv/cctvStatusD${num}.json`;
     const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(5000) });
     if (!res.ok) throw new Error(`Caltrans cameras answered ${res.status}`);
@@ -314,8 +319,10 @@ async function fetchCaltransDistrictCams(
         imageUrl: img,
       });
     }
+    if (out.length === 0) throw new Error('The Caltrans camera list is empty');
     return out;
   });
+  return (await atMost(2500, list)).data;
 }
 
 /** Adds the road unless the name has it: "SR-203 : Mammoth Mountain", "Hwy 80 at Soda Springs EB". */

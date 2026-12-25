@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import type { SnowTimeline30d } from '../shared/types.ts';
 import { json, resort, withFetch } from './helpers.ts';
@@ -39,4 +41,17 @@ test('a camera shows when its picture was taken, not when it was set up', async 
       ['US-50 · Pioneer Trail (0.0 mi)', undefined],
     ]
   );
+});
+
+test('a server that Caltrans refuses still lists the cameras that another one saved', async () => {
+  const timeline = { report: { source: 'Modeled', totals: {} } } as unknown as SnowTimeline30d;
+  const heavenly = resort('heavenly');
+  const file = path.join(process.env.SNOW_CACHE_DIR!, 'caltrans-cams-d3-v1.json');
+  const saved = { name: 'Hwy 50 at Meyers', route: 'US-50', lat: heavenly.lat, lon: heavenly.lon, imageUrl: 'https://cwwp2.dot.ca.gov/meyers.jpg' };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ updatedAt: Date.now() - 10 * 86_400_000, data: [saved] }));
+  const { webcams } = await withFetch([[/./, json({}, 503)]], () =>
+    fetchLiveResortOpsAndWebcams({ resort: heavenly, snotel: null, timeline })
+  );
+  assert.deepEqual(webcams.map((c) => [c.name, c.updatedAt]), [['Hwy 50 at Meyers (0.0 mi)', undefined]]);
 });
