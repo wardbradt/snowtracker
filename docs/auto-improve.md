@@ -716,6 +716,13 @@ Found while reading
     Gemsstock and Zermatt's Gornergrat lie in the neighboring region. The Swiss pairs have equal ratings today. St. Anton's
     differed on 2 of 14 dates, with the app on the higher side.
 
+- **My own search on the state after the twentieth review** was clean: clean checkout with 190 tests, all 83 pages, list against pages, sentences
+  against numbers, the 48 outages, and all other links a visitor can click. During a storm I compared the road panel with the raw
+  Caltrans feed: all 18 checkpoints are found and show the right status, also when only one direction has a control.
+  Known and left: a truck screening ("TS") would be worded as "R-2 or stricter". Caltrans uses it at separate stations that the panel does not show.
+- **Mistake of mine:** a check of the terrain heights around the resorts sent Open-Meteo too many coordinates and got a 429. I stopped it and used the
+  zone outlines of the NWS instead.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
