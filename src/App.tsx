@@ -28,6 +28,7 @@ import {
 } from './components/PowderAlertModal.tsx';
 import { useUnits } from './context/UnitsContext.tsx';
 import { nextAlert, notify, type SentAlert } from './utils/notify.ts';
+import { cleanSavedPins } from './utils/savedPins.ts';
 import { useAutoRefresh } from './utils/useAutoRefresh.ts';
 import { closeTopDialog } from './utils/useDialog.ts';
 import { lazyView } from './utils/lazyView.tsx';
@@ -198,7 +199,7 @@ export const App: React.FC = () => {
   );
   const [savedCustomLocations, setSavedCustomLocations] = useState<
     CustomLocationResult[]
-  >(() => readStorage('snowtracker:custom-pins', []));
+  >(() => cleanSavedPins(readStorage('snowtracker:custom-pins', [])));
   const [alertConfig, setAlertConfig] = useState<PowderAlertConfig>(() =>
     readStorage('snowtracker:alerts', DEFAULT_ALERTS)
   );

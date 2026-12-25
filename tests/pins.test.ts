@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { computeFirstChairBrief } from '../server/services/mountainOps.ts';
 import { fetchAvalancheForecasterBrief } from '../server/services/forecasters.ts';
 import { fetchResortDetail } from '../server/services/openMeteo.ts';
+import { cleanSavedPins } from '../src/utils/savedPins.ts';
 import { hours, json, resort, withFetch } from './helpers.ts';
 
 const pin = (lat: number, lon: number, region: 'colorado' | 'europe') => ({
@@ -82,4 +83,16 @@ test("a visitor's pin name is not shown to someone else who opens the same spot"
       assert.equal(second.resort.name, 'Pin 45.90');
     }
   );
+});
+
+test('pins saved by earlier versions lose their false country and height', () => {
+  const place = { id: 'a', name: 'A', lat: 36.6, lon: 137.6 };
+  const [mapPin, town, deadSea] = cleanSavedPins([
+    { ...place, country: 'Custom', countryCode: 'US', elevationFt: 8038 },
+    { ...place, country: 'Norway', countryCode: 'NO', elevationFt: -32805 },
+    { ...place, country: 'Israel', countryCode: 'IL', elevationFt: -1400 },
+  ]);
+  assert.deepEqual([mapPin.countryCode, mapPin.elevationFt], ['', 8038]);
+  assert.deepEqual([town.countryCode, town.elevationFt], ['NO', null]);
+  assert.equal(deadSea.elevationFt, -1400);
 });
