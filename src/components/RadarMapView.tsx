@@ -28,24 +28,13 @@ import { describeAge, formatClock, formatElevation, formatSnow, snowHeatColor } 
 import { currentRating, readableOn } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { ensureMapProtocols, RADAR_TILE_SIZE } from '../utils/mapProtocols.ts';
+import { inDrawingOrder, MAP_REGIONS, pinAmount, type MapMetric } from '../utils/mapPins.ts';
 import { NOAA_TILE_SIZE, snowDepthTiles, wpcTiles, type WpcDay } from '../utils/noaaLayers.ts';
 import { useExpiredCount, useNow } from '../utils/useNow.ts';
 import { MapLayerNotice, useFailedSources, useLayerLoading } from './MapLayerNotice.tsx';
 import { baseDepthColor, OverlayKeys, PinScale } from './MapKeys.tsx';
 import { SLOPE_MIN_ZOOM, SlopeLegend } from './SlopeLegend.tsx';
 
-type MapMetric = 'report24h' | 'report7d' | 'snow24h' | 'snow5d' | 'snow10d' | 'snow15d' | 'snotelDepth';
-function pinAmount(item: ResortLeaderboardItem, metric: MapMetric) {
-  switch (metric) {
-    case 'report24h': return item.timeline.report?.totals[1] ?? null;
-    case 'report7d': return item.timeline.report?.totals[7] ?? null;
-    case 'snow24h': return item.snow24hIn;
-    case 'snow5d': return item.snow5dIn;
-    case 'snow10d': return item.snow10dIn;
-    case 'snow15d': return item.snow15dIn;
-    case 'snotelDepth': return item.snotelDepthIn;
-  }
-}
 const pinColor = (amount: number, metric: MapMetric) =>
   metric === 'snotelDepth' ? baseDepthColor(amount) : snowHeatColor(amount);
 
@@ -250,12 +239,21 @@ function keepInView(map: maplibregl.Map, popup: maplibregl.Popup): maplibregl.Po
     const container = map.getContainer();
     // The popup takes the focus when it opens, and the browser scrolls the map to it.
     container.scrollTo(0, 0);
-    const box = popup.getElement().getBoundingClientRect();
-    const view = container.getBoundingClientRect();
-    const over = (px: number) => (px > 0 ? px + 8 : 0);
-    const right = over(box.right - view.right) - over(view.left - box.left);
-    const down = over(box.bottom - view.bottom);
-    if (right || down) map.panBy([right, down], { duration: 250 });
+    // The arrow is there now and makes the popup higher, so MapLibre may want it on the other side of the pin.
+    popup.setMaxWidth(popup.options.maxWidth!);
+    const fit = (triesLeft: number) => {
+      if (!popup.isOpen()) return;
+      const box = popup.getElement().getBoundingClientRect();
+      const view = container.getBoundingClientRect();
+      const over = (px: number) => (px > 0 ? px + 8 : 0);
+      const right = over(box.right - view.right) - over(view.left - box.left);
+      const down = over(box.bottom - view.bottom);
+      if (!right && !down) return;
+      map.panBy([right, down], { duration: 250 });
+      // The popup can change to the other side of its pin while the map moves.
+      if (triesLeft > 0) map.once('moveend', () => fit(triesLeft - 1));
+    };
+    fit(2);
   });
   return popup;
 }
@@ -713,7 +711,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     resortMarkersRef.current.forEach((m) => m.remove());
     resortMarkersRef.current = [];
 
-    for (const item of leaderboard) {
+    for (const item of inDrawingOrder(leaderboard, metric)) {
       const val = pinAmount(item, metric) ?? 0;
 
       const labelText =
@@ -812,10 +810,10 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   const radarLoading = useLasting(activeRadarId !== null && (tilesLoading || !frameIsShown), 300);
   const radarAgeMin = (Date.now() / 1000 - (radarFrames.at(-1)?.time ?? 0)) / 60;
 
-  const jumpToRegion = (center: [number, number], zoom: number) => {
-    mapRef.current?.flyTo({
-      center,
-      zoom,
+  const jumpToRegion = (bounds: [number, number, number, number]) => {
+    mapRef.current?.fitBounds(bounds, {
+      // Room for the pins, the zoom buttons on the left and the radar bar below.
+      padding: { top: 40, bottom: 85, left: 62, right: 30 },
       pitch: terrain3d ? 52 : 0,
       duration: 950,
     });
@@ -874,21 +872,13 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {/* Region Quick-Jump */}
           <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-1 overflow-x-auto no-scrollbar">
-            {(
-              [
-                { label: 'US West', center: [-111.5, 41.2] as [number, number], zoom: 5 },
-                { label: 'NE', center: [-72.3, 44.1] as [number, number], zoom: 6.5 },
-                { label: 'Canada', center: [-118.5, 50.8] as [number, number], zoom: 5.5 },
-                { label: 'Europe', center: [9.0, 46.3] as [number, number], zoom: 6 },
-                { label: 'Japan', center: [139.5, 39.5] as [number, number], zoom: 5.2 },
-              ] as const
-            ).map((preset) => (
+            {MAP_REGIONS.map((region) => (
               <button
-                key={preset.label}
-                onClick={() => jumpToRegion(preset.center, preset.zoom)}
+                key={region.label}
+                onClick={() => jumpToRegion(region.bounds)}
                 className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer whitespace-nowrap"
               >
-                {preset.label}
+                {region.label}
               </button>
             ))}
           </div>

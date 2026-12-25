@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { RESORTS } from '../shared/resorts.ts';
+import type { Resort, ResortLeaderboardItem } from '../shared/types.ts';
 import { cache } from '../server/services/cache.ts';
 import { fetchRadarFrames } from '../server/services/openMeteo.ts';
+import { inDrawingOrder, MAP_REGIONS } from '../src/utils/mapPins.ts';
 import { readLayerTime } from '../src/utils/noaaLayers.ts';
 import { classifyRainViewerPixel, sampleAlpineRamp } from '../src/utils/radarColors.ts';
 import { json, withFetch } from './helpers.ts';
@@ -36,4 +39,15 @@ test('a NOAA layer says for which time it is', () => {
   assert.equal(readLayerTime({ features: [] }), 'nothing');
   assert.equal(readLayerTime({}), null);
   assert.equal(readLayerTime({ features: [{ attributes: {} }] }), null);
+});
+
+test('where pins overlap, the one with the most snow is on top', () => {
+  const pins = [11, 6.8, null, 0].map((snow5dIn) => ({ snow5dIn }) as ResortLeaderboardItem);
+  assert.deepEqual(inDrawingOrder(pins, 'snow5d').map((p) => p.snow5dIn), [null, 0, 6.8, 11]);
+});
+
+test('each region button shows all of its resorts', () => {
+  const inside = ({ lat, lon }: Resort, [west, south, east, north]: number[]) => lon > west && lon < east && lat > south && lat < north;
+  const outside = RESORTS.filter((r) => !MAP_REGIONS.some(({ bounds }) => inside(r, bounds)));
+  assert.deepEqual(outside.map((r) => r.id), ['alyeska']);
 });
