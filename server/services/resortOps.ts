@@ -61,7 +61,7 @@ async function fetchSkiUtahReportAndCams(
   return cache.getOrSet(`ops:skiutah:${slug}`, 20 * 60 * 1000, async () => {
     const res = await fetch(`https://www.skiutah.com/members/${slug}/snowreport`, {
       headers: HEADERS,
-      signal: AbortSignal.timeout(9000),
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) throw new Error(`Ski Utah answered ${res.status}`);
     const html = await res.text();
@@ -211,7 +211,7 @@ async function fetchSnoCountryReport(resort: Resort): Promise<LiveResortReport |
       const url = `https://feeds.snocountry.net/getSnowReport.php?apiKey=${encodeURIComponent(
         apiKey
       )}&states=${encodeURIComponent(resort.state)}`;
-      const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(8000) });
+      const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(5000) });
       if (!res.ok) throw new Error(`SnoCountry answered ${res.status}`);
       const json = (await res.json()) as { items?: SnoCountryItem[] };
       return json.items ?? [];
@@ -290,7 +290,7 @@ async function fetchCaltransDistrictCams(
   const num = district.slice(1).padStart(2, '0');
   return cache.getOrSet(`ops:caltrans-cctv:${district}`, 10 * 60 * 1000, async () => {
     const url = `https://cwwp2.dot.ca.gov/data/${district}/cctv/cctvStatusD${num}.json`;
-    const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(8000) });
+    const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(5000) });
     if (!res.ok) throw new Error(`Caltrans cameras answered ${res.status}`);
     const json = (await res.json()) as { data?: CaltransCctvEntry[] };
     const out: {
@@ -335,7 +335,7 @@ async function withImageTimes(webcams: MountainWebcam[]): Promise<MountainWebcam
     webcams.map(async (cam) => {
       const modified = await cache
         .getOrSet(`ops:image-time:${cam.imageUrl}`, 5 * 60 * 1000, async () => {
-          const res = await fetch(cam.imageUrl, { method: 'HEAD', headers: HEADERS, signal: AbortSignal.timeout(4000) });
+          const res = await fetch(cam.imageUrl, { method: 'HEAD', headers: HEADERS, signal: AbortSignal.timeout(2500) });
           if (!res.ok) throw new Error(`Camera image answered ${res.status}`);
           return res.headers.get('last-modified');
         }, 0)

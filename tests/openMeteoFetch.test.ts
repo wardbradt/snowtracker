@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { json, resort, withFetch } from './helpers.ts';
 import { fetchOpenMeteo, RateLimitError } from '../server/services/openMeteoFetch.ts';
+import { atMost } from '../server/services/cache.ts';
 import { fetchResortDetail } from '../server/services/openMeteo.ts';
 
 const minutely = json({ error: true, reason: 'Minutely API request limit exceeded. Please try again in one minute.' }, 429);
@@ -71,4 +72,33 @@ test('a resort page with a missing part is asked for again after 2 minutes, a wh
       assert.equal(loads(), 2);
     }
   );
+});
+
+test('a request that hangs is given up within its budget', async () => {
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = ((_: unknown, init: RequestInit) => {
+    calls++;
+    return new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)));
+  }) as typeof fetch;
+  const start = performance.now();
+  // AbortSignal.timeout does not keep Node running.
+  const alive = setInterval(() => {}, 1000);
+  try {
+    await assert.rejects(fetchOpenMeteo('https://hangs.test/', 100, 400), { name: 'TimeoutError' });
+  } finally {
+    clearInterval(alive);
+    globalThis.fetch = real;
+  }
+  assert.equal(calls, 1);
+  assert.ok(performance.now() - start < 1000);
+});
+
+test('a page stops waiting for an optional part, whose answer can still arrive', async () => {
+  let done = false;
+  const slow = new Promise<string>((resolve) => setTimeout(() => { done = true; resolve('late'); }, 60));
+  await assert.rejects(atMost(10, slow), /No answer within 10 ms/);
+  assert.equal(done, false);
+  assert.equal(await slow, 'late');
+  assert.equal(await atMost(1000, Promise.resolve('in time')), 'in time');
 });

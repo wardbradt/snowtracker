@@ -18,19 +18,24 @@ function checkPause(host: string): void {
 }
 
 /**
- * Fetches from Open-Meteo. Server and network errors are tried twice more. After a 429, the host is
- * left alone for a while, because every further request counts against the same limit.
+ * Fetches from Open-Meteo. Server and network errors are tried twice more, as long as `budgetMs` allows,
+ * because someone is waiting for the page. After a 429, the host is left alone for a while, because
+ * every further request counts against the same limit.
  */
-export async function fetchOpenMeteo(url: string, timeoutMs = 20000): Promise<Response> {
+export async function fetchOpenMeteo(url: string, timeoutMs = 8000, budgetMs = 20000): Promise<Response> {
   const { host } = new URL(url);
+  const deadline = Date.now() + budgetMs;
   let lastRes: Response | null = null;
   let lastErr: unknown = null;
 
   for (const delay of [0, 1200, 3000]) {
-    if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+    if (delay > 0) {
+      if (Date.now() + delay + 1000 > deadline) break;
+      await new Promise((r) => setTimeout(r, delay));
+    }
     checkPause(host);
     try {
-      lastRes = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+      lastRes = await fetch(url, { signal: AbortSignal.timeout(Math.min(timeoutMs, Math.max(1, deadline - Date.now()))) });
     } catch (err) {
       lastErr = err;
       continue;

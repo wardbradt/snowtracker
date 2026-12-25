@@ -108,7 +108,7 @@ async function fetchDistrict(district: District): Promise<CaltransCcEntry[]> {
   return cache.getOrSet(`road:caltrans-cc:${district}`, 5 * 60 * 1000, async () => {
     const res = await fetch(`https://cwwp2.dot.ca.gov/data/${district}/cc/ccStatusD${num}.json`, {
       headers: { 'User-Agent': 'SnowTracker/1.0' },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) throw new Error(`Caltrans ${district} ${res.status}`);
     const json = (await res.json()) as { data?: CaltransCcEntry[] };

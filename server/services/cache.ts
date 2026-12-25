@@ -9,6 +9,15 @@ const HOUR = 60 * 60 * 1000;
 const RETRY_DELAY_MS = 30 * 1000;
 const MAX_ENTRIES = 600;
 
+/** Rejects when there is no answer in time. The request goes on, so its answer can still be cached for the next page. */
+export function atMost<T>(ms: number, promise: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`No answer within ${ms} ms`)), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 export class TtlCache {
   private store = new Map<string, CacheEntry>();
   private inflight = new Map<string, Promise<unknown>>();

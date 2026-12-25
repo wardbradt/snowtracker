@@ -14,7 +14,7 @@ import type {
   ResortDetailResponse,
   SnotelData,
 } from '../../shared/types.ts';
-import { cache } from './cache.ts';
+import { atMost, cache } from './cache.ts';
 import { decodeEntities } from './entities.ts';
 import { fetchDailySnowReports } from './nws.ts';
 import { AVALANCHE_FEEDS, fetchAvalancheReport, findAvalancheZone } from './avalanche.ts';
@@ -122,7 +122,7 @@ async function fetchAvalancheProduct(
     return await cache.getOrSet(`avy:${type}:${centerId}:${zoneId}`, 20 * 60 * 1000, async () => {
       const res = await fetch(
         `https://api.avalanche.org/v2/public/product?type=${type}&center_id=${centerId}&zone_id=${zoneId}`,
-        { headers: HEADERS, signal: AbortSignal.timeout(8000) }
+        { headers: HEADERS, signal: AbortSignal.timeout(3000) }
       );
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`api.avalanche.org answered ${res.status}`);
@@ -149,7 +149,7 @@ function feedIdsFor(resort: Resort): AvalancheFeedId[] {
 export async function fetchAvalancheForecasterBrief(
   resort: Resort
 ): Promise<AvalancheForecasterBrief | null> {
-  const report = await fetchAvalancheReport().then(
+  const report = await atMost(OPTIONAL_MS, fetchAvalancheReport()).then(
     (s) => s.data,
     () => null
   );
@@ -352,6 +352,9 @@ export function buildApexSynthesis(params: {
   };
 }
 
+/** How long a resort page waits for a part that it can do without. */
+const OPTIONAL_MS = 5000;
+
 export async function buildLocalForecasterHub(params: {
   resort: Resort;
   totals: ResortDetailResponse['totals'];
@@ -363,9 +366,9 @@ export async function buildLocalForecasterHub(params: {
   snotel: SnotelData | null;
 }): Promise<LocalForecasterHub> {
   const [dailySnowReports, avyBrief, localBlogPosts] = await Promise.all([
-    fetchDailySnowReports().then((s) => s.data, () => []),
+    atMost(OPTIONAL_MS, fetchDailySnowReports()).then((s) => s.data, () => []),
     fetchAvalancheForecasterBrief(params.resort),
-    fetchBlogPosts(BLOG_FEEDS.filter((f) => f.region === params.resort.region)).then(
+    atMost(OPTIONAL_MS, fetchBlogPosts(BLOG_FEEDS.filter((f) => f.region === params.resort.region))).then(
       (posts) => posts.slice(0, 4),
       () => null
     ),

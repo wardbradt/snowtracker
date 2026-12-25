@@ -20,7 +20,7 @@ import type {
 import { RESORTS } from '../../shared/resorts.ts';
 import { isNearResort } from '../../shared/stations.ts';
 import { completeSum, sumAhead } from '../../shared/weatherExplorer.ts';
-import { cache } from './cache.ts';
+import { atMost, cache } from './cache.ts';
 import { fetchOpenMeteo } from './openMeteoFetch.ts';
 import { persistentCache, type Snapshot } from './persistentCache.ts';
 import {
@@ -674,7 +674,7 @@ export async function fetchResortDetail(
   const nwsRequest =
     // Map pins are always labeled US, so NWS itself says whether it covers them.
     resort.country === 'US' || resort.isCustom
-      ? fetchNwsAlertsForPoint(resort.lat, resort.lon)
+      ? atMost(8000, fetchNwsAlertsForPoint(resort.lat, resort.lon)).catch(() => ({ status: 'failed' as const, alerts: [] }))
       : { status: 'not-covered' as const, alerts: [] };
 
   // A page with a part missing is asked for again soon instead of being kept for 15 minutes.
@@ -708,12 +708,12 @@ export async function fetchResortDetail(
 
     const [weatherRes, extendedRes, ensembleRes, snotel, multiStations] =
       await Promise.all([
-        fetchOpenMeteo(hourlyUrl, 15000),
-        fetchOpenMeteo(extendedUrl, 12000).catch(() => null),
-        fetchOpenMeteo(ensembleUrl, 12000).catch(() => null),
-        resort.snotel ? fetchSnotelForStation(resort.snotel, 30).catch(() => null) : null,
+        fetchOpenMeteo(hourlyUrl),
+        fetchOpenMeteo(extendedUrl, 5000, 10000).catch(() => null),
+        fetchOpenMeteo(ensembleUrl, 5000, 10000).catch(() => null),
+        resort.snotel ? atMost(8000, fetchSnotelForStation(resort.snotel, 30)).catch(() => null) : null,
         allStations.length > 1
-          ? fetchMultiStationSnapshots(allStations).catch(() => [])
+          ? atMost(8000, fetchMultiStationSnapshots(allStations)).catch(() => [])
           : [],
       ]);
 
@@ -939,6 +939,7 @@ export async function fetchResortDetail(
         ? Promise.resolve({ liveReport: null, webcams: [] })
         : fetchLiveResortOpsAndWebcams({ resort, snotel: nearStation, timeline }),
     ]);
+    if (localForecasters.avalancheBrief?.danger === 'unavailable') partMissing = true;
 
     return {
       resort,
@@ -1012,7 +1013,7 @@ async function fetchForAllResorts<T>(
         `&longitude=${resorts.map((r) => r.lon).join(',')}` +
         `&elevation=${resorts.map((r) => Math.round(r.midElevationFt * FT_TO_M)).join(',')}` +
         `&timezone=auto&${query(profile)}`;
-      const res = await fetchOpenMeteo(url, 22000);
+      const res = await fetchOpenMeteo(url, 15000, 40000);
       if (!res.ok) throw new Error(`Open-Meteo answered ${res.status} for the resort list`);
       const json = (await res.json()) as T | T[];
       const results = Array.isArray(json) ? json : [json];
