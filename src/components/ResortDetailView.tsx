@@ -74,6 +74,7 @@ import {
   formatTemp,
   formatWind,
   formatWindShort,
+  axisLabels,
   MI_TO_KM,
   snowHeatColor,
   snowTextClass,
@@ -978,7 +979,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={hourly72} margin={{ top: 8, right: 2, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} interval={11} />
+                    <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} {...axisLabels(hourly72.map((h) => h.shortTime), 12)} />
                     <YAxis yAxisId="left" width={44} tick={{ fill: '#38bdf8', fontSize: 10 }} unit={sUnit} />
                     <YAxis yAxisId="right" width={44} orientation="right" tick={{ fill: '#22d3ee', fontSize: 10 }} unit={sUnit} />
                     <Tooltip
@@ -1005,7 +1006,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={hourly72} margin={{ top: 8, right: 2, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} interval={11} />
+                    <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} {...axisLabels(hourly72.map((h) => h.shortTime), 12)} />
                     <YAxis
                       yAxisId="elev"
                       width={40}
@@ -1194,7 +1195,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={hourly72} margin={{ top: 5, right: 12, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} interval={11} />
+                  <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} {...axisLabels(hourly72.map((h) => h.shortTime), 12)} />
                   <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={wUnit} />
                   <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
@@ -1676,7 +1677,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={hourlyStakeData} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                        <XAxis dataKey="time" tick={{ fill: '#94a3b8', fontSize: 10 }} interval={7} />
+                        <XAxis dataKey="time" tick={{ fill: '#94a3b8', fontSize: 10 }} {...axisLabels(hourlyStakeData.map((h) => h.time), 12)} />
                         <YAxis tick={{ fill: '#38bdf8', fontSize: 11 }} unit={sUnit} domain={['dataMin - 2', 'dataMax + 2']} />
                         <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
                         <Area type="monotone" dataKey="depth" name={`Hourly Snow Depth (${units === 'metric' ? 'cm' : 'in'})`} stroke="#22d3ee" fill="#22d3ee" fillOpacity={0.2} strokeWidth={2.5} />

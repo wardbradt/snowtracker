@@ -5,6 +5,7 @@ import { buildApexForecast } from '../server/services/snowEngine.ts';
 import { computeSnotelDailyNewSnowMap } from '../server/services/snotel.ts';
 import { completeSum } from '../shared/weatherExplorer.ts';
 import { evaluateResortAlert } from '../src/components/PowderAlertModal.tsx';
+import { axisLabels } from '../src/utils/weather.ts';
 import type { ResortLeaderboardItem } from '../shared/types.ts';
 
 const time = Array.from({ length: 17 * 24 }, (_, i) =>
@@ -190,4 +191,13 @@ test('a day without rain in the blend still counts the models that have rain', (
   assert.ok(blend.rainIn < 0.05 && blend.snowIn > 3, `${blend.rainIn} rain, ${blend.snowIn} snow`);
   assert.equal(blend.rainyModels, 1);
   assert.equal(buildApexForecast({ hourly: { time: day, ...model('gfs_seamless', 22) }, queriedElevationFt: 2500 }).dailyPoints[0].rainyModels, 0);
+});
+
+test('chart axes may leave out labels that overlap, and never ask for one at the very end', () => {
+  const hours = (n: number) => Array.from({ length: n }, (_, i) => String(i));
+  assert.deepEqual(axisLabels(hours(72), 12).ticks, ['0', '12', '24', '36', '48', '60']);
+  assert.deepEqual(axisLabels(hours(49), 12).ticks, ['0', '12', '24', '36']);
+  assert.deepEqual(axisLabels(hours(15), 2).ticks, ['0', '2', '4', '6', '8', '10', '12']);
+  // With a number here every label is drawn, readable or not.
+  assert.equal(axisLabels(hours(72), 12).interval, 'equidistantPreserveStart');
 });

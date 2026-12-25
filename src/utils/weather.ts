@@ -205,6 +205,15 @@ export function formatHourLabel(isoTime: string): string {
   return hour > 12 ? `${hour - 12}p` : `${hour}a`;
 }
 
+/**
+ * Labels every `step` rows on a chart's time axis. A narrow chart shows every second or third of them, so that none overlap.
+ * A label at the very end never fits, and would halve the others too.
+ */
+export const axisLabels = (labels: string[], step: number) => ({
+  ticks: labels.filter((_, i) => i % step === 0 && i < labels.length - step / 2),
+  interval: 'equidistantPreserveStart' as const,
+});
+
 export function snowHeatColor(inches: number | null): string {
   if (inches === null) return '#475569';
   if (inches >= 24) return '#c084fc'; // purple epic dump

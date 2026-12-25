@@ -20,6 +20,7 @@ import {
   convertSnow,
   formatShortDate,
   formatSnow,
+  axisLabels,
   snowUnitSuffix,
 } from '../utils/weather.ts';
 
@@ -194,7 +195,7 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 6, right: 8, left: -4, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 10 }} interval={1} />
+              <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 10 }} {...axisLabels(chartData.map((d) => d.label), 2)} />
               <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} unit={sUnit} width={44} />
               <Tooltip
                 contentStyle={{
