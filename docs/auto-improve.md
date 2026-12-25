@@ -548,6 +548,7 @@ Found while reading
     The page now rates the strongest model, too. Both show the same label for 52 of 83 resorts (44 before). Eleven of 830 days are
     marked now, none before. No snow total changed: the hourly wind that sets the snow ratio is still the blend, which the
     backtest covers. The wind chart and "Right now" therefore still show the blend and are probably low on ridges.
+    The chart's legend says so now.
   - The Daily Snow page did not say when the blogs could not be loaded.
 - **Days 11 to 15 are probably too low, not changed.** They come mostly from the ensemble's own snowfall (7" of snow per inch
   of water). Days 1 to 10 use the app's snow ratios, which raise the same two global models by a factor of 1.7 to 1.9. On the
