@@ -376,7 +376,7 @@ async function fetchCanadaAvalancheZones(): Promise<AvalancheZone[]> {
       .getOrSet('avcan:areas', 24 * 60 * 60 * 1000, () =>
         getJson<AvyCanadaAreaCollection>('https://api.avalanche.ca/forecasts/en/areas')
       )
-      // Without a shape a zone is still listed. It is only missing from the map.
+      // Without a shape a zone is still listed. The map and the resort pages say that it is missing there.
       .catch((): AvyCanadaAreaCollection => ({ features: [] })),
   ]);
 
@@ -439,17 +439,21 @@ export const AVALANCHE_FEEDS: {
 
 const MAX_REUSE_MS = 48 * 60 * 60 * 1000;
 
-/** Each feed succeeds or fails alone. A failed one keeps its last zones, marked with their age. */
+/**
+ * Each feed succeeds or fails alone. A failed one keeps its last zones, marked with their age.
+ * Shapes come from separate files and hardly ever change, so a missing one is taken from the last report.
+ */
 export async function loadAvalancheReport(previous: AvalancheReport | null): Promise<AvalancheReport> {
   const now = Date.now();
   const results = await Promise.allSettled(AVALANCHE_FEEDS.map((feed) => feed.load()));
   if (results.every((r) => r.status === 'rejected')) throw new Error('No avalanche feed could be loaded');
 
   const zones: AvalancheZone[] = [];
+  const lastShapes = new Map(previous?.zones.map((z) => [z.id, z.geometry]));
   const feeds = AVALANCHE_FEEDS.map(({ id, name, link }, i): AvalancheFeedStatus => {
     const result = results[i];
     if (result.status === 'fulfilled') {
-      zones.push(...result.value);
+      zones.push(...result.value.map((z) => (z.geometry ? z : { ...z, geometry: lastShapes.get(z.id) ?? null })));
       return { id, name, link, state: 'ok', updatedAt: new Date(now).toISOString() };
     }
     console.warn(`Avalanche feed ${id} failed:`, result.reason instanceof Error ? result.reason.message : result.reason);

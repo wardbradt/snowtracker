@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test';
 import type { AvalancheReport } from '../shared/types.ts';
 import { cache } from '../server/services/cache.ts';
 import { findAvalancheZone, loadAvalancheReport } from '../server/services/avalanche.ts';
+import { fetchAvalancheForecasterBrief } from '../server/services/forecasters.ts';
 import { distanceToAreaKm } from '../server/services/geo.ts';
 import { currentRating } from '../src/utils/avalanche.ts';
 import { json, resort, withFetch } from './helpers.ts';
@@ -37,7 +38,7 @@ const canadaProduct = (id: string, days: { date: { value: string }; ratings: obj
 const feeds = (overrides: Record<string, () => Response> = {}): [RegExp, () => Response][] => [
   [/avalanche\.org/, overrides.us ?? json({ features: [usFeature(9001, 'CAIC', vail.lat, vail.lon, { danger: 'high', danger_level: 4 })] })],
   [/avalanche\.ca\/.*products/, overrides.canada ?? json([canadaProduct('whistler-area', [{ date: { value: iso(-1) }, ratings: rating('considerable') }])])],
-  [/avalanche\.ca\/.*areas/, json({ features: [{ id: 'whistler-area', geometry: square(whistler.lat, whistler.lon) }] })],
+  [/avalanche\.ca\/.*areas/, overrides.shapes ?? json({ features: [{ id: 'whistler-area', geometry: square(whistler.lat, whistler.lon) }] })],
   [/slf\.ch/, overrides.slf ?? json({ features: [{ properties: { regions: [{ regionID: 'CH-4222', name: 'Zermatt' }] }, geometry: null }] })],
   [/avalanche\.report/, overrides.euregio ?? json({ bulletins: [] })],
   [/gitlab\.com/, json({ features: [] })],
@@ -135,4 +136,17 @@ test('a hole in an area is outside it', () => {
   assert.equal(distanceToAreaKm(0, 1.5, area), 0);
   assert.ok(distanceToAreaKm(0, 0, area)! > 100);
   assert.equal(distanceToAreaKm(0, 0, null), null);
+});
+
+test('zones keep their last shape when only the shapes fail', async () => {
+  const first = await load();
+  cache.clear();
+  const second = await load({ shapes: json({}, 404) }, first);
+  assert.equal(findAvalancheZone(whistler, second.zones)?.zone.dangerLevel, 3);
+});
+
+test('a resort whose zone cannot be found for lack of shapes says that its rating is unknown', async () => {
+  const brief = await withFetch(feeds({ shapes: json({}, 404) }), () => fetchAvalancheForecasterBrief(whistler));
+  assert.equal(brief?.danger, 'unavailable');
+  assert.match(brief!.bottomLine!, /zone map of Avalanche Canada could not be loaded/);
 });

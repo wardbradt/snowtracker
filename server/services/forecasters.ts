@@ -182,10 +182,13 @@ export async function fetchAvalancheForecasterBrief(
   }
 
   const mayCover = feedIdsFor(resort);
-  const feed = AVALANCHE_FEEDS.find(
-    (f) => mayCover.includes(f.id) && report?.feeds.find((state) => state.id === f.id)?.state !== 'ok'
-  );
+  const isLoaded = (id: string) => report?.feeds.find((state) => state.id === id)?.state === 'ok';
+  const lacksShapes = (id: string) => report?.zones.some((z) => z.feed === id && !z.geometry);
+  const feed = AVALANCHE_FEEDS.find((f) => mayCover.includes(f.id) && (!isLoaded(f.id) || lacksShapes(f.id)));
   if (feed) {
+    const reason = isLoaded(feed.id)
+      ? `The zone map of ${feed.name} could not be loaded, so the rating for this resort is unknown.`
+      : `${feed.name} could not be reached, so its rating is unknown.`;
     return {
       centerName: feed.name,
       zoneName: resort.regionLabel,
@@ -193,7 +196,7 @@ export async function fetchAvalancheForecasterBrief(
       danger: 'unavailable',
       dangerLevel: -1,
       color: '#475569',
-      bottomLine: `${feed.name} could not be reached, so its rating is unknown. Read the official bulletin before leaving the resort boundary.`,
+      bottomLine: `${reason} Read the official bulletin before leaving the resort boundary.`,
       weatherDiscussion: null,
       weatherIssuedAt: null,
       publishedAt: null,

@@ -771,6 +771,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     }
   }, [leaderboard, metric, units, mapReady]);
 
+  const unmappedZones = avalancheZones.filter((z) => !z.geometry).length;
   const activeFrame = radarFrames[frameIdx];
   const radarAgeMin = (Date.now() / 1000 - (radarFrames.at(-1)?.time ?? 0)) / 60;
 
@@ -1001,13 +1002,19 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           }`}
         >
           <ShieldAlert className="w-3.5 h-3.5" />
-          Avy Zones ({avalancheZones.length})
+          Avy Zones ({avalancheZones.length - unmappedZones})
         </button>
       </div>
 
       {avalancheProblem && showAvalanche && (
         <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
           {avalancheProblem} An area without color is not necessarily safe.
+        </p>
+      )}
+      {unmappedZones > 0 && showAvalanche && (
+        <p role="alert" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+          {unmappedZones} avalanche zones cannot be drawn, because their outlines could not be loaded. Their ratings are
+          on the Avalanche page. An area without color is not necessarily safe.
         </p>
       )}
 

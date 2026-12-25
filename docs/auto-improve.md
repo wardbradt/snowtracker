@@ -354,6 +354,11 @@ Found while reading
 - **After a lost connection** the saved copy and its "could not be reached" banner stayed for up to 30 minutes. A saved
   copy is now replaced as soon as the phone is back online. Tried by stopping and starting the server under an open page.
 
+- **Avalanche ratings that vanished without a word.** Canada's zone shapes come from their own address. When only that one
+  failed, the feed counted as loaded, but 24 zones (21 rated) were missing from the map, and Whistler's page dropped its
+  "considerable" rating without a notice. The last known shapes are now used. Without any, the map gives the number
+  of zones it cannot draw, and the resort page says that the rating is unknown. Tyrol works the same way.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
