@@ -332,7 +332,8 @@ Found while reading
   a newest picture more than 30 minutes old is named as such.
 
 - **"Best ski window" named the snowiest day**, even one with 1" of rain and 84 mph gusts (Loon, Wildcat). It now says
-  "Snowiest day", which is what the code computes.
+  "Snowiest of the next 7 days", which is what the code computes. My first wording, "Snowiest day", was wrong on 20 of
+  83 pages, where day 8, 9 or 10 has more snow. The sixth review found that.
 - **Light snow in the hourly table** was shown as 0" or a dash: 1,955 of 8,406 snowy hours on recorded pages. It now reads
   <0.1" or <0.3cm, and small amounts of water 0.4mm or <0.01".
 - **Map keys.** NOAA's snow depth and probability lines had no key, next to a scale that belonged to the pins, and red
@@ -341,6 +342,17 @@ Found while reading
 
 - **A good page that is 16 minutes old** was held back for 20 s while Open-Meteo hung. After 4 s the visitor now gets it,
   with its real update time, and the refresh goes on in the background. Limits on how old an answer may be are unchanged.
+
+- **Elevation card with almost no snow.** The other heights are scaled by a ratio of daily values, which are rounded to
+  0.1". A pin near Bariloche with 0.9" in 5 days got 25.2" for 1,500 ft higher, but 7" for 10 days. Below 1" the
+  difference is now added instead: 3.6", 4" and 4.6". On 128 recorded pairs of cards and pages nothing else moved.
+- **Weather icons that contradict the amounts.** The icon came from one model. Of 1,135 recorded days, 37 had a snowflake
+  without snow and 10 a rain cloud without rain, for example the dry Sunday after a storm at Palisades. Now 3 and 0. The
+  model still decides about sky, fog, freezing rain and thunder.
+- **Compare on phones.** The button for a single resort was hidden below 640 px, so phones could only compare the first
+  four favorites. It now sits at the top right of each card.
+- **After a lost connection** the saved copy and its "could not be reached" banner stayed for up to 30 minutes. A saved
+  copy is now replaced as soon as the phone is back online. Tried by stopping and starting the server under an open page.
 
 ## Decisions
 

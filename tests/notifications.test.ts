@@ -45,6 +45,9 @@ test('an open page reloads data once it is 30 minutes old, but does not hammer a
   assert.equal(shouldRefresh(at(31), ago(31), now, true), true);
   assert.equal(shouldRefresh(at(600), ago(2), now, true), false);
   assert.equal(shouldRefresh(at(600), ago(10), now, false), false);
+  // A saved copy means that the last request failed, so it is tried again however new the copy is.
+  assert.equal(shouldRefresh(at(10), ago(6), now, true, true), true);
+  assert.equal(shouldRefresh(at(10), ago(2), now, true, true), false);
 });
 
 test('alert reasons and typed amounts follow the chosen units', () => {

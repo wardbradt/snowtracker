@@ -99,6 +99,8 @@ type DetailSubTab = 'history' | 'forecast' | 'map' | 'ops' | 'forecasters' | 'mo
 
 interface ResortDetailViewProps {
   boardItem?: ResortLeaderboardItem;
+  /** The page shows a copy that the browser had saved. */
+  isSavedCopy?: boolean;
   resortId?: string;
   customLocation?: CustomLocationResult;
   isFavorite: boolean;
@@ -124,6 +126,7 @@ function roadPill(sev: RoadSeverity): string {
 export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   resortId,
   boardItem,
+  isSavedCopy,
   customLocation,
   isFavorite,
   onToggleFavorite,
@@ -141,7 +144,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  useAutoRefresh(response?.generatedAt ?? null, () => setAttempt((n) => n + 1));
+  useAutoRefresh(response?.generatedAt ?? null, () => setAttempt((n) => n + 1), { saved: isSavedCopy });
 
   useEffect(() => {
     let cancelled = false;

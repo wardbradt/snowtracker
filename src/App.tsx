@@ -304,7 +304,7 @@ export const App: React.FC = () => {
   }, []);
 
   // Runs in a hidden tab too, because powder alerts depend on it.
-  useAutoRefresh(leaderboardUpdated, loadLeaderboard, true);
+  useAutoRefresh(leaderboardUpdated, loadLeaderboard, { saved: savedSources.leaderboard, whileHidden: true });
 
   // Load leaderboard in background for alerts & quick switching
   useEffect(() => {
@@ -361,8 +361,8 @@ export const App: React.FC = () => {
 
   // A page that stays open, or is opened again hours later, must not keep yesterday's ratings.
   const showsAvalanche = activeTab === 'avalanche' || activeTab === 'map';
-  useAutoRefresh(showsAvalanche ? avalanche?.generatedAt ?? null : null, loadAvalanche);
-  useAutoRefresh(activeTab === 'daily-snow' ? dailySnowUpdated : null, loadDailySnow);
+  useAutoRefresh(showsAvalanche ? avalanche?.generatedAt ?? null : null, loadAvalanche, { saved: savedSources.avalanche });
+  useAutoRefresh(activeTab === 'daily-snow' ? dailySnowUpdated : null, loadDailySnow, { saved: savedSources['daily-snow'] });
 
   // Radar goes out of date within minutes, so it reloads while the map is open and when a phone wakes up.
   useEffect(() => {
@@ -549,6 +549,7 @@ export const App: React.FC = () => {
           {selectedResortId || customLocation ? (
             <ResortDetailView
               key={selectedResortId ?? customLocation?.id}
+              isSavedCopy={savedSources[customLocation ? 'custom-forecast' : 'resort']}
               boardItem={leaderboard.find(item => item.resort.id === selectedResortId)}
               resortId={selectedResortId ?? undefined}
               customLocation={customLocation ?? undefined}
