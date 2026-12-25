@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { json, resort, withFetch } from './helpers.ts';
 import { fetchOpenMeteo, RateLimitError } from '../server/services/openMeteoFetch.ts';
@@ -103,8 +105,24 @@ test('a request that hangs is given up within its budget', async () => {
 test('a page stops waiting for an optional part, whose answer can still arrive', async () => {
   let done = false;
   const slow = new Promise<string>((resolve) => setTimeout(() => { done = true; resolve('late'); }, 60));
-  await assert.rejects(atMost(10, slow), /No answer within 10 ms/);
+  let late = 0;
+  await assert.rejects(atMost(10, slow, () => late++), /No answer within 10 ms/);
+  assert.equal(late, 1);
   assert.equal(done, false);
   assert.equal(await slow, 'late');
   assert.equal(await atMost(1000, Promise.resolve('in time')), 'in time');
+});
+
+test('an answer can still be read when its time limit has passed meanwhile', async () => {
+  // A real connection, because only there the limit also applies to the body.
+  const server = http.createServer((_, res) => res.end(JSON.stringify({ snow: 'x'.repeat(200_000) })));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const res = await fetchOpenMeteo(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, 300, 300);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.equal(((await res.json()) as { snow: string }).snow.length, 200_000);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });

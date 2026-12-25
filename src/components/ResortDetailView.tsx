@@ -1347,6 +1347,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
           </div>
 
           {/* Local NWS Area Forecast Discussion */}
+          {resort.nwsOffice && !localForecasters.nwsDiscussion && (
+            <p className="rounded-2xl bg-slate-900/85 border border-slate-800 p-5 text-sm text-slate-400">
+              The forecast discussion of the local NWS office could not be loaded.
+            </p>
+          )}
           {localForecasters.nwsDiscussion && (
             <div className="rounded-2xl bg-slate-900/85 border border-slate-800 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">

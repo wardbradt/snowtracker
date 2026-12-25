@@ -364,11 +364,13 @@ export async function buildLocalForecasterHub(params: {
   daily: DailyForecastPoint[];
   windHolds: LiftZoneWindHold[];
   snotel: SnotelData | null;
+  /** Called when a part is left out because it takes too long. It is probably there a moment later. */
+  onLate?: () => void;
 }): Promise<LocalForecasterHub> {
   const [dailySnowReports, avyBrief, localBlogPosts] = await Promise.all([
-    atMost(OPTIONAL_MS, fetchDailySnowReports()).then((s) => s.data, () => []),
+    atMost(OPTIONAL_MS, fetchDailySnowReports(), params.onLate).then((s) => s.data, () => []),
     fetchAvalancheForecasterBrief(params.resort),
-    atMost(OPTIONAL_MS, fetchBlogPosts(BLOG_FEEDS.filter((f) => f.region === params.resort.region))).then(
+    atMost(OPTIONAL_MS, fetchBlogPosts(BLOG_FEEDS.filter((f) => f.region === params.resort.region)), params.onLate).then(
       (posts) => posts.slice(0, 4),
       () => null
     ),

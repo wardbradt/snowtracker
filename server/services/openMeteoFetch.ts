@@ -35,7 +35,9 @@ export async function fetchOpenMeteo(url: string, timeoutMs = 12000, budgetMs = 
     }
     checkPause(host);
     try {
-      lastRes = await fetch(url, { signal: AbortSignal.timeout(Math.min(timeoutMs, Math.max(1, deadline - Date.now()))) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(Math.min(timeoutMs, Math.max(1, deadline - Date.now()))) });
+      // Read here, because the timeout also ends a body that has arrived but is read later.
+      lastRes = new Response(await res.arrayBuffer(), { status: res.status });
     } catch (err) {
       lastErr = err;
       continue;

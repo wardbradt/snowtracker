@@ -679,6 +679,9 @@ export async function fetchResortDetail(
 
   // A page with a part missing is asked for again soon instead of being kept for 15 minutes.
   let partMissing = false;
+  const onLate = () => {
+    partMissing = true;
+  };
   const ttlMs = () => (partMissing ? 2 : 15) * 60 * 1000;
   const page = await cache.getOrSet(cacheKey, ttlMs, async () => {
     const hourlyUrl =
@@ -709,11 +712,11 @@ export async function fetchResortDetail(
     const [weatherRes, extendedRes, ensembleRes, snotel, multiStations] =
       await Promise.all([
         fetchOpenMeteo(hourlyUrl),
-        fetchOpenMeteo(extendedUrl, 5000, 10000).catch(() => null),
-        fetchOpenMeteo(ensembleUrl, 5000, 10000).catch(() => null),
+        fetchOpenMeteo(extendedUrl, 8000, 8000).catch(() => null),
+        fetchOpenMeteo(ensembleUrl, 8000, 8000).catch(() => null),
         resort.snotel ? atMost(8000, fetchSnotelForStation(resort.snotel, 30)).catch(() => null) : null,
         allStations.length > 1
-          ? atMost(8000, fetchMultiStationSnapshots(allStations)).catch(() => [])
+          ? atMost(8000, fetchMultiStationSnapshots(allStations), onLate).catch(() => [])
           : [],
       ]);
 
@@ -730,7 +733,7 @@ export async function fetchResortDetail(
         ? ((await ensembleRes.json()) as EnsembleDailyResponse)
         : undefined;
 
-    partMissing = !extendedPayload || !ensemblePayload || Boolean(resort.snotel && !snotel);
+    if (!extendedPayload || !ensemblePayload || (resort.snotel && !snotel)) partMissing = true;
 
     const { index: payloadNowIdx, localTimeIso } = findLocalNowIndex(
       payload.hourly.time,
@@ -934,6 +937,7 @@ export async function fetchResortDetail(
         daily: daysAhead,
         windHolds,
         snotel: nearStation,
+        onLate,
       }),
       resort.isCustom
         ? Promise.resolve({ liveReport: null, webcams: [] })
