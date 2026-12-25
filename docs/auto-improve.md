@@ -764,6 +764,13 @@ Found while reading
   - One test of the reviewer sent about 750 requests to the real RainViewer, more than it allows in that time. All later runs used the stand-in.
   - Known and left: a place typed in or pinned outside radar coverage looks dry there without a word. All 83 resorts are covered.
 
+- **My own search on the state after the map fixes** (`de9e483`): 83 pages without a contradiction to the list, 48 outages without an all-clear, all dates
+  correct across the change of the year. Then live, without recordings: 83 resorts in 3.5 s, no gap, no refused request.
+  - **The list is a little higher than the resort page.** In 11 pages checked live, 5-day totals were 0 to 25% higher in the list
+    (Palisades 57.8" and 51.6", Stowe 12.9" and 11.9", Kitzbühel 9.7" and 7.9"). The list averages fewer models from daily values, the page has hourly ones.
+    Every list total was inside the range that the page shows, and in the backtest both have nearly the same error. Left as it is; the way to
+    remove it is the proposal of hourly data for the list.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
