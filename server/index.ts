@@ -3,6 +3,7 @@ import express, { type Request, type Response } from 'express';
 import compression from 'compression';
 import cors from 'cors';
 import path from 'node:path';
+import { registerPreviewPages } from './linkPreview.ts';
 import { fileURLToPath } from 'node:url';
 import { RESORT_BY_ID, RESORTS } from '../shared/resorts.ts';
 import type { ElevationBand, Resort } from '../shared/types.ts';
@@ -241,6 +242,7 @@ app.all('/api/cron/refresh', async (req, res) => {
 // Serve production frontend build if present
 if (process.env.NODE_ENV === 'production') {
   const distDir = path.resolve(__dirname, '../dist');
+  registerPreviewPages(app, distDir);
   app.use(
     express.static(distDir, {
       maxAge: '1h',
