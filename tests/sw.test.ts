@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-type Fetch = (url: string) => Promise<Response>;
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 function loadWorker(fetchImpl: Fetch, clients: object = { claim() {} }) {
   const stores = new Map<string, Map<string, Response>>();
@@ -31,11 +31,12 @@ function loadWorker(fetchImpl: Fetch, clients: object = { claim() {} }) {
     },
   };
   const handlers: Record<string, (event: unknown) => void> = {};
-  const state = { fetch: fetchImpl };
+  const state = { fetch: fetchImpl, passed: 0 };
   const context = {
     self: { clients, skipWaiting() {}, location: { origin: 'https://app.test' }, addEventListener: (n: string, h: never) => (handlers[n] = h) },
     caches,
-    fetch: (r: Request | string) => state.fetch(key(r)),
+    fetch: (r: Request | string, init?: RequestInit) => state.fetch(key(r), init),
+    Date: { now: () => Date.now() + state.passed },
     // Run the slow-connection timer at once so the test does not wait for it.
     setTimeout: (fn: () => void) => setTimeout(fn, 5),
     clearTimeout,
@@ -53,6 +54,7 @@ function loadWorker(fetchImpl: Fetch, clients: object = { claim() {} }) {
       await work;
     },
     setFetch: (f: Fetch) => (state.fetch = f),
+    wait: (ms: number) => (state.passed += ms),
     async install(): Promise<void> {
       let work: Promise<unknown> | undefined;
       handlers.install({ waitUntil: (p: Promise<unknown>) => (work = p) });
@@ -163,6 +165,20 @@ test('a complete update replaces the saved app, also when the page did not ask f
   sw.setFetch(async () => Promise.reject(new TypeError('offline')));
   assert.equal(await (await sw.get('/', 'navigate')).text(), '<script src="/assets/index-new.js">');
   assert.equal(await (await sw.get('/assets/index-new.js')).text(), 'new app');
+});
+
+test('the page and the worker share a download, and reloading the page starts a stuck one again', async () => {
+  const asked: (string | undefined)[] = [];
+  const sw = loadWorker(async (_, init) => {
+    asked.push(init?.cache);
+    return asked.length === 1 ? partial('new a', 'stall') : new Response('new app');
+  });
+  await Promise.all([sw.get('/assets/index-new.js'), sw.get('/assets/index-new.js')]);
+  assert.equal(asked.length, 1);
+  sw.wait(5000);
+  assert.equal(await (await sw.get('/assets/index-new.js')).text(), 'new app');
+  // Chrome would wait for the stuck download if this request could use the HTTP cache.
+  assert.deepEqual(asked, [undefined, 'no-store']);
 });
 
 test('an outage without a saved copy is an error', async () => {

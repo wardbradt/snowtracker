@@ -44,16 +44,17 @@ async function trimCache(name, max) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - max)).map((r) => cache.delete(r)));
 }
 
-// Files on their way, so that the page and the worker don't both load the same one. After this long, a file
-// may be stuck, and the next request for it starts again.
+// Files on their way, so that the page and the worker don't both load the same one. They ask at nearly the same
+// time, so a later request means that the page was opened again, perhaps because the file is stuck.
 const loading = new Map();
-const SHARE_FILE_MS = 10000;
+const SHARE_FILE_MS = 3000;
 
 /** `answer` must be cloned before it is read. `saved` ends when the whole file is in the cache. */
 function loadFile(path) {
   let file = loading.get(path);
   if (!file || Date.now() - file.startedAt > SHARE_FILE_MS) {
-    const answer = fetch(path);
+    // Without `no-store`, Chrome waits for the stuck download instead of starting again.
+    const answer = fetch(path, file ? { cache: 'no-store' } : {});
     const saved = answer.then(async (res) => {
       if (!res.ok) throw new Error(`${path} answered ${res.status}`);
       const copy = res.clone();
