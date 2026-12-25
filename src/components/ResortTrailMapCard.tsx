@@ -114,7 +114,8 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
     pin.textContent = resort.name;
     new maplibregl.Marker({ element: pin }).setLngLat([resort.lon, resort.lat]).addTo(map);
 
-    map.on('load', () => {
+    // Not `load`, which waits for every tile, so one slow tile server would hold back all layers.
+    map.once('style.load', () => {
       map.setTerrain({ source: 'aws-terrarium', exaggeration: 1.35 });
       setReady(true);
     });

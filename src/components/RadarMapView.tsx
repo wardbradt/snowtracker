@@ -470,7 +470,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       }
     };
 
-    map.on('load', () => {
+    // Not `load`, which waits for every tile, so one slow tile server would hold back pins and avalanche zones.
+    map.once('style.load', () => {
       mapLoadedRef.current = true;
       setMapReady(true);
     });

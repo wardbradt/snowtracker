@@ -11,11 +11,11 @@ interface PageBoundaryProps {
  * Shows a spinner while a page's code loads, and a message instead of a blank screen when it cannot be
  * loaded (offline, or replaced by a newer version) or fails while it runs.
  */
-export class PageBoundary extends Component<PageBoundaryProps, { failed: boolean }> {
-  state = { failed: false };
+export class PageBoundary extends Component<PageBoundaryProps, { failed: boolean; noWebGl: boolean }> {
+  state = { failed: false, noWebGl: false };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, noWebGl: /webgl|GPUInit/i.test(String(error)) };
   }
 
   render() {
@@ -38,7 +38,11 @@ export class PageBoundary extends Component<PageBoundaryProps, { failed: boolean
       <div role="alert" className={`${frame} text-center`}>
         <h2 className="text-base font-bold text-white">This page could not be opened</h2>
         <p className="text-sm text-slate-300 mt-1">
-          {navigator.onLine ? 'WardSnow may have been updated since you opened it.' : 'You are offline and it has not been saved yet.'}
+          {this.state.noWebGl
+            ? 'This browser cannot draw the map, because WebGL2 is turned off or missing. Try another browser.'
+            : navigator.onLine
+            ? 'WardSnow may have been updated since you opened it.'
+            : 'You are offline and it has not been saved yet.'}
         </p>
         <div className="mt-4 flex justify-center gap-2">
           <button

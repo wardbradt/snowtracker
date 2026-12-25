@@ -14,14 +14,21 @@ export const SLOPE_MIN_ZOOM = 11;
 
 export function SlopeLegend({ mapRef, ready, className }: { mapRef: RefObject<maplibregl.Map | null>; ready: boolean; className: string }) {
   const [zoomedOut, setZoomedOut] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const update = () => setZoomedOut(map.getZoom() < SLOPE_MIN_ZOOM);
-    update();
-    map.on('zoom', update);
-    return () => void map.off('zoom', update);
+    const updateZoom = () => setZoomedOut(map.getZoom() < SLOPE_MIN_ZOOM);
+    const updateLoading = () => setLoading(!map.isSourceLoaded('slope-angle'));
+    updateZoom();
+    map.on('zoom', updateZoom);
+    // A frame is drawn after the layer is turned on, after every move and after every tile that arrives.
+    map.on('render', updateLoading);
+    return () => {
+      map.off('zoom', updateZoom);
+      map.off('render', updateLoading);
+    };
   }, [mapRef, ready]);
 
   return (
@@ -37,6 +44,8 @@ export function SlopeLegend({ mapRef, ready, className }: { mapRef: RefObject<ma
       </div>
       {zoomedOut ? (
         <div className="font-sans font-semibold text-amber-300">Zoom in. Steep slopes are missing at this scale.</div>
+      ) : loading ? (
+        <div role="status" className="font-sans font-semibold text-amber-300">Loading. Areas without color can be steep.</div>
       ) : (
         <div className="font-sans text-slate-400">No color: under 27°</div>
       )}
