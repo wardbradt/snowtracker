@@ -771,6 +771,22 @@ Found while reading
     Every list total was inside the range that the page shows, and in the backtest both have nearly the same error. Left as it is; the way to
     remove it is the proposal of hourly data for the list.
 
+- **Twenty-third review (the map fixes and the rest of the map).** Eight findings, all reproduced, all fixed and tried again with the reviewer's own steps.
+  - **A regression of mine from `de9e483`** (`4ebcf94`). Phones take the graphics away from pages in the background. When the data came back before the
+    graphics, the map turned into "This page could not be opened" or its radar stopped for good. Four runs with a crashed graphics process now recover,
+    and so does the trail map on a resort page.
+  - **Pins with less snow covered pins with more** (`8d12c47`). On the opening view on a phone 7 of 18 pins were covered, all by a smaller amount, for example
+    Grand Targhee 11" under Jackson Hole 6.8". Now none is.
+  - **The region buttons missed most of a region on a phone** (`8d12c47`): US West showed 9 of 28 resorts, Europe 8 of 17. Now every resort of the five
+    regions is in view at 390x664, 390x844 and 1440x900. Only Alyeska in Alaska is left out.
+  - **Pin popups on short screens could lose their buttons** (`8d12c47`). Now all 17 tested heights work, and so do all popups of 97 pins at two sizes.
+  - **A 404 from NOAA showed nothing at all, and a week-old layer looked current** (`605d6b1`). Both are said now.
+  - **Found while checking that: half of NOAA's snow depth requests fail at the moment.** In 24 requests every second one got error 500, at both tile sizes,
+    and the next try worked. The app now asks up to five times within three seconds. Live, the layer came up complete at both widths.
+  - **"Could not be loaded" stayed after everything had loaded, and moved the map up and down during Play** (`605d6b1`). It now follows the tiles in view.
+  - Tests: order of the pins, regions, dates, retries and the text for an old layer in `tests/map-layers.test.ts`. The rest was tried in the browser only.
+  - Not tested: how often real phones drop the graphics.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
