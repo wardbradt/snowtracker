@@ -30,18 +30,26 @@ test('an alert elsewhere in the state is not shown at the resort', () => {
   assert.deepEqual(found.get('vail'), []);
 });
 
-test('the most serious alert comes first, and snow comes before wind', () => {
+test('the most serious alert comes first, a warning before a watch, and snow before wind', () => {
   const found = matchAlerts(
     [
       feature('Wind Advisory', 'Moderate', ['COZ010']),
       feature('High Wind Warning', 'Severe', ['COZ010']),
       feature('Winter Storm Warning', 'Severe', ['COZ010']),
       feature('Flood Watch', 'Severe', ['COZ010']),
+      feature('Flash Flood Warning', 'Severe', ['COZ010']),
+      feature('Air Quality Alert', 'Unknown', ['COZ010']),
     ],
     zones,
     [vail]
   );
-  assert.deepEqual(found.get('vail')!.map((a) => a.event), ['Winter Storm Warning', 'High Wind Warning', 'Wind Advisory']);
+  assert.deepEqual(found.get('vail')!.map((a) => a.event), [
+    'Winter Storm Warning',
+    'High Wind Warning',
+    'Flash Flood Warning',
+    'Flood Watch',
+    'Wind Advisory',
+  ]);
 });
 
 test('a polygon warning applies inside its polygon, not across the whole county', () => {

@@ -70,10 +70,10 @@ export async function fetchNwsAlertsForPoint(
 const SEVERITY = ['Extreme', 'Severe', 'Moderate', 'Minor'];
 const SNOW_EVENT = /winter|snow|blizzard|avalanche|ice storm|squall/i;
 
-/** Most severe first, and snow before wind when they are equal. */
+/** Most severe first. When they are equal, a warning comes before a watch, and snow before the rest. */
 function byImportance(alerts: NwsAlert[]): NwsAlert[] {
   const rank = (a: NwsAlert) =>
-    (SEVERITY.indexOf(a.severity) + 5) % 5 * 2 + (SNOW_EVENT.test(a.event) ? 0 : 1);
+    (SEVERITY.indexOf(a.severity) + 5) % 5 * 4 + (/watch/i.test(a.event) ? 2 : 0) + (SNOW_EVENT.test(a.event) ? 0 : 1);
   return [...alerts].sort((a, b) => rank(a) - rank(b));
 }
 
@@ -120,7 +120,8 @@ async function fetchResortZones(): Promise<ZonesByPoint> {
   return persistentCache.forceRefresh(name, loader(true)).then((s) => s.data, () => data);
 }
 
-const SKIER_EVENT = /winter|snow|blizzard|avalanche|wind|cold|ice storm|squall/i;
+// Floods are included because they close the roads to a resort.
+const SKIER_EVENT = /winter|snow|blizzard|avalanche|wind|cold|ice storm|squall|flood/i;
 
 /** Alerts that matter to skiers, for the resorts inside each alert's own area. */
 export function matchAlerts(
