@@ -55,9 +55,10 @@ export function parseAfdText(rawText: string): {
     .join(' ');
 
   const sentences = prioritySource
-    .split(/(?<=[.!?])\s+/)
+    // A blank line ends a sentence too, or a heading above it would be quoted with it.
+    .split(/(?<=[.!?])\s+|\n{2,}/)
     .map((s) => s.trim())
-    .filter((s) => s.length >= 35 && s.length <= 260);
+    .filter((s) => s.length >= 35 && s.length <= 260 && !/^Issued at /.test(s));
 
   const snowScorer = (s: string): number => {
     let score = 0;

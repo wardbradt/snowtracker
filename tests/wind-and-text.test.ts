@@ -61,3 +61,26 @@ test('forecaster sections with mixed case or wrapped headings are kept', () => {
   assert.deepEqual(sections.map((s) => s.title), ['DISCUSSION /Through Thursday/', 'LONG TERM FORECAST (Days 4 through 7)', 'BOU WATCHES/WARNINGS/ADVISORIES']);
   assert.match(headline, /5 to 10 inches above 9000 feet/);
 });
+
+test('a heading or time above a paragraph is not quoted with its first sentence', () => {
+  const { keyTakeaways } = parseAfdText(`
+.KEY MESSAGES...
+Issued at 408 PM MST Thu Dec 24 2026
+
+- Windy conditions are expected tonight through Sunday along the
+  mountain chain.
+
+&&
+
+.DISCUSSION...
+CHRISTMAS WEEKEND AND BEYOND:
+
+A weak wave brings light snow to the northern mountains on Saturday.
+
+&&
+`);
+  assert.deepEqual(keyTakeaways, [
+    'A weak wave brings light snow to the northern mountains on Saturday.',
+    '• Windy conditions are expected tonight through Sunday along the mountain chain.',
+  ]);
+});

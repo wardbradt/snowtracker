@@ -637,6 +637,15 @@ Found while reading
     Mont Blanc, and an NWS alert can stay up to 15 minutes past its end.
 - **My own search on the same state** was clean: clean checkout with 178 tests, 83 pages, list against pages, and the 48 outages again.
 
+- **My search on the state after the sixteenth review:** every generated sentence, label and total of 75 to 83 resort pages checked against the
+  hours beside it, and one example of each of 153 kinds of sentence read.
+  - Fixed: quotes from NWS forecasters could start with a heading ("CHRISTMAS WEEKEND AND BEYOND:") or "Issued at 408 PM MST". It
+    affected 4 of 14 offices. Test: `tests/wind-and-text.test.ts`.
+  - Left: on 4 of about 1,500 days, all 7 to 9 days ahead, 0.6" to 0.9" of snow stand beside 0.01" of water, because the US blend brings
+    its own snow amount.
+  - My mistake: the first run of this check went to the real service after my recordings had expired, and hit Open-Meteo's
+    limit per minute. The app paused and said so, as intended. I repeated it with recorded data only.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
