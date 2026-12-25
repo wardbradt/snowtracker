@@ -45,6 +45,9 @@ function pinAmount(item: ResortLeaderboardItem, metric: MapMetric) {
     case 'snotelDepth': return item.snotelDepthIn;
   }
 }
+const pinColor = (amount: number, metric: MapMetric) =>
+  metric === 'snotelDepth' ? baseDepthColor(amount) : snowHeatColor(amount);
+
 type BasemapStyle = 'dark' | 'satellite' | 'topo';
 type WpcDay = 1 | 2 | 3;
 
@@ -139,7 +142,7 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
       },
-      'forecast-heatmap-pts': {
+      'resort-snow': {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
       },
@@ -160,26 +163,16 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
         },
       },
       {
-        id: 'layer-forecast-heatmap',
-        type: 'heatmap',
-        source: 'forecast-heatmap-pts',
-        layout: { visibility: 'none' },
+        // One spot per resort in the color of its pin. A heatmap adds up neighbors, so five resorts with 5" looked like 25".
+        id: 'layer-resort-snow',
+        type: 'circle',
+        source: 'resort-snow',
+        layout: { visibility: 'none', 'circle-sort-key': ['get', 'amount'] },
         paint: {
-          'heatmap-weight': ['interpolate', ['linear'], ['get', 'snowNorm'], 0, 0, 0.2, 0.35, 0.6, 0.75, 1, 1],
-          'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 2, 0.85, 7, 1.4, 11, 1.7],
-          'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 2, 26, 5, 48, 8, 72, 11, 95],
-          'heatmap-opacity': 0.62,
-          'heatmap-color': [
-            'interpolate',
-            ['linear'],
-            ['heatmap-density'],
-            0, 'rgba(14,165,233,0)',
-            0.18, 'rgba(56,189,248,0.38)',
-            0.42, 'rgba(14,165,233,0.68)',
-            0.65, 'rgba(99,102,241,0.82)',
-            0.84, 'rgba(168,85,247,0.9)',
-            1, 'rgba(244,114,182,0.95)',
-          ],
+          'circle-color': ['get', 'color'],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 16, 5, 40, 8, 72, 11, 95],
+          'circle-blur': 0.6,
+          'circle-opacity': 0.6,
         },
       },
       {
@@ -374,33 +367,17 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     return { type: 'FeatureCollection', features };
   }, [avalancheZones, expiredCount]);
 
-  // Build global Forecast Snow Heatmap points
-  const heatmapGeoJson = useMemo(() => {
-    const maxScale =
-      metric === 'snow24h' || metric === 'report24h'
-        ? 10
-        : metric === 'snow5d' || metric === 'report7d'
-        ? 24
-        : metric === 'snow10d'
-        ? 36
-        : metric === 'snow15d'
-        ? 48
-        : 60;
-
-    const features = leaderboard.map((item) => {
-      const val = pinAmount(item, metric) ?? 0;
+  const resortSnow = useMemo<FeatureCollection>(() => {
+    const features = leaderboard.flatMap((item) => {
+      const amount = pinAmount(item, metric);
+      if (amount === null || amount < 0.5) return [];
       return {
         type: 'Feature' as const,
-        properties: {
-          snowNorm: Math.min(1, Math.max(0, val / maxScale)),
-        },
-        geometry: {
-          type: 'Point' as const,
-          coordinates: [item.resort.lon, item.resort.lat],
-        },
+        properties: { amount, color: pinColor(amount, metric) },
+        geometry: { type: 'Point' as const, coordinates: [item.resort.lon, item.resort.lat] },
       };
     });
-    return { type: 'FeatureCollection' as const, features };
+    return { type: 'FeatureCollection', features };
   }, [leaderboard, metric]);
 
   // Initialize MapLibre GL map once
@@ -610,7 +587,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    map.setLayoutProperty('layer-forecast-heatmap', 'visibility', showForecastSnow ? 'visible' : 'none');
+    map.setLayoutProperty('layer-resort-snow', 'visibility', showForecastSnow ? 'visible' : 'none');
     map.setLayoutProperty('layer-wpc-day1', 'visibility', showForecastSnow && isForecast && wpcDay === 1 ? 'visible' : 'none');
     map.setLayoutProperty('layer-wpc-day2', 'visibility', showForecastSnow && isForecast && wpcDay === 2 ? 'visible' : 'none');
     map.setLayoutProperty('layer-wpc-day3', 'visibility', showForecastSnow && isForecast && wpcDay === 3 ? 'visible' : 'none');
@@ -638,13 +615,13 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     if (src) src.setData(avyGeoJson);
   }, [avyGeoJson, mapReady]);
 
-  // Sync Forecast Heatmap GeoJSON source
+  // Sync the resort spots
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    const src = map.getSource('forecast-heatmap-pts') as maplibregl.GeoJSONSource | undefined;
-    if (src) src.setData(heatmapGeoJson);
-  }, [heatmapGeoJson, mapReady]);
+    const src = map.getSource('resort-snow') as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(resortSnow);
+  }, [resortSnow, mapReady]);
 
   // Sync Pin-drop cursor
   useEffect(() => {
@@ -732,10 +709,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           ? '—'
           : formatSnow(val, units, true);
 
-      const bg =
-        metric === 'snotelDepth'
-          ? baseDepthColor(val)
-          : snowHeatColor(val);
+      const bg = pinColor(val, metric);
 
       const el = document.createElement('div');
       el.title = `${item.resort.name}: ${labelText}`;
@@ -977,10 +951,10 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
               ? 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40'
               : 'bg-slate-800 text-slate-400 border-slate-700'
           }`}
-          title={isForecast ? "Forecast heatmap and NOAA WPC snow probability" : "Heatmap of selected resort measurements and estimates"}
+          title={isForecast ? 'The forecast of each resort as a color, and the snow probability of NOAA' : 'The measurement or estimate of each resort as a color'}
         >
           <CloudSnow className="w-3.5 h-3.5" />
-          {isForecast ? 'Forecast Snow' : 'Resort heatmap'}
+          {isForecast ? 'Forecast Snow' : 'Resort colors'}
         </button>
 
         {showForecastSnow && isForecast && (
