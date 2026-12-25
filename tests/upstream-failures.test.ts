@@ -149,3 +149,56 @@ test('a Swiss resort says that its rating is unknown when the bulletin answers w
   assert.equal(brief?.danger, 'unavailable');
   assert.match(brief!.bottomLine!, /No rating could be loaded from SLF/);
 });
+
+test('an expired bulletin is not quoted without its date, and a region left out of a bulletin is unknown', async (t) => {
+  const DAY = 86_400_000;
+  // Later than the other tests here, so that the avalanche report is loaded again.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 10 * DAY });
+  const around = (lat: number, lon: number) => ({
+    type: 'Polygon',
+    coordinates: [[[lon - 1, lat - 1], [lon + 1, lat - 1], [lon + 1, lat + 1], [lon - 1, lat + 1], [lon - 1, lat - 1]]],
+  });
+  const undated = {
+    id: 7, geometry: around(alta.lat, alta.lon),
+    properties: { name: 'Zone', center: 'Center', center_id: 'UAC', state: 'UT', danger: 'no rating', danger_level: -1, color: '#888' },
+  };
+  const elsewhere = { geometry: around(46.8, 9.8), properties: { regions: [{ regionID: 'CH-2113', name: 'Davos' }] } };
+  const brief = (id: string, expiresInDays: number) =>
+    withFetch(
+      [
+        [/public\/product\?type=forecast/, json({
+          bottom_line: '<p>If you see blowing snow today, stay off steep slopes.</p>',
+          expires_time: new Date(Date.now() + expiresInDays * DAY).toISOString(),
+        })],
+        [/avalanche\.org.*map-layer/, json({ features: [undated] })],
+        [/slf\.ch/, json({ features: [elsewhere] })],
+        [/./, down],
+      ],
+      () => fetchAvalancheForecasterBrief(resort(id))
+    );
+  assert.doesNotMatch((await brief('alta', -5))!.bottomLine ?? '', /blowing snow today/);
+  cache.clear();
+  assert.match((await brief('alta', 1))!.bottomLine!, /blowing snow today/);
+  const zermatt = (await brief('zermatt', 1))!;
+  assert.equal(zermatt.danger, 'unavailable');
+  assert.match(zermatt.bottomLine!, /SLF.* has no rating for this region/);
+});
+
+test('the last discussion of an office that fails is kept for a day', async (t) => {
+  const HOUR = 3_600_000;
+  const start = Date.UTC(2027, 4, 1);
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+  const offices = async (failing: RegExp) => {
+    const issuanceTime = new Date().toISOString();
+    const list = json({ '@graph': [{ id: 'x', issuingOffice: 'K', issuanceTime }] });
+    const product = json({ productText: '.SHORT TERM...Snow develops after 12Z Friday with 6 inches above the passes.\n', issuanceTime });
+    const { data } = await withFetch([[failing, down], [/types\/AFD/, list], [/products\/x/, product], [/./, down]], () => fetchDailySnowReports(true));
+    return data.map((r) => r.officeId);
+  };
+  assert.ok((await offices(/no such/)).includes('SLC'));
+  t.mock.timers.setTime(start + 20 * HOUR);
+  assert.ok((await offices(/locations\/SLC/)).includes('SLC'));
+  t.mock.timers.setTime(start + 30 * HOUR);
+  const later = await offices(/locations\/SLC/);
+  assert.ok(!later.includes('SLC') && later.includes('BTV'));
+});

@@ -143,9 +143,11 @@ export async function fetchDailySnowReports(force = false): Promise<Snapshot<Dai
     );
 
     if (results.every((r) => r === null)) throw new Error('No NWS forecast discussion could be loaded');
-    // Each discussion shows its own issue time, so the last one stands in when an office fails.
+    // The last discussion stands in when an office fails, for a day at most. Resort pages quote it without its date.
+    const lastFrom = (officeId: string) =>
+      previous?.find((r) => r.officeId === officeId && Date.now() - Date.parse(r.issuedAt) < 24 * 60 * 60 * 1000);
     return DAILY_SNOW_OFFICES.map(
-      (cfg, i) => results[i] ?? previous?.find((r) => r.officeId === cfg.officeId) ?? null
+      (cfg, i) => results[i] ?? lastFrom(cfg.officeId) ?? null
     ).filter((r): r is DailySnowReport => r !== null);
   };
 

@@ -115,6 +115,7 @@ interface AvySingleProduct {
   hazard_discussion?: string | null;
   weather_discussion?: string | null;
   published_time?: string | null;
+  expires_time?: string | null;
 }
 
 async function fetchAvalancheProduct(
@@ -160,13 +161,16 @@ export async function fetchAvalancheForecasterBrief(
   const located = report && findAvalancheZone(resort, report.zones);
   if (located) {
     const { zone, distanceKm } = located;
-    const [forecast, weather] =
+    const [lastForecast, weather] =
       zone.feed === 'us'
         ? await Promise.all([
             fetchAvalancheProduct('forecast', zone.centerId, zone.id),
             fetchAvalancheProduct('weather', zone.centerId, zone.id),
           ])
         : [null, null];
+    // A center's last bulletin stays available after it expired. Without the zone's dates, nothing would say so.
+    const outdated = !zone.endDate && Date.parse(lastForecast?.expires_time ?? '') < Date.now();
+    const forecast = outdated ? null : lastForecast;
     const ownWeather = stripHtml(weather?.weather_discussion);
     return {
       centerName: zone.center,
@@ -188,11 +192,16 @@ export async function fetchAvalancheForecasterBrief(
   const mayCover = feedIdsFor(resort);
   const isLoaded = (id: string) => report?.feeds.find((state) => state.id === id)?.state === 'ok';
   const lacksShapes = (id: string) => report?.zones.some((z) => z.feed === id && !z.geometry);
-  const feed = AVALANCHE_FEEDS.find((f) => mayCover.includes(f.id) && (!isLoaded(f.id) || lacksShapes(f.id)));
+  // A resort with a region is covered, also on days when the bulletin leaves its region out.
+  const feed = AVALANCHE_FEEDS.find(
+    (f) => mayCover.includes(f.id) && (!isLoaded(f.id) || lacksShapes(f.id) || resort.eawsRegionId)
+  );
   if (feed) {
-    const reason = isLoaded(feed.id)
-      ? `The zone map of ${feed.name} could not be loaded, so the rating for this resort is unknown.`
-      : `No rating could be loaded from ${feed.name}, so the danger is unknown.`;
+    const reason = !isLoaded(feed.id)
+      ? `No rating could be loaded from ${feed.name}, so the danger is unknown.`
+      : lacksShapes(feed.id)
+        ? `The zone map of ${feed.name} could not be loaded, so the rating for this resort is unknown.`
+        : `The current bulletin of ${feed.name} has no rating for this region, so the danger is unknown.`;
     return {
       centerName: feed.name,
       zoneName: resort.regionLabel,
