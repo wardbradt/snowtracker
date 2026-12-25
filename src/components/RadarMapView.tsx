@@ -812,8 +812,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
 
   const jumpToRegion = (bounds: [number, number, number, number]) => {
     mapRef.current?.fitBounds(bounds, {
-      // Room for the pins, the zoom buttons on the left and the radar bar below.
-      padding: { top: 40, bottom: 85, left: 62, right: 30 },
+      // Room for the pins, the zoom buttons on the left and the radar bar below, which ends 113 px above the edge on phones.
+      padding: { top: 40, bottom: 127, left: 62, right: 30 },
       pitch: terrain3d ? 52 : 0,
       duration: 950,
     });
