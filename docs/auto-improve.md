@@ -313,6 +313,11 @@ Found while reading
   a failed request for past snow alone meant no list at all (500). The list now opens with dashes for past snow: all 83
   resorts have their forecast, and the 24 with a nearby station keep their past.
 
+- **Answers saved by the old version.** Phones keep the last answers for bad connections, and the new app would have read
+  those saved by the version on main. Tried with the baseline's answers: the map page was a blank screen, and other
+  pages showed values the old version had made up. The store has a new name, so old answers are deleted. Any crash
+  now shows a message with a Reload button. **Change `API_CACHE` in public/sw.js whenever the answers change format.**
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

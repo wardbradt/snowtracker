@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function loadWorker(fetchImpl: () => Promise<Response>, clients: object = {}) {
+function loadWorker(fetchImpl: () => Promise<Response>, clients: object = { claim() {} }) {
   const stores = new Map<string, Map<string, Response>>();
   const key = (r: Request | string) => new URL(typeof r === 'string' ? r : r.url, 'https://app.test/').href;
   const open = async (name: string) => {
@@ -18,6 +18,8 @@ function loadWorker(fetchImpl: () => Promise<Response>, clients: object = {}) {
   };
   const caches = {
     open,
+    keys: async () => [...stores.keys()],
+    delete: async (name: string) => stores.delete(name),
     match: async (r: Request) => {
       for (const store of stores.values()) {
         const hit = store.get(key(r));
@@ -39,6 +41,12 @@ function loadWorker(fetchImpl: () => Promise<Response>, clients: object = {}) {
   };
   vm.runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), context);
   return {
+    open,
+    async activate(): Promise<void> {
+      let work: Promise<unknown> | undefined;
+      handlers.activate({ waitUntil: (p: Promise<unknown>) => (work = p) });
+      await work;
+    },
     setFetch: (f: () => Promise<Response>) => (state.fetch = f),
     async tapNotification(path: string): Promise<void> {
       let work: Promise<unknown> | undefined;
@@ -109,4 +117,11 @@ test('tapping a powder alert opens the resort, in the open tab when there is one
     await loadWorker(live, { matchAll: async () => tabs, openWindow }).tapNotification('/resort/alta');
   }
   assert.deepEqual(went, ['tab /resort/alta', 'new /resort/alta', 'new /resort/alta']);
+});
+
+test('answers saved by the first version of the app are not used, because their format is different', async () => {
+  const sw = loadWorker(async () => Promise.reject(new TypeError('offline')));
+  await (await sw.open('wardsnow-api-v1')).put(new Request('https://app.test/api/avalanche'), Response.json({ zones: [] }));
+  await sw.activate();
+  assert.equal((await sw.get('/api/avalanche')).status, 503);
 });

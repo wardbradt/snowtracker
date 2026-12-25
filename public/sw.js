@@ -1,5 +1,6 @@
 const SHELL_CACHE = 'wardsnow-shell-v1';
-const API_CACHE = 'wardsnow-api-v1';
+// Change this name when the format of the answers changes. The app cannot read answers saved in an older format.
+const API_CACHE = 'wardsnow-api-v2';
 
 // Slow mountain connections: after this long, show the saved copy if there is one.
 const API_TIMEOUT_MS = 8000;

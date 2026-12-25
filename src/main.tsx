@@ -1,13 +1,16 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
+import { PageBoundary } from './components/PageBoundary.tsx';
 import { UnitsProvider } from './context/UnitsContext.tsx';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <UnitsProvider>
-      <App />
+      <PageBoundary>
+        <App />
+      </PageBoundary>
     </UnitsProvider>
   </React.StrictMode>
 );
