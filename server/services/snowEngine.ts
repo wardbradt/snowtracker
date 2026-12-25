@@ -493,6 +493,8 @@ export function buildApexForecast(params: {
   };
 
   const points: (HourlyForecastPoint | null)[] = [];
+  /** The blended wind misses three of four windy days at mountain stations, the strongest model fewer than half. */
+  const strongestWind: number[] = [];
   let cumulativeSnow = 0;
 
   for (let i = 0; i < times.length; i++) {
@@ -506,6 +508,7 @@ export function buildApexForecast(params: {
     let precipWeightSum = 0;
     let weightedWind = 0;
     let windWeightSum = 0;
+    strongestWind[i] = 0;
     let weightedPop = 0;
     let popWeightSum = 0;
     let precipModelCount = 0;
@@ -541,6 +544,7 @@ export function buildApexForecast(params: {
       if (w !== null && w !== undefined) {
         weightedWind += w * m.weight;
         windWeightSum += m.weight;
+        strongestWind[i] = Math.max(strongestWind[i], w);
       }
       if (pop !== null && pop !== undefined) {
         weightedPop += pop * m.weight;
@@ -689,6 +693,7 @@ export function buildApexForecast(params: {
   const summarizeHours = (date: string, indices: number[]): DailyForecastPoint | null => {
     const dayHours = indices.map((i) => points[i]).filter((p) => p !== null);
     if (dayHours.length !== indices.length || dayHours.length === 0) return null;
+    const windMaxMph = Math.max(...indices.map((i) => strongestWind[i]));
 
     let snowIn = 0;
     let earlySnowIn = 0;
@@ -699,7 +704,6 @@ export function buildApexForecast(params: {
     let precipIn = 0;
     let tempHighF = -999;
     let tempLowF = 999;
-    let windMaxMph = 0;
     let windGustMaxMph = 0;
     let snowLevelSum = 0;
     let wetLevelSum = 0;
@@ -722,7 +726,6 @@ export function buildApexForecast(params: {
       precipIn += h.precipIn;
       if (h.tempF > tempHighF) tempHighF = h.tempF;
       if (h.tempF < tempLowF) tempLowF = h.tempF;
-      if (h.windMph > windMaxMph) windMaxMph = h.windMph;
       if (h.windGustMph > windGustMaxMph) windGustMaxMph = h.windGustMph;
       snowLevelSum += h.snowLevelFt;
       wetLevelSum += h.snowLevelFt * h.precipIn;

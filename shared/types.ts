@@ -175,6 +175,7 @@ export interface DailyForecastPoint {
   precipIn: number;
   tempHighF: number;
   tempLowF: number;
+  /** Like the gust, the strongest that any model expects. */
   windMaxMph: number;
   windGustMaxMph: number;
   /** During rain and snow when there is any, otherwise the mean of the day. */

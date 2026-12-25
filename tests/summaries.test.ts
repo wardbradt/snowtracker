@@ -169,3 +169,20 @@ test('a week of rain is not called dry', () => {
   assert.match(week(() => ({ rainIn: 0.3 }), 0, of(1.4)).headline, /^Rain instead of snow for Snowbird over the next 5 days \(0" of snow\);/);
   assert.match(week(() => ({ rainIn: 0.3 }), 1, of(1.4, 1)).headline, /^Rain or a little wet snow for Snowbird/);
 });
+
+test('a resort page rates the wind by the strongest model, like the list', () => {
+  const time = Array.from({ length: 24 }, (_, i) => `2027-01-20T${String(i).padStart(2, '0')}:00`);
+  const wind = { ncep_nbm_conus: 20, gfs_seamless: 40 };
+  const models = Object.entries(wind).map(([m, mph]) => ({
+    [`temperature_2m_${m}`]: time.map(() => 15),
+    [`relative_humidity_2m_${m}`]: time.map(() => 90),
+    [`precipitation_${m}`]: time.map(() => 0.02),
+    [`snowfall_${m}`]: time.map(() => 0.3),
+    [`wind_speed_10m_${m}`]: time.map((_, i) => (i === 12 ? mph : 5)),
+  }));
+  const { hourlyPoints, dailyPoints } = buildApexForecast({ hourly: Object.assign({ time }, ...models), queriedElevationFt: 9000 });
+  assert.equal(dailyPoints[0].windMaxMph, 40);
+  assert.equal(dailyPoints[0].powderQuality.label, 'Wind-Affected');
+  // The hourly wind stays a blend, because it also sets the snow ratio.
+  assert.ok(hourlyPoints[12].windMph > 20 && hourlyPoints[12].windMph < 30, String(hourlyPoints[12].windMph));
+});
