@@ -383,6 +383,13 @@ Found while reading
   One test mock (`tests/pins.test.ts`) used empty lists for "answers, but has no zone nearby". An empty list now counts as
   failed, so the mock has zones far away instead. Its assertions are unchanged.
 
+- **The same failures on screen.** With Open-Meteo, avalanche, discussion, blog and radar answers all empty, every main screen
+  says what could not be loaded, at 390 and 1440 px. Zermatt with an empty Swiss bulletin says "the danger is unknown" in the
+  Forecasters tab. Commit `99ec61a` went in while its own new test failed, because of a wrong date in the test. `edec90b`
+  fixes the date. The test passes now and fails on the code before `99ec61a`.
+- **Known and left alone.** The 72-hour total can be 0.1" above the 5-day total (10 of 175 recorded pages), because daily
+  values are rounded before they are summed.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
