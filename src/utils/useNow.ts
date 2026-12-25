@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
 
-/** The time, updated every minute while a page stays open. */
+/** The time, updated every minute while a page stays open, and at once when a phone wakes up. */
 export function useNow(): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
+    const update = () => setNow(Date.now());
+    const id = setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', update);
+    };
   }, []);
   return now;
 }

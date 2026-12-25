@@ -8,19 +8,20 @@ const LAYERS = {
   'nohrsc-depth': ['Snow depth', 'bare ground'],
   'wpc-snow': ['Snow probability', 'no snow'],
 } as const;
-export type MapLayerId = keyof typeof LAYERS;
+type MapLayerId = keyof typeof LAYERS;
+const layerOf = (sourceId?: string) => (Object.keys(LAYERS) as MapLayerId[]).find((layer) => sourceId?.startsWith(layer));
 
-/** Remembers which layers had a tile that failed, until the tiles are asked for again. */
-export function useFailedLayers(mapRef: RefObject<maplibregl.Map | null>, ready: boolean) {
-  const [failed, setFailed] = useState<MapLayerId[]>([]);
+/** Remembers the ids of the sources with a tile that failed, until the tiles are asked for again. */
+export function useFailedSources(mapRef: RefObject<maplibregl.Map | null>, ready: boolean) {
+  const [failed, setFailed] = useState<string[]>([]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
     const onError = (e: maplibregl.ErrorEvent & { sourceId?: string }) => {
       console.warn('Map error', e.sourceId, e.error?.message);
-      const id = (Object.keys(LAYERS) as MapLayerId[]).find((layer) => e.sourceId?.startsWith(layer));
-      if (id) setFailed((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      const id = e.sourceId;
+      if (id && layerOf(id)) setFailed((prev) => (prev.includes(id) ? prev : [...prev, id]));
     };
     map.on('error', onError);
     return () => {
@@ -29,21 +30,43 @@ export function useFailedLayers(mapRef: RefObject<maplibregl.Map | null>, ready:
     };
   }, [mapRef, ready]);
 
-  const retry = () => {
-    const map = mapRef.current;
-    if (!map) return;
-    for (const id of Object.keys(map.getStyle().sources)) {
-      if (!failed.some((layer) => id.startsWith(layer))) continue;
-      const source = map.getSource(id) as maplibregl.RasterTileSource;
-      source.setTiles(source.tiles);
+  /** Asks for all tiles of these sources again. */
+  const reload = (sourceIds: string[]) => {
+    for (const id of sourceIds) {
+      const source = mapRef.current?.getSource(id) as maplibregl.RasterTileSource | undefined;
+      source?.setTiles(source.tiles);
     }
-    setFailed([]);
+    setFailed((prev) => prev.filter((id) => !sourceIds.includes(id)));
   };
 
-  return { failed, retry };
+  return { failed, reload, retry: () => reload(failed) };
 }
 
-export function MapLayerNotice({ layers, onRetry }: { layers: MapLayerId[]; onRetry: () => void }) {
+/** Whether a layer still waits for tiles. Until they are there, an area without color says nothing. */
+export function useLayerLoading(mapRef: RefObject<maplibregl.Map | null>, ready: boolean, sourceId: string | null) {
+  const [loading, setLoading] = useState(sourceId !== null);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    setLoading(sourceId !== null);
+    if (!map || !ready || !sourceId) return;
+    const update = () => setLoading(!map.getSource(sourceId) || !map.isSourceLoaded(sourceId));
+    // A frame is drawn after the layer is turned on, after every move and after every tile that arrives.
+    // A tile that fails draws none.
+    map.on('render', update);
+    map.on('error', update);
+    map.triggerRepaint();
+    return () => {
+      map.off('render', update);
+      map.off('error', update);
+    };
+  }, [mapRef, ready, sourceId]);
+
+  return loading;
+}
+
+export function MapLayerNotice({ sources, onRetry }: { sources: string[]; onRetry: () => void }) {
+  const layers = [...new Set(sources.flatMap((id) => layerOf(id) ?? []))];
   if (layers.length === 0) return null;
   return (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">

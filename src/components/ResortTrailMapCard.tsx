@@ -4,7 +4,7 @@ import * as maplibregl from 'maplibre-gl';
 import { Box, Map as MapIcon, Triangle } from 'lucide-react';
 import type { Resort } from '../../shared/types.ts';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
-import { MapLayerNotice, useFailedLayers } from './MapLayerNotice.tsx';
+import { MapLayerNotice, useFailedSources } from './MapLayerNotice.tsx';
 import { SlopeLegend } from './SlopeLegend.tsx';
 
 type TrailBasemap = 'satellite' | 'topo' | 'dark';
@@ -161,7 +161,7 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
     map.setLayoutProperty('layer-slope', 'visibility', showSlope ? 'visible' : 'none');
   }, [showPistes, showSlope, ready]);
 
-  const { failed, retry } = useFailedLayers(mapRef, ready);
+  const { failed, retry } = useFailedSources(mapRef, ready);
 
   return (
     <div className="rounded-2xl bg-slate-900/85 border border-slate-800 overflow-hidden">
@@ -232,7 +232,7 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
 
       {showSlope && (
         <div className="px-4 pb-3 empty:hidden">
-          <MapLayerNotice layers={failed.filter((id) => id === 'slope-angle')} onRetry={retry} />
+          <MapLayerNotice sources={failed} onRetry={retry} />
         </div>
       )}
 

@@ -4,6 +4,9 @@ import { classifyRainViewerPixel, sampleAlpineRamp } from './radarColors.ts';
 
 let protocolsRegistered = false;
 
+/** RainViewer's pictures have this size. Smaller tiles would ask for each picture several times and reach its limit of requests. */
+export const RADAR_TILE_SIZE = 512;
+
 let blankPngPromise: Promise<ArrayBuffer> | null = null;
 function getBlankTilePng(): Promise<ArrayBuffer> {
   if (!blankPngPromise) {
@@ -172,7 +175,7 @@ export function ensureMapProtocols(): void {
 
     const bmp = await fetchTileImage(url, abortController.signal);
 
-    const size = 256;
+    const size = RADAR_TILE_SIZE;
     const scratch = document.createElement('canvas');
     scratch.width = size;
     scratch.height = size;

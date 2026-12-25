@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type * as maplibregl from 'maplibre-gl';
+import { useLayerLoading } from './MapLayerNotice.tsx';
 
 const COLORS = [
   ['#facc15', '27–29°'],
@@ -22,20 +23,16 @@ interface SlopeLegendProps {
 
 export function SlopeLegend({ mapRef, ready, failed, className }: SlopeLegendProps) {
   const [zoomedOut, setZoomedOut] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const loading = useLayerLoading(mapRef, ready, 'slope-angle');
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
     const updateZoom = () => setZoomedOut(map.getZoom() < SLOPE_MIN_ZOOM);
-    const updateLoading = () => setLoading(!map.isSourceLoaded('slope-angle'));
     updateZoom();
     map.on('zoom', updateZoom);
-    // A frame is drawn after the layer is turned on, after every move and after every tile that arrives.
-    map.on('render', updateLoading);
     return () => {
       map.off('zoom', updateZoom);
-      map.off('render', updateLoading);
     };
   }, [mapRef, ready]);
 

@@ -27,9 +27,10 @@ import { html, webLink } from '../utils/html.ts';
 import { describeAge, formatClock, formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
 import { currentRating, readableOn } from '../utils/avalanche.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
-import { ensureMapProtocols } from '../utils/mapProtocols.ts';
-import { useExpiredCount } from '../utils/useNow.ts';
-import { MapLayerNotice, useFailedLayers } from './MapLayerNotice.tsx';
+import { ensureMapProtocols, RADAR_TILE_SIZE } from '../utils/mapProtocols.ts';
+import { NOAA_TILE_SIZE, snowDepthTiles, wpcTiles, type WpcDay } from '../utils/noaaLayers.ts';
+import { useExpiredCount, useNow } from '../utils/useNow.ts';
+import { MapLayerNotice, useFailedSources, useLayerLoading } from './MapLayerNotice.tsx';
 import { baseDepthColor, OverlayKeys, PinScale } from './MapKeys.tsx';
 import { SLOPE_MIN_ZOOM, SlopeLegend } from './SlopeLegend.tsx';
 
@@ -49,21 +50,6 @@ const pinColor = (amount: number, metric: MapMetric) =>
   metric === 'snotelDepth' ? baseDepthColor(amount) : snowHeatColor(amount);
 
 type BasemapStyle = 'dark' | 'satellite' | 'topo';
-type WpcDay = 1 | 2 | 3;
-
-const WPC_LAYER_BY_DAY: Record<WpcDay, number> = {
-  1: 1, // Day 1 probability of >= 4" snow
-  2: 6, // Day 2 probability of >= 4" snow
-  3: 11, // Day 3 probability of >= 4" snow
-};
-
-function buildWpcTileUrl(day: WpcDay): string {
-  const layerId = WPC_LAYER_BY_DAY[day];
-  return `https://mapservices.weather.noaa.gov/vector/rest/services/precip/wpc_prob_winter_precip/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:${layerId}&f=image`;
-}
-
-const NOHRSC_SNOW_DEPTH_URL =
-  'https://mapservices.weather.noaa.gov/raster/rest/services/snow/NOHRSC_Snow_Analysis/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:0&f=image';
 
 function buildInitialMapStyle(): maplibregl.StyleSpecification {
   return {
@@ -114,28 +100,28 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
       },
       'nohrsc-depth': {
         type: 'raster',
-        tiles: [NOHRSC_SNOW_DEPTH_URL],
-        tileSize: 256,
+        tiles: [snowDepthTiles],
+        tileSize: NOAA_TILE_SIZE,
         maxzoom: 14,
         attribution: 'NOAA NOHRSC',
       },
       'wpc-snow-day1': {
         type: 'raster',
-        tiles: [buildWpcTileUrl(1)],
-        tileSize: 256,
+        tiles: [wpcTiles(1)],
+        tileSize: NOAA_TILE_SIZE,
         maxzoom: 12,
         attribution: 'NOAA WPC',
       },
       'wpc-snow-day2': {
         type: 'raster',
-        tiles: [buildWpcTileUrl(2)],
-        tileSize: 256,
+        tiles: [wpcTiles(2)],
+        tileSize: NOAA_TILE_SIZE,
         maxzoom: 12,
       },
       'wpc-snow-day3': {
         type: 'raster',
-        tiles: [buildWpcTileUrl(3)],
-        tileSize: 256,
+        tiles: [wpcTiles(3)],
+        tileSize: NOAA_TILE_SIZE,
         maxzoom: 12,
       },
       'avalanche-zones': {
@@ -249,6 +235,8 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
   };
 }
 
+const radarSourceId = (time: number) => `radar-frame-${time}`;
+
 /** Kept while the app is open, so that Back from a forecast returns to the same place. */
 const lastView: { center: [number, number]; zoom: number; metric: MapMetric } = {
   center: [-110.5, 42.2],
@@ -270,6 +258,20 @@ function keepInView(map: maplibregl.Map, popup: maplibregl.Popup): maplibregl.Po
     if (right || down) map.panBy([right, down], { duration: 250 });
   });
   return popup;
+}
+
+const frameTime = (frame: RadarFrame) =>
+  new Date(frame.time * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** True once `value` has been true for a while, so that short waits do not flicker. */
+function useLasting(value: boolean, ms: number): boolean {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!value) return setLasting(false);
+    const id = setTimeout(() => setLasting(true), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return value && lasting;
 }
 
 interface RadarMapViewProps {
@@ -321,26 +323,24 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   const pinDropModeRef = useRef(pinDropMode);
   pinDropModeRef.current = pinDropMode;
   const [playing, setPlaying] = useState(false);
-  const [frameIdx, setFrameIdx] = useState(0);
+  // Null stands for the newest frame.
+  const [chosenIdx, setChosenIdx] = useState<number | null>(null);
+  const frameIdx = chosenIdx ?? Math.max(0, radarFrames.length - 1);
+  // The frame on the map. It stays there, with its time, until the chosen one has loaded.
+  const [shownFrame, setShownFrame] = useState<RadarFrame | null>(null);
   const [mapReady, setMapReady] = useState(false);
 
-  // Default to latest radar frame once loaded
+  // Animate radar timeline. The next frame waits until the current one is on the map.
+  const chosenUrl = radarFrames[frameIdx]?.tileUrl;
+  const frameIsShown = shownFrame !== null && shownFrame.tileUrl === chosenUrl;
   useEffect(() => {
-    if (radarFrames.length > 0) {
-      setFrameIdx(radarFrames.length - 1);
-    }
-  }, [radarFrames.length]);
-
-  // Animate radar timeline
-  useEffect(() => {
-    if (!playing || radarFrames.length === 0) return;
-    const id = setInterval(() => {
-      setFrameIdx((prev) => (prev + 1) % radarFrames.length);
-    }, 700);
-    return () => clearInterval(id);
-  }, [playing, radarFrames.length]);
+    if (!playing || !frameIsShown) return;
+    const id = setTimeout(() => setChosenIdx((frameIdx + 1) % radarFrames.length), 700);
+    return () => clearTimeout(id);
+  }, [playing, frameIsShown, frameIdx, radarFrames.length]);
 
   // Build Avalanche GeoJSON FeatureCollection
+  const now = useNow();
   const expiredCount = useExpiredCount(avalancheZones);
   const avyGeoJson = useMemo<FeatureCollection>(() => {
     const features = avalancheZones
@@ -623,6 +623,16 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     if (src) src.setData(resortSnow);
   }, [resortSnow, mapReady]);
 
+  // NOAA replaces its pictures under the same address, so an open map has to ask for them again.
+  const noaaVersion = Math.floor(now / 3_600_000);
+  const loadedNoaaVersion = useRef(noaaVersion);
+  const { failed, reload, retry } = useFailedSources(mapRef, mapReady);
+  useEffect(() => {
+    if (!mapReady || loadedNoaaVersion.current === noaaVersion) return;
+    loadedNoaaVersion.current = noaaVersion;
+    reload(['nohrsc-depth', 'wpc-snow-day1', 'wpc-snow-day2', 'wpc-snow-day3']);
+  }, [noaaVersion, mapReady]);
+
   // Sync Pin-drop cursor
   useEffect(() => {
     const map = mapRef.current;
@@ -645,53 +655,57 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         cache.delete(url);
       }
     }
+    const shownUrl = shownFrame && cache.has(shownFrame.tileUrl) ? shownFrame.tileUrl : null;
 
-    if (!showRadar || radarFrames.length === 0) {
-      for (const layerId of cache.values()) {
-        if (map.getLayer(layerId)) {
-          map.setPaintProperty(layerId, 'raster-opacity', 0);
-        }
-      }
+    const active = radarFrames[frameIdx];
+    if (!showRadar || !active) {
+      for (const layerId of cache.values()) map.setLayoutProperty(layerId, 'visibility', 'none');
+      setShownFrame(null);
       return;
     }
 
-    const activeUrl = radarFrames[frameIdx]?.tileUrl;
-    if (!activeUrl) return;
-
-    const urlsToEnsure = [activeUrl];
-    if (playing && radarFrames.length > 1) {
-      const nextUrl = radarFrames[(frameIdx + 1) % radarFrames.length]?.tileUrl;
-      if (nextUrl) urlsToEnsure.push(nextUrl);
+    const next = playing ? radarFrames[(frameIdx + 1) % radarFrames.length] : active;
+    for (const { tileUrl, time } of [active, next]) {
+      if (cache.has(tileUrl)) continue;
+      const id = radarSourceId(time);
+      map.addSource(id, {
+        type: 'raster',
+        tiles: [`alpine-radar://{z}/{x}/{y}?tpl=${encodeURIComponent(tileUrl)}`],
+        tileSize: RADAR_TILE_SIZE,
+        maxzoom: 16,
+      });
+      map.addLayer(
+        { id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } },
+        'layer-avy-fill'
+      );
+      cache.set(tileUrl, id);
     }
 
-    for (const url of urlsToEnsure) {
-      if (!cache.has(url)) {
-        const id = `radar-frame-${cache.size}-${Date.now()}`;
-        map.addSource(id, {
-          type: 'raster',
-          tiles: [`alpine-radar://{z}/{x}/{y}?tpl=${encodeURIComponent(url)}`],
-          tileSize: 256,
-          maxzoom: 16,
-        });
-        map.addLayer(
-          {
-            id,
-            type: 'raster',
-            source: id,
-            paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 },
-          },
-          'layer-avy-fill'
-        );
-        cache.set(url, id);
+    const draw = (visibleUrl: string | null) => {
+      for (const [url, layerId] of cache.entries()) {
+        // The others are turned off. Otherwise every move of the map would load all of them again.
+        const needed = url === visibleUrl || url === active.tileUrl || url === next.tileUrl;
+        map.setLayoutProperty(layerId, 'visibility', needed ? 'visible' : 'none');
+        map.setPaintProperty(layerId, 'raster-opacity', url === visibleUrl ? 0.8 : 0);
       }
-    }
+    };
+    draw(shownUrl);
+    if (shownUrl === active.tileUrl) return;
 
-    for (const [url, layerId] of cache.entries()) {
-      if (map.getLayer(layerId)) {
-        map.setPaintProperty(layerId, 'raster-opacity', url === activeUrl ? 0.8 : 0);
-      }
-    }
-  }, [showRadar, frameIdx, radarFrames, playing, mapReady]);
+    const showWhenLoaded = () => {
+      if (!map.isSourceLoaded(radarSourceId(active.time))) return;
+      draw(active.tileUrl);
+      setShownFrame(active);
+    };
+    // After every tile a frame is drawn. A tile that fails draws none.
+    map.on('render', showWhenLoaded);
+    map.on('error', showWhenLoaded);
+    map.triggerRepaint();
+    return () => {
+      map.off('render', showWhenLoaded);
+      map.off('error', showWhenLoaded);
+    };
+  }, [showRadar, frameIdx, radarFrames, playing, shownFrame, mapReady]);
 
   // Sync Resort Snow Pill Markers
   useEffect(() => {
@@ -789,6 +803,15 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
 
   const unmappedZones = avalancheZones.filter((z) => !z.geometry).length;
   const activeFrame = radarFrames[frameIdx];
+  const frameOnMap = radarFrames.find((f) => f.tileUrl === shownFrame?.tileUrl);
+  const activeRadarId = showRadar && activeFrame ? radarSourceId(activeFrame.time) : null;
+  const wpcId = showForecastSnow && isForecast ? `wpc-snow-day${wpcDay}` : null;
+  const depthId = showSnowDepth ? 'nohrsc-depth' : null;
+  const wpcLoading = useLayerLoading(mapRef, mapReady, wpcId);
+  const depthLoading = useLayerLoading(mapRef, mapReady, depthId);
+  // Also after a move of the map, when the frame on it still lacks tiles.
+  const tilesLoading = useLayerLoading(mapRef, mapReady, activeRadarId);
+  const radarLoading = useLasting(activeRadarId !== null && (tilesLoading || !frameIsShown), 300);
   const radarAgeMin = (Date.now() / 1000 - (radarFrames.at(-1)?.time ?? 0)) / 60;
 
   const jumpToRegion = (center: [number, number], zoom: number) => {
@@ -800,13 +823,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     });
   };
 
-  const { failed, retry } = useFailedLayers(mapRef, mapReady);
-  const layersOn = {
-    'slope-angle': showSlopeAngle,
-    'radar-frame': showRadar,
-    'nohrsc-depth': showSnowDepth,
-    'wpc-snow': showForecastSnow && isForecast,
-  };
+  const sourcesOn = [showSlopeAngle ? 'slope-angle' : null, activeRadarId, wpcId, depthId];
 
   const toggleSlopeWithZoomHint = () => {
     setShowSlopeAngle((prev) => {
@@ -1045,8 +1062,15 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         </p>
       )}
 
-      <MapLayerNotice layers={failed.filter((id) => layersOn[id])} onRetry={retry} />
-      <OverlayKeys wpcDay={showForecastSnow && isForecast ? wpcDay : null} snowDepth={showSnowDepth} units={units} />
+      <MapLayerNotice sources={failed.filter((id) => sourcesOn.includes(id))} onRetry={retry} />
+      <OverlayKeys
+        wpcDay={wpcId ? wpcDay : null}
+        wpcLoading={wpcLoading}
+        snowDepth={showSnowDepth}
+        snowDepthLoading={depthLoading}
+        version={noaaVersion}
+        units={units}
+      />
 
       {/* Interactive 3D WebGL Map Canvas */}
       <div
@@ -1080,15 +1104,14 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
             </button>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between text-[11px] font-mono-num mb-1">
-                <span className="text-sky-300 font-semibold">Live Precip Radar</span>
-                <span className="text-slate-300">
-                  {activeFrame
-                    ? new Date(activeFrame.time * 1000).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })
-                    : ''}
-                </span>
+                {radarLoading && activeFrame ? (
+                  <span role="status" className="text-amber-300 font-semibold">
+                    Loading {frameIsShown ? 'this area' : frameTime(activeFrame)}…
+                  </span>
+                ) : (
+                  <span className="text-sky-300 font-semibold">Live Precip Radar</span>
+                )}
+                <span className="text-slate-300">{frameOnMap ? frameTime(frameOnMap) : ''}</span>
               </div>
               <input
                 type="range"
@@ -1098,7 +1121,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
                 value={frameIdx}
                 onChange={(e) => {
                   setPlaying(false);
-                  setFrameIdx(Number(e.target.value));
+                  const idx = Number(e.target.value);
+                  setChosenIdx(idx === radarFrames.length - 1 ? null : idx);
                 }}
                 className="w-full accent-sky-400"
               />

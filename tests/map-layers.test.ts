@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cache } from '../server/services/cache.ts';
 import { fetchRadarFrames } from '../server/services/openMeteo.ts';
+import { readLayerTime } from '../src/utils/noaaLayers.ts';
 import { classifyRainViewerPixel, sampleAlpineRamp } from '../src/utils/radarColors.ts';
 import { json, withFetch } from './helpers.ts';
 
@@ -25,4 +26,14 @@ test('radar pictures are asked for in the colors that the map knows, also for sn
   // The last number turns on separate colors for snow, in which 40 dBZ would look like light rain.
   assert.match(frame.tileUrl, /\/2\/1_0\.png$/);
   assert.ok(strength('2f6fff') < strength('0077aa'));
+});
+
+test('a NOAA layer says for which time it is', () => {
+  const day1 = { features: [{ attributes: { start_time: '2026-12-25 12:00:00', end_time: '2026-12-26 12:00:00' } }] };
+  assert.equal(readLayerTime(day1, 'America/Denver'), 'Fri 5 AM – Sat 5 AM');
+  const depth = { features: [{ attributes: { idp_validtime: Date.parse('2026-12-25T00:00:00Z') } }] };
+  assert.equal(readLayerTime(depth, 'America/Denver'), 'Thu 5 PM');
+  assert.equal(readLayerTime({ features: [] }), 'nothing');
+  assert.equal(readLayerTime({}), null);
+  assert.equal(readLayerTime({ features: [{ attributes: {} }] }), null);
 });

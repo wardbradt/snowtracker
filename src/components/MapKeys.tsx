@@ -1,5 +1,6 @@
 import { Snowflake } from 'lucide-react';
 import type { UnitSystem } from '../../shared/types.ts';
+import { snowDepthTimeUrl, useLayerTime, wpcTimeUrl, type WpcDay } from '../utils/noaaLayers.ts';
 import { snowHeatColor } from '../utils/weather.ts';
 
 type Step = { from: number; color: string; imperial: string; metric: string };
@@ -41,15 +42,32 @@ const DEPTHS = [
   ['#3c3fc2', '20–39"', '50–100'], ['#5720c3', '39–59"', '100–150'], ['#7d01bb', '59–98"', '150–250'], ['#b404b1', '98"+', '250+'],
 ];
 
+interface OverlayKeysProps {
+  wpcDay: WpcDay | null;
+  wpcLoading: boolean;
+  snowDepth: boolean;
+  snowDepthLoading: boolean;
+  /** Changes when the layers are loaded again. */
+  version: number;
+  units: UnitSystem;
+}
+
 /** Explains the NOAA layers that are on. Both cover only the US, where an area without color means something. */
-export function OverlayKeys({ wpcDay, snowDepth, units }: { wpcDay: number | null; snowDepth: boolean; units: UnitSystem }) {
+export function OverlayKeys({ wpcDay, wpcLoading, snowDepth, snowDepthLoading, version, units }: OverlayKeysProps) {
   const metric = units === 'metric';
+  const wpcTime = useLayerTime(wpcDay && wpcTimeUrl(wpcDay), version);
+  const depthTime = useLayerTime(snowDepth ? snowDepthTimeUrl : null, version);
+  const loading = (nothing: string) => (
+    <span role="status" className="font-semibold text-amber-300">Loading. No color yet does not mean {nothing}.</span>
+  );
   const row = 'flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2 text-[11px] text-slate-300';
   return (
     <>
       {wpcDay !== null && (
         <div className={row}>
           <strong className="text-fuchsia-300">NOAA lines, day {wpcDay} · US only</strong>
+          {wpcTime && wpcTime !== 'nothing' && <span className="font-mono-num text-slate-100">{wpcTime}</span>}
+          {wpcTime === null && <span className="text-amber-300">NOAA’s period is unknown right now.</span>}
           <span>Chance of {metric ? '10 cm' : '4"'} of snow or more:</span>
           {CHANCES.map(([color, label]) => (
             <span key={label} className="flex items-center gap-1 font-mono-num">
@@ -57,17 +75,22 @@ export function OverlayKeys({ wpcDay, snowDepth, units }: { wpcDay: number | nul
               {label}
             </span>
           ))}
+          {wpcTime === 'nothing' && <span>No area reaches 10%.</span>}
+          {wpcLoading && loading('no snow')}
         </div>
       )}
       {snowDepth && (
         <div className={row}>
           <strong className="text-sky-300">NOAA snow depth{metric && ', cm'} · US only</strong>
+          {depthTime && depthTime !== 'nothing' && <span className="font-mono-num text-slate-100">As of {depthTime}</span>}
+          {(depthTime === null || depthTime === 'nothing') && <span className="text-amber-300">NOAA’s date is unknown right now.</span>}
           {DEPTHS.map(([color, inches, cm]) => (
             <span key={color} className="flex items-center gap-1 whitespace-nowrap font-mono-num">
               <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: color }} />
               {metric ? cm : inches}
             </span>
           ))}
+          {snowDepthLoading && loading('bare ground')}
         </div>
       )}
     </>
