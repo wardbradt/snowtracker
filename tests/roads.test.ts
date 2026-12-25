@@ -152,6 +152,14 @@ test('a saved page does not show old road status as current', async () => {
   assert.ok(old.checkpoints.every((c) => c.status === 'Unknown' && c.severity === 'unknown'));
   assert.equal(old.checkpoints[0].description, 'It was R-0 then.');
 
+  // One sensor with an old reading does not hide the chain controls that the others report.
+  const mixed = d3Clear.map((e) => structuredClone(e));
+  mixed[0] = entry('I-80', 'Kingvale', 'R-2');
+  mixed[2] = entry('I-80', 'Truckee', 'R-0', { age: 180 });
+  cache.clear();
+  const active = (await withFetch([[/ccStatusD03/, json({ data: mixed })]], () => road('palisades-tahoe')))!;
+  assert.equal(currentRoadStatus(active, Date.now(), null).overallStatus, 'Restricted or closed');
+
   // An estimate has no reading time, so the age of the saved page counts.
   const estimate = buildLittleCottonwoodRoadStatus({ hourly: hours(24), nowIndex: 0, alerts: [], avyBrief: null });
   const saved = new Date(readAt).toISOString();

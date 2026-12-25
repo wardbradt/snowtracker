@@ -475,6 +475,27 @@ Found while reading
     readable as "It was R-0 then."
   - The briefing on a saved page said "Tomorrow" for the current day. It now names the date: "Tomorrow (Fri 12/25)".
 
+- **The list counted far too much snow for Europe from day 8 on.** Its blend has four models for Europe, but the request named
+  only three (since 2252cd6, before this work). ICON ends after about a week, so days 8 to 10 were the Euro alone, while
+  resort pages and their charts also use GFS. On the same data, days 8 to 10 of the 17 European resorts added up to 435" in
+  the list and 306" on the pages; with GFS it is 322". Chamonix went from 69" to 54" for ten days (page 50") and from 7th to
+  10th place, Zermatt from 30" to 22" (page 22"). The request now names the models of the blend itself. It adds about 370
+  Open-Meteo calls a day at most, to roughly 8,000 of 10,000. This makes the list agree with the pages. It does not show
+  that either is right in Europe, where nothing was measured. Found by comparing the list with the pages day by day.
+- **Eleventh review (newest commits, calendar, old caches): three findings and one weak spot, all fixed.** No regression in
+  the five commits before it.
+  - A pin in a US zone without a current rating quoted the zone's last bulletin without a date: "If you see blowing snow
+    today …" from Dec 19 on Dec 24 (20 of 94 zones have no rating now). Expired text without dates is left out.
+  - When one NWS office failed, resort pages could quote its last discussion however old it was. It is now kept for a day.
+    After that, the Daily Snow page names the missing office.
+  - Reloading did not help when the script of an update got stuck: Chrome waited for the unfinished download (seven reloads
+    in 62 s). Now the first reload starts again. This was so before the service worker change, too.
+  - My new road check used the time of sensors that had been rejected as too old, which could have hidden an active R-2. No
+    such case was in the recorded data.
+  - A Swiss or Tyrolean resort whose region is missing from an otherwise good bulletin is "unknown" and not "not covered".
+  Clean: old caches of 2 and 14 days, clock change in March, New Year, off-season answers made by hand, first visit and
+  update offline, refused storage. Not reached: the clock change in November and real off-season answers.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

@@ -164,15 +164,17 @@ export function summarizeCorridor(
       (e) => e.cc?.location?.route === spec.route && spec.match.test(e.cc?.location?.locationName ?? '')
     );
     // One place has a sensor per direction and vehicle class. Show the most restrictive one.
-    const reading = worst(entries.map((e) => readEntry(e, now)));
+    const readings = entries.map((e) => ({ ...readEntry(e, now), entry: e }));
+    const reading = worst(readings);
     if (!reading) {
       return { ...base, status: 'Unknown', description: 'Not in the current Caltrans feed.', severity: 'unknown' };
     }
-    for (const e of entries) {
-      const t = pacificToEpoch(e.cc?.recordTimestamp?.recordDate, e.cc?.recordTimestamp?.recordTime);
+    for (const { entry, severity } of readings) {
+      if (severity === 'unknown') continue;
+      const t = pacificToEpoch(entry.cc?.recordTimestamp?.recordDate, entry.cc?.recordTimestamp?.recordTime);
       if (t !== null && (oldest === null || t < oldest)) oldest = t;
     }
-    return { ...base, ...reading };
+    return { ...base, status: reading.status, description: reading.description, severity: reading.severity };
   });
   return { checkpoints, observedAt: oldest === null ? null : new Date(oldest).toISOString() };
 }
