@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resort } from './helpers.ts';
 import { readableOn } from '../src/utils/avalanche.ts';
-import { bandLabel, formatDepthChange, formatShortDate, textInUnits } from '../src/utils/weather.ts';
+import { bandLabel, formatDepthChange, formatHourSnow, formatRain, formatShortDate, textInUnits } from '../src/utils/weather.ts';
 
 test('server sentences follow the metric setting', () => {
   const metric = (text: string) => textInUnits(text, 'metric');
   assert.equal(
-    metric('Best ski window: Wed (12-30) leads the week with ~10" (2"–20" across models) at 16.8:1 SLR.'),
-    'Best ski window: Wed (12-30) leads the week with ~25 cm (5 cm–51 cm across models) at 16.8:1 SLR.'
+    metric('Snowiest day: Wed (12-30) with ~10" (2"–20" across models) at 16.8:1 SLR.'),
+    'Snowiest day: Wed (12-30) with ~25 cm (5 cm–51 cm across models) at 16.8:1 SLR.'
   );
   assert.equal(metric('Crestview (10.0 mi)'), 'Crestview (16.1 km)');
   assert.equal(metric('Snow levels near 10,000 ft on Fri, gusts 50 mph.'), 'Snow levels near 3,048 m on Fri, gusts 80 km/h.');
@@ -57,4 +57,12 @@ test('a drop in snow depth is not shown as no change', () => {
 
 test('rain in a sentence is in millimeters for metric users, and snow in centimeters', () => {
   assert.equal(textInUnits('2.7" of rain, then 5" of new snow at 20°F.', 'metric'), '69 mm of rain, then 13 cm of new snow at -7°C.');
+});
+
+test('light snow and rain in an hour are not shown as zero', () => {
+  assert.equal(formatDepthChange(-0.5), '−0.5"');
+  assert.deepEqual([0, 0.03, 0.4].map((v) => formatHourSnow(v)), ['0"', '<0.1"', '0.4"']);
+  assert.deepEqual([0, 0.03, 0.4].map((v) => formatHourSnow(v, 'metric')), ['0cm', '<0.3cm', '1cm']);
+  assert.deepEqual([0, 0.003, 0.04].map((v) => formatRain(v)), ['0.00"', '<0.01"', '0.04"']);
+  assert.deepEqual([0, 0.003, 0.02, 0.038, 0.3].map((v) => formatRain(v, 'metric')), ['0mm', '<0.1mm', '0.5mm', '1mm', '8mm']);
 });

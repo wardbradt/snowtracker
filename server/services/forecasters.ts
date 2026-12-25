@@ -279,7 +279,7 @@ export function buildApexSynthesis(params: {
   // 1. Storm Timing & Best Day
   if (bestDay && bestDay.snowIn >= 1) {
     bullets.push(
-      `Best ski window: ${bestDay.dayName} (${bestDay.date.slice(5)}) leads the week with ~${bestDay.snowIn}"${
+      `Snowiest day: ${bestDay.dayName} (${bestDay.date.slice(5)}) with ~${bestDay.snowIn}"${
         bestDay.snowMinIn === null ? '' : ` (${bestDay.snowMinIn}"–${bestDay.snowMaxIn}" across models)`
       } at ${bestDay.avgSlr}:1 SLR (${bestDay.powderQuality.label}).`
     );

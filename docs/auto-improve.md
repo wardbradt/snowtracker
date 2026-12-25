@@ -324,6 +324,21 @@ Found while reading
   pages showed values the old version had made up. The store has a new name, so old answers are deleted. Any crash
   now shows a message with a Reload button. **Change `API_CACHE` in public/sw.js whenever the answers change format.**
 
+- **Refresh showed old answers.** Browsers could keep an answer for 3 minutes and use it once more for up to 15, so the
+  Refresh button and even a reload kept "warnings could not be checked" after the server had them. Tried with NWS
+  answering after 6 s: the first Refresh now brings all 16 resorts with alerts. An unchanged answer costs 0 bytes (304).
+- **Blocked or full browser storage** kept the whole app from opening. Settings are then only kept for the visit.
+- **Radar after a phone wakes up** stayed hours old for up to 10 minutes. It reloads on waking and when back online, and
+  a newest picture more than 30 minutes old is named as such.
+
+- **"Best ski window" named the snowiest day**, even one with 1" of rain and 84 mph gusts (Loon, Wildcat). It now says
+  "Snowiest day", which is what the code computes.
+- **Light snow in the hourly table** was shown as 0" or a dash: 1,955 of 8,406 snowy hours on recorded pages. It now reads
+  <0.1" or <0.3cm, and small amounts of water 0.4mm or <0.01".
+- **Map keys.** NOAA's snow depth and probability lines had no key, next to a scale that belonged to the pins, and red
+  lines beside avalanche zones invite a wrong reading. Keys with NOAA's own colors and limits, marked "US only", appear
+  with the layer. "Base" pins have their own scale. A pin on a zoomed-out map gets a valid longitude.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

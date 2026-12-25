@@ -7,6 +7,7 @@ import {
   formatHourLabel,
   formatRain,
   formatShortDate,
+  formatHourSnow,
   formatSnow,
   formatTemp,
   formatWindShort,
@@ -145,13 +146,13 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                   : h.snowLevelFt > baseElevationFt
                   ? 'text-amber-300'
                   : 'text-emerald-300';
-              const hasSnow = h.snowIn >= 0.05;
+              const hasSnow = h.snowIn > 0;
               const hasRain = h.rainIn >= 0.01;
               return (
                 <tr
                   key={h.time}
                   className={
-                    hasSnow
+                    h.snowIn >= 0.05
                       ? 'bg-sky-500/[0.06] hover:bg-sky-500/10'
                       : 'hover:bg-slate-800/40'
                   }
@@ -165,7 +166,7 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                   <td className="py-2 px-2.5 text-right whitespace-nowrap">
                     {hasSnow && (
                       <span className={`font-bold ${snowTextClass(h.snowIn * 8)}`}>
-                        {formatSnow(h.snowIn, units, true)}
+                        {formatHourSnow(h.snowIn, units)}
                       </span>
                     )}
                     {hasRain && (

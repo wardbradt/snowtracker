@@ -35,7 +35,7 @@ const week = (patch: (i: number) => Partial<DailyForecastPoint>, next5dIn = 0, p
 test('the five-day headline names a day within those five days', () => {
   const { headline, bullets } = week((i) => ({ snowIn: [1, 9, 4, 1, 1, 0, 37][i] }), 16);
   assert.match(headline, /16" expected over 5 days \(peak on Tue\)/);
-  assert.match(bullets[0], /Best ski window: Sun/);
+  assert.match(bullets[0], /^Snowiest day: Sun/);
 });
 
 test('rain on the whole mountain is not described as a wet mix lower down', () => {

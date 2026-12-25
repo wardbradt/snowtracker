@@ -80,10 +80,12 @@ export function formatSnow(
   return '0"';
 }
 
+const ZERO_SNOW = /^0("|cm)$/;
+
 /** A change in snow depth. Unlike an amount of snow, it can be below zero. */
 export function formatDepthChange(val: number | null | undefined, units: UnitSystem = 'imperial'): string {
   const size = formatSnow(val === null || val === undefined ? val : Math.abs(val), units, true);
-  return !val || /^0\D/.test(size) || size === '—' ? size : `${val > 0 ? '+' : '−'}${size}`;
+  return !val || ZERO_SNOW.test(size) || size === '—' ? size : `${val > 0 ? '+' : '−'}${size}`;
 }
 
 export function formatSnowInt(val: number | null | undefined, units: UnitSystem = 'imperial'): string {
@@ -93,8 +95,18 @@ export function formatSnowInt(val: number | null | undefined, units: UnitSystem 
 }
 
 export function formatRain(inches: number, units: UnitSystem = 'imperial'): string {
-  if (units === 'metric') return `${Math.round(inches * IN_TO_MM)}mm`;
-  return `${inches.toFixed(2)}"`;
+  if (units === 'metric') {
+    const mm = inches * IN_TO_MM;
+    if (mm > 0 && mm < 0.95) return mm < 0.1 ? '<0.1mm' : `${mm.toFixed(1)}mm`;
+    return `${Math.round(mm)}mm`;
+  }
+  return inches > 0 && inches < 0.005 ? '<0.01"' : `${inches.toFixed(2)}"`;
+}
+
+/** Snow of one hour. Light snow adds up over a day, so it is not shown as zero. */
+export function formatHourSnow(inches: number, units: UnitSystem = 'imperial'): string {
+  const text = formatSnow(inches, units, true);
+  return inches > 0 && ZERO_SNOW.test(text) ? (units === 'metric' ? '<0.3cm' : '<0.1"') : text;
 }
 
 export function convertElevation(ft: number, units: UnitSystem = 'imperial'): number {
