@@ -160,3 +160,12 @@ test('a drifting snow pillow is not shown as new snow', () => {
   assert.ok(gain(day('2025-01-11', 10.1, 49, null)) > 1);
   assert.ok(gain(day('2025-01-11', 10.1, null, 20)) > 1);
 });
+
+test('days with snow that few ensemble runs expect are named', async () => {
+  const { daysOfDoubt } = await import('../src/utils/weather.ts');
+  const day = (date: string, snowIn: number) => ({ date, snowIn });
+  const odds = (date: string, chanceSnowPct: number) => ({ date, chanceSnowPct });
+  const daily = [day('01-01', 1.5), day('01-02', 0.6), day('01-03', 4), day('01-04', 2)];
+  // The last day has no ensemble, so nothing contradicts it.
+  assert.deepEqual(daysOfDoubt(daily, [odds('01-01', 5), odds('01-02', 0), odds('01-03', 90)]), [daily[0]]);
+});

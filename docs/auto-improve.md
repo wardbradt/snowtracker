@@ -406,6 +406,10 @@ Found while reading
   rule, so later changes of the general limits did not reach it. Only what was changed is stored now. Rules saved earlier
   stay as they are, because a copied limit looks the same as a chosen one.
 
+- **Low odds beside snow (eighth review).** "Chance 0%" stood beside 1.4" to 2.8" of snow on 19 of 840 recorded snowy days,
+  mostly at base elevation, because the odds come from another ensemble than the amount. The row is now called "Snow odds",
+  and a note names those days: "few of the 82 ensemble runs have any at this elevation. It may rain instead or stay dry."
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

@@ -57,6 +57,7 @@ import {
   confidenceBadgeClass,
   convertElevation,
   convertSnow,
+  daysOfDoubt,
   convertTemp,
   convertWind,
   formatClock,
@@ -251,6 +252,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
   } = data;
   const wx = weatherCodeLabel(current.weatherCode);
   const avyBrief = localForecasters.avalancheBrief;
+  const doubtfulDays = daysOfDoubt(daily, ensembleDaily);
   const avyRating = avyBrief && currentRating(avyBrief, avyBrief.expiresAt);
 
   const firstChairSummaryText = firstChair && textInUnits(firstChair.summary, units);
@@ -825,7 +827,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <div className="space-y-1 text-[10px] font-mono-num border-t border-slate-800/80 pt-2">
                       {ensDay && (
                         <div className="flex justify-between text-cyan-300">
-                          <span>Chance</span>
+                          <span>Snow odds</span>
                           <span>{ensDay.chanceSnowPct}%</span>
                         </div>
                       )}
@@ -875,6 +877,13 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 );
               })}
             </div>
+
+            {doubtfulDays.length > 0 && (
+              <p className="mt-3 text-xs text-amber-200">
+                {doubtfulDays.map((d) => `${d.dayName} ${formatShortDate(d.date)}`).join(', ')}: snow is forecast, but few of
+                the {ensembleDaily[0].memberCount} ensemble runs have any at this elevation. It may rain instead or stay dry.
+              </p>
+            )}
 
             {/* Days 11-15 Extended Ensemble Outlook */}
             {data.timeline?.next15 && data.timeline.next15.length > 10 && (

@@ -261,3 +261,12 @@ export function textInUnits(text: string, units: UnitSystem): string {
       return unit === ' mph' ? formatWind(n, units) : formatElevation(n, units);
     });
 }
+
+/** Days with an inch or more in the forecast that only few runs of the ensemble expect. */
+export function daysOfDoubt<T extends { date: string; snowIn: number }>(
+  daily: T[],
+  ensemble: { date: string; chanceSnowPct: number }[]
+): T[] {
+  const odds = new Map(ensemble.map((d) => [d.date, d.chanceSnowPct]));
+  return daily.filter((d) => d.snowIn >= 1 && (odds.get(d.date) ?? 100) < 35);
+}
