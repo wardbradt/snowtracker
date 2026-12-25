@@ -263,12 +263,20 @@ export const App: React.FC = () => {
       setSelectedResortId(next.resortId);
       setCustomLocation(next.customLocation);
     };
+    let returningTo: string | null = null;
     const onPopState = () => {
-      if (!closeTopDialog()) return followUrl();
+      // Back at the page that is still shown. Following the address would load a custom pin again.
+      if (window.location.href === returningTo) return;
+      const openedAt = closeTopDialog();
+      if (openedAt === null) return followUrl();
       // On a phone, Back is the usual way to close a dialog. The page under it stays where it was.
+      returningTo = openedAt;
       window.history.forward();
-      // After a step forward instead of back, there may be nothing further ahead.
-      setTimeout(followUrl, 300);
+      setTimeout(() => {
+        returningTo = null;
+        // After a step forward instead of back, there may be nothing further ahead.
+        if (window.location.href !== openedAt) followUrl();
+      }, 300);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);

@@ -2,13 +2,13 @@ import { useEffect, useRef } from 'react';
 
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea, [tabindex="0"]';
 
-const openDialogs: { current: () => void }[] = [];
+const openDialogs: { close: { current: () => void }; address: string }[] = [];
 
-/** For the Back button. False when no dialog is open. */
-export function closeTopDialog(): boolean {
+/** For the Back button. Returns the address at which the dialog was opened, or null when none is open. */
+export function closeTopDialog(): string | null {
   const top = openDialogs.at(-1);
-  top?.current();
-  return top !== undefined;
+  top?.close.current();
+  return top?.address ?? null;
 }
 
 /** Closes on Escape, keeps the keyboard inside the dialog, and gives focus back when it closes. */
@@ -36,9 +36,10 @@ export function useDialog(open: boolean, onClose: () => void) {
       }
     };
     document.addEventListener('keydown', onKey);
-    openDialogs.push(close);
+    const entry = { close, address: window.location.href };
+    openDialogs.push(entry);
     return () => {
-      openDialogs.splice(openDialogs.indexOf(close), 1);
+      openDialogs.splice(openDialogs.indexOf(entry), 1);
       document.removeEventListener('keydown', onKey);
       before?.focus();
     };
