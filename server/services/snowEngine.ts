@@ -268,6 +268,31 @@ export function computeDynamicSLR(wetBulbF: number, windMph: number): number {
   return Math.round(baseSlr * (1 - windPenalty) * 10) / 10;
 }
 
+const FREEZING_RAIN = [56, 57, 66, 67];
+
+/**
+ * The weather code comes from one model. It decides about sky, fog, ice and thunder, but whether snow or rain
+ * falls has to match the blended amounts beside it. Otherwise a dry, freezing day can get a rain cloud.
+ */
+export function matchWeatherCode(
+  code: number | null,
+  h: { precipIn: number; snowIn: number; rainIn: number; cloudCoverPct: number | null }
+): number | null {
+  if (code === null || code >= 95 || FREEZING_RAIN.includes(code)) return code;
+  const saysFalling = code > 48;
+  if (saysFalling && h.precipIn < 0.002 && h.snowIn < 0.02) {
+    if (h.cloudCoverPct === null) return 3;
+    return h.cloudCoverPct < 10 ? 0 : h.cloudCoverPct < 85 ? 2 : 3;
+  }
+  if (!saysFalling && h.precipIn < 0.01) return code;
+
+  const showers = code >= 80;
+  const saysSnow = (code >= 71 && code <= 77) || code >= 85;
+  if (h.rainIn < h.precipIn * 0.1) return saysSnow ? code : showers ? 85 : 71;
+  if (h.rainIn > h.precipIn * 0.9) return saysFalling && !saysSnow ? code : showers ? 80 : 61;
+  return saysFalling ? code : 61;
+}
+
 /**
  * Fraction of total precipitation falling as snow vs rain using wet-bulb temp (°F).
  */
@@ -601,7 +626,7 @@ export function buildApexForecast(params: {
 
     const windDirDeg = pickFirstValid('wind_direction_10m');
     const cloudCoverPct = pickFirstValid('cloud_cover');
-    const weatherCode = pickFirstValid('weather_code');
+    const weatherCode = matchWeatherCode(pickFirstValid('weather_code'), { precipIn, snowIn, rainIn, cloudCoverPct });
 
     // Snowfall is stamped at the end of its hour, so the current stamp is already past.
     if (i > nowIndex) {

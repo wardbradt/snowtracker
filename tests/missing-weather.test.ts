@@ -6,7 +6,7 @@ import {
   fetchResortDetail,
   spreadDailySnowOverHours,
 } from '../server/services/openMeteo.ts';
-import { buildApexForecast, modelRange } from '../server/services/snowEngine.ts';
+import { buildApexForecast, matchWeatherCode, modelRange } from '../server/services/snowEngine.ts';
 import { computeFirstChairBrief } from '../server/services/mountainOps.ts';
 import { evaluateResortAlert } from '../src/components/PowderAlertModal.tsx';
 import { hours, json, resort, withFetch } from './helpers.ts';
@@ -195,4 +195,30 @@ test('storm odds are centered on the totals for the same days', async () => {
   const { next5d, next10d } = detail.ensembleSummary!;
   assert.ok(Math.abs(next5d.meanIn - detail.totals.next5dIn!) <= 0.1, `5 days: ${next5d.meanIn}, forecast ${detail.totals.next5dIn}`);
   assert.ok(Math.abs(next10d.meanIn - detail.totals.next10dIn!) <= 0.1, `10 days: ${next10d.meanIn}, forecast ${detail.totals.next10dIn}`);
+});
+
+test('the weather icon matches the amounts beside it', () => {
+  const dry = { precipIn: 0.0008, snowIn: 0.005, rainIn: 0, cloudCoverPct: 40 };
+  const snow = { precipIn: 0.02, snowIn: 0.3, rainIn: 0, cloudCoverPct: 100 };
+  const rain = { precipIn: 0.05, snowIn: 0, rainIn: 0.05, cloudCoverPct: 100 };
+  const mix = { precipIn: 0.05, snowIn: 0.2, rainIn: 0.03, cloudCoverPct: 100 };
+  assert.deepEqual([51, 73, 80, 0, 45].map((c) => matchWeatherCode(c, dry)), [2, 2, 2, 0, 45], 'one model alone sees drizzle');
+  assert.equal(matchWeatherCode(51, { ...dry, cloudCoverPct: null }), 3);
+  assert.deepEqual([61, 80, 75, 86, 0].map((c) => matchWeatherCode(c, snow)), [71, 85, 75, 86, 71]);
+  assert.deepEqual([73, 85, 63, 3].map((c) => matchWeatherCode(c, rain)), [61, 80, 63, 61]);
+  assert.deepEqual([73, 63, 3].map((c) => matchWeatherCode(c, mix)), [73, 63, 61]);
+  // Ice and thunder are warnings, so they stay.
+  assert.deepEqual([56, 66, 95].map((c) => matchWeatherCode(c, dry)), [56, 66, 95]);
+  assert.equal(matchWeatherCode(null, snow), null);
+});
+
+test('a dry, freezing day does not get the rain cloud of one model', () => {
+  const time = stamps('2026-01-10', 48);
+  const hourly = payload(time, ['ncep_nbm_conus', 'gfs_seamless', 'ecmwf_ifs025', 'icon_seamless', 'gem_seamless']);
+  for (const key of Object.keys(hourly)) if (/^(precipitation|snowfall)_/.test(key)) hourly[key] = time.map(() => 0);
+  hourly.precipitation_ncep_nbm_conus = time.map((_, i) => (i < 4 ? 0.004 : 0));
+  hourly.weather_code_ncep_nbm_conus = time.map((_, i) => (i < 4 ? 51 : 0));
+  const { dailyPoints } = buildApexForecast({ hourly, queriedElevationFt: 9000 });
+  assert.equal(dailyPoints[0].rainIn, 0);
+  assert.ok((dailyPoints[0].weatherCode ?? 99) < 51, `code ${dailyPoints[0].weatherCode}`);
 });
