@@ -16,7 +16,8 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     Promise.allSettled([
       caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_FILES)),
-      fetch('/index.html').then(savePage),
+      // The browser may keep the page of the version before for an hour.
+      fetch('/index.html', { cache: 'no-cache' }).then(savePage),
     ]).then(() => self.skipWaiting())
   );
 });

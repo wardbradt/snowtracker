@@ -229,25 +229,33 @@ test('answers saved by the first version of the app are not used, because their 
   assert.equal((await sw.get('/api/avalanche')).status, 503);
 });
 
-test('the data of the first visit is asked for again once the worker can save it', () => {
-  const visit = (controller: object | null) => {
-    const worker = Object.assign(new EventTarget(), { controller });
-    const asked: string[] = [];
-    let report = (_path: string, _startTime: number) => {};
-    saveFirstVisit(
-      worker as unknown as ServiceWorkerContainer,
-      (seen) => (report = (path, startTime) => seen({ name: 'https://app.test' + path, startTime })),
-      async (path) => void asked.push(path),
-      () => 1000
-    );
-    worker.dispatchEvent(new Event('controllerchange'));
-    for (const path of ['/api/leaderboard', '/api/avalanche', '/api/avalanche', '/api/radar', '/assets/a.js']) report(path, 200);
-    // Still on its way when the worker took over, and asked for later, which the worker saves itself.
-    report('/api/resort/alta?band=mid', 900);
-    report('/api/resort/vail?band=mid', 1100);
-    return asked;
-  };
-  assert.deepEqual(visit(null), ['/api/leaderboard', '/api/avalanche', '/api/resort/alta?band=mid']);
-  // Later visits go through the worker from the start.
-  assert.deepEqual(visit({}), []);
+test('the page asks again for its data when a new worker takes over, so that it is saved', () => {
+  const worker = new EventTarget();
+  const asked: string[] = [];
+  let report = (_path: string, _startTime: number) => {};
+  saveFirstVisit(
+    worker as unknown as ServiceWorkerContainer,
+    (seen) => (report = (path, startTime) => seen({ name: 'https://app.test' + path, startTime })),
+    async (path) => void asked.push(path),
+    () => 1_000_000
+  );
+  // Later visits go through the same worker from the start, and nothing is asked for twice.
+  assert.deepEqual(asked, []);
+  worker.dispatchEvent(new Event('controllerchange'));
+  for (const path of ['/api/leaderboard', '/api/avalanche', '/api/avalanche', '/api/radar', '/assets/a.js']) report(path, 999_000);
+  report('/api/resort/alta?band=mid', 999_900); // still on its way when the worker took over
+  report('/api/resort/vail?band=mid', 1_000_100); // the new worker saves this one itself
+  report('/api/resort/taos?band=mid', 1000); // opened a quarter of an hour ago
+  assert.deepEqual(asked, ['/api/leaderboard', '/api/avalanche', '/api/resort/alta?band=mid']);
+});
+
+test('an update saves the new page, not the copy that the browser kept of the old one', async () => {
+  const sw = loadWorker(live);
+  const modes: Record<string, string | undefined> = {};
+  sw.setFetch(async (url, init) => {
+    modes[new URL(url).pathname] = init?.cache;
+    return new Response('<app>');
+  });
+  await sw.install();
+  assert.equal(modes['/index.html'], 'no-cache');
 });

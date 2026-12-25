@@ -8,18 +8,20 @@ export function watchLoads(seen: (loaded: Loaded) => void): void {
   new PerformanceObserver((list) => list.getEntries().forEach(seen)).observe({ type: 'resource', buffered: true });
 }
 
+/** Pages shown longer ago are not asked for again: their answers would need a new forecast. */
+const RECENT_MS = 10 * 60_000;
+
 /**
  * On the first visit the page asks for its data before the service worker is ready, so nothing would be there
- * offline the next day. Once the worker has taken over, this asks again for that data and the resort list.
- * The browser still has the answers, so this costs no second download.
+ * offline the next day. The same happens when an updated worker takes over and deletes what the old one saved.
+ * Then this asks again for that data and the resort list. The browser mostly still has the answers.
  */
 export function saveFirstVisit(
-  worker: Pick<ServiceWorkerContainer, 'controller' | 'addEventListener'>,
+  worker: Pick<ServiceWorkerContainer, 'addEventListener'>,
   watch: (seen: (loaded: Loaded) => void) => void,
   load: (path: string) => Promise<unknown>,
   now = () => performance.now()
 ): void {
-  if (worker.controller) return;
   const saveAll = () => {
     const readyAt = now();
     const asked = new Set<string>();
@@ -32,8 +34,8 @@ export function saveFirstVisit(
     // An answer that was still on its way is reported when it arrives.
     watch(({ name, startTime }) => {
       const { pathname, search } = new URL(name);
-      if (startTime < readyAt && SAVED.test(pathname)) save(pathname + search);
+      if (startTime < readyAt && startTime > readyAt - RECENT_MS && SAVED.test(pathname)) save(pathname + search);
     });
   };
-  worker.addEventListener('controllerchange', saveAll, { once: true });
+  worker.addEventListener('controllerchange', saveAll);
 }
