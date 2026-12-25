@@ -22,6 +22,12 @@ test('a rate limit stops all requests to that host until it has passed', async (
   });
 });
 
+test('too many requests at the same time is over soon', async () => {
+  await withFetch([[/e\.test/, json({ error: true, reason: 'Too many concurrent requests' }, 429)]], async () => {
+    await assert.rejects(fetchOpenMeteo('https://e.test/'), { message: /Try again in a minute/ });
+  });
+});
+
 test('an hourly or daily limit is given more time', async () => {
   await withFetch([[/c\.test/, daily]], async () => {
     await assert.rejects(fetchOpenMeteo('https://c.test/'), { message: /Try again in 10 minutes/ });

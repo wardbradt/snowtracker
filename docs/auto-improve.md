@@ -300,9 +300,12 @@ Found while reading
 
 - **Requests that hang.** One optional request without an answer held a whole resort page for 40 s, because it was given
   12 s three times. My earlier checks missed it: the fault tool failed at once instead of waiting. Waits are now capped:
-  10 s with the ensemble hanging, 13 to 18 s with every smaller service hanging, 17 s until the page gives up on the
-  forecast itself, and 17 s instead of 64 s in the history tab. A part that is late counts as failed, is labeled so, and
+  10 s with the ensemble hanging, 13 to 18 s with every smaller service hanging, 20 s until the page gives up on the
+  forecast itself, and 25 s instead of 64 s in the history and model comparison tabs. A part that is late counts as failed, is labeled so, and
   is asked for again after 2 minutes. This now includes the avalanche rating.
+  Those two tabs get one patient try: archived runs can take 12 s or more, and Open-Meteo keeps working on a request
+  that is given up, then refuses new ones ("Too many concurrent requests"). My first version, two tries of 8 s, broke
+  the comparison for US resorts and was replaced before it went further. That refusal now pauses for 1 minute, not 10.
 - **Snowpack below normal** was green in the table, the season leader and the compare dialog, now red or amber as on the
   cards. The history month can be typed in browsers without a month picker. The history tab says why its snowfall
   differs from the Snow report (Whistler, same 15 days: 28.6" against 67.5"). Which is closer to the truth is not known.

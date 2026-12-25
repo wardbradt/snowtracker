@@ -66,7 +66,9 @@ export async function weatherExplorer(req: Request, res: Response) {
   const url = endpoint + '?' + params;
   try {
     const result = await cache.getOrSet<WeatherHistory | ModelRuns>(url, 30 * 60000, async () => {
-      const response = await fetchOpenMeteo(url);
+      // These can take long. One patient try, because Open-Meteo goes on with a request that is given up here,
+      // and refuses new ones while too many are running.
+      const response = await fetchOpenMeteo(url, 25000, 25000);
       if (!response.ok) throw new Error('Open-Meteo ' + response.status);
       const data = await response.json();
       if (!data.hourly?.time?.length) throw new Error('Empty weather data');

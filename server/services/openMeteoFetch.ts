@@ -22,7 +22,7 @@ function checkPause(host: string): void {
  * because someone is waiting for the page. After a 429, the host is left alone for a while, because
  * every further request counts against the same limit.
  */
-export async function fetchOpenMeteo(url: string, timeoutMs = 8000, budgetMs = 20000): Promise<Response> {
+export async function fetchOpenMeteo(url: string, timeoutMs = 12000, budgetMs = 20000): Promise<Response> {
   const { host } = new URL(url);
   const deadline = Date.now() + budgetMs;
   let lastRes: Response | null = null;
@@ -41,9 +41,9 @@ export async function fetchOpenMeteo(url: string, timeoutMs = 8000, budgetMs = 2
       continue;
     }
     if (lastRes.status === 429) {
-      // The limits are per minute, hour and day, and the answer names the one that was reached.
+      // The limits are per minute, hour and day, and on requests at the same time. The answer names the one reached.
       const reason = await lastRes.text().catch(() => '');
-      pausedUntil.set(host, Date.now() + (/minute/i.test(reason) ? 1 : 10) * MINUTE);
+      pausedUntil.set(host, Date.now() + (/minute|concurrent/i.test(reason) ? 1 : 10) * MINUTE);
       checkPause(host);
     }
     if (lastRes.status < 500) return lastRes;
