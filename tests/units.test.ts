@@ -7,8 +7,8 @@ import { bandLabel, formatDepthChange, formatHourSnow, formatRain, formatShortDa
 test('server sentences follow the metric setting', () => {
   const metric = (text: string) => textInUnits(text, 'metric');
   assert.equal(
-    metric('Snowiest day: Wed (12-30) with ~10" (2"–20" across models) at 16.8:1 SLR.'),
-    'Snowiest day: Wed (12-30) with ~25 cm (5 cm–51 cm across models) at 16.8:1 SLR.'
+    metric('Snowiest of the next 7 days: Wed (12-30) with ~10" (2"–20" across models) at 16.8:1 SLR.'),
+    'Snowiest of the next 7 days: Wed (12-30) with ~25 cm (5 cm–51 cm across models) at 16.8:1 SLR.'
   );
   assert.equal(metric('Crestview (10.0 mi)'), 'Crestview (16.1 km)');
   assert.equal(metric('Snow levels near 10,000 ft on Fri, gusts 50 mph.'), 'Snow levels near 3,048 m on Fri, gusts 80 km/h.');

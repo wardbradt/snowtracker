@@ -53,7 +53,7 @@ test('snow that fell earlier today is not part of the days ahead', async (t) => 
   for (const m of page.models) near(m.total5dIn, sum(1, 5), m.id);
   for (const band of page.elevationComparison) assert.ok(band.snow5dIn! < 9, `${band.band} ${band.snow5dIn}`);
   assert.equal(page.ensembleSummary!.next5d.chance12InPct, 0);
-  assert.doesNotMatch(page.localForecasters.apexSynthesis.bullets.join(' '), /Snowiest day: Wed/);
+  assert.doesNotMatch(page.localForecasters.apexSynthesis.bullets.join(' '), /Snowiest of the next 7 days: Wed/);
 });
 
 test('the share of today still to come follows the hours of the models', () => {
