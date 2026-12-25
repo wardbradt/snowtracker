@@ -31,8 +31,12 @@ function connectionError(err: unknown): Error {
   );
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((err) => {
+/**
+ * Asks the server every time. Otherwise Refresh could show an answer from up to 18 minutes ago, for example
+ * one that says warnings could not be checked. An answer that has not changed is not sent again.
+ */
+async function fetchJson<T>(url: string, cache: RequestCache = 'no-cache'): Promise<T> {
+  const res = await fetch(url, { cache, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((err) => {
     throw connectionError(err);
   });
   if (!res.ok) {
@@ -91,14 +95,16 @@ export async function searchCustomLocations(
 ): Promise<CustomLocationResult[]> {
   if (!query || query.trim().length < 2) return [];
   const data = await fetchJson<{ results: CustomLocationResult[] }>(
-    `/api/geocode?q=${encodeURIComponent(query)}`
+    `/api/geocode?q=${encodeURIComponent(query)}`,
+    'default'
   );
   return data.results;
 }
 
 export async function getPointElevation(lat: number, lon: number): Promise<number> {
   const data = await fetchJson<{ elevationFt: number }>(
-    `/api/elevation?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lon))}`
+    `/api/elevation?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lon))}`,
+    'default'
   );
   return data.elevationFt;
 }

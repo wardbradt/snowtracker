@@ -277,18 +277,15 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('snowtracker:favorites', JSON.stringify(favorites));
+    writeStorage('snowtracker:favorites', favorites);
   }, [favorites]);
 
   useEffect(() => {
-    localStorage.setItem(
-      'snowtracker:custom-pins',
-      JSON.stringify(savedCustomLocations)
-    );
+    writeStorage('snowtracker:custom-pins', savedCustomLocations);
   }, [savedCustomLocations]);
 
   useEffect(() => {
-    localStorage.setItem('snowtracker:alerts', JSON.stringify(alertConfig));
+    writeStorage('snowtracker:alerts', alertConfig);
   }, [alertConfig]);
 
   const loadLeaderboard = useCallback(async () => {
@@ -367,7 +364,7 @@ export const App: React.FC = () => {
   useAutoRefresh(showsAvalanche ? avalanche?.generatedAt ?? null : null, loadAvalanche);
   useAutoRefresh(activeTab === 'daily-snow' ? dailySnowUpdated : null, loadDailySnow);
 
-  // Radar goes out of date within minutes, so it reloads while the map is open.
+  // Radar goes out of date within minutes, so it reloads while the map is open and when a phone wakes up.
   useEffect(() => {
     if (activeTab !== 'map') return;
     const load = () =>
@@ -378,9 +375,18 @@ export const App: React.FC = () => {
         },
         () => setRadarFailed(true)
       );
+    const wake = () => {
+      if (!document.hidden) load();
+    };
     load();
     const id = setInterval(load, 10 * 60 * 1000);
-    return () => clearInterval(id);
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
+    };
   }, [activeTab]);
 
   const toggleFavorite = useCallback((resortId: string) => {

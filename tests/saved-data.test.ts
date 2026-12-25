@@ -1,3 +1,4 @@
+import * as api from '../src/api.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fetchAllSnotelSummaries } from '../server/services/snotel.ts';
@@ -35,4 +36,22 @@ test('a station too far away does not give the resort its base depth and season 
   );
   assert.equal(summaries.get('snowbird')?.depthIn, 40);
   assert.equal(summaries.get('mammoth'), undefined);
+});
+
+test('forecasts are always checked with the server, so Refresh cannot show an old answer', async () => {
+  const real = globalThis.fetch;
+  const modes: unknown[] = [];
+  globalThis.fetch = (async (_: unknown, init: RequestInit) => {
+    modes.push(init.cache);
+    return Response.json({ items: [], elevationFt: 1 });
+  }) as typeof fetch;
+  try {
+    await api.getLeaderboard();
+    await api.getResortDetail('vail');
+    await api.getAvalancheReport();
+    await api.getPointElevation(40, -111);
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(modes, ['no-cache', 'no-cache', 'no-cache', 'default']);
 });
