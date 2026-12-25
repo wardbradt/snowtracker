@@ -115,3 +115,23 @@ test('a saved list still gets new warnings', async (t) => {
     }
   );
 });
+
+test('the list opens without past snow when only that cannot be loaded', async (t) => {
+  // Later than any saved list or past can be used.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 2, 10, 18) });
+  await withFetch(
+    [
+      [/ensemble-api/, json({}, 404)],
+      [/past_days=16/, json({}, 404)],
+      [/api\.open-meteo\.com/, many(() => place(-2, 15, 5))],
+      [/./, json({}, 404)],
+    ],
+    async () => {
+      const zermatt = (await fetchLeaderboard()).data.find((i) => i.resort.id === 'zermatt')!;
+      assert.ok(zermatt.snow5dIn! > 5);
+      assert.equal(zermatt.past15dSnowIn, null);
+      assert.equal(zermatt.timeline.past15[0].snowIn, null);
+      assert.equal(zermatt.timeline.report.totals[15], null);
+    }
+  );
+});

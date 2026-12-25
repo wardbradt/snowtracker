@@ -1094,7 +1094,12 @@ async function computeLeaderboardLive(): Promise<ListForecast[]> {
           `&past_hours=48&forecast_hours=98&past_days=2&forecast_days=15` +
           `&models=${getLeaderboardModelsParamForProfile(profile)}`
       );
-      return { forecasts, past: (await fetchPastSnow()).data };
+      // Without the past there are no reports. That is no reason to have no list.
+      const past: Record<string, OpenMeteoDailyExtendedResponse> = await fetchPastSnow().then(
+        (saved) => saved.data,
+        () => ({})
+      );
+      return { forecasts, past };
     })(),
   ]);
   const ensembles: Record<string, EnsembleDailyResponse> = await fetchEnsembles().then(

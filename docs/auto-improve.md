@@ -309,6 +309,10 @@ Found while reading
 - **Known limit:** "Chain controls possible" uses the snow forecast for the selected elevation, so it can differ between
   tabs. The card names the elevation. A fixed road elevation would need one more weather request per page.
 
+- **List without past snow.** On a server with nothing saved, for example right after a deployment with a new cache name,
+  a failed request for past snow alone meant no list at all (500). The list now opens with dashes for past snow: all 83
+  resorts have their forecast, and the 24 with a nearby station keep their past.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
