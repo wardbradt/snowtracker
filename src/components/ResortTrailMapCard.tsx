@@ -239,7 +239,7 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
       <div className="relative isolate">
         <div ref={containerRef} className="w-full h-[460px] sm:h-[560px]" />
 
-        {showSlope && <SlopeLegend mapRef={mapRef} ready={ready} className="top-3 right-3" />}
+        {showSlope && <SlopeLegend mapRef={mapRef} ready={ready} failed={failed.includes('slope-angle')} className="top-3 right-3" />}
       </div>
     </div>
   );

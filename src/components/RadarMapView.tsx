@@ -1048,7 +1048,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         )}
 
         {/* Slope Angle Legend (when active) */}
-        {showSlopeAngle && <SlopeLegend mapRef={mapRef} ready={mapReady} className="top-14 right-3 sm:right-4" />}
+        {showSlopeAngle && <SlopeLegend mapRef={mapRef} ready={mapReady} failed={failed.includes('slope-angle')} className="top-14 right-3 sm:right-4" />}
 
         {/* Radar Playback Bar */}
         {showRadar && radarFrames.length > 0 && (
