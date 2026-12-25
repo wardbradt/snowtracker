@@ -263,14 +263,18 @@ const lastView: { center: [number, number]; zoom: number; metric: MapMetric } = 
   metric: 'snow5d',
 };
 
-/** On a phone the map is not much taller than a popup. Moves the map when the lower end would be cut off. */
+/** On a phone the map is not much larger than a popup. Moves the map when part of it would be cut off. */
 function keepInView(map: maplibregl.Map, popup: maplibregl.Popup): maplibregl.Popup {
   popup.on('open', () => {
     const container = map.getContainer();
     // The popup takes the focus when it opens, and the browser scrolls the map to it.
-    container.scrollTop = 0;
-    const hidden = popup.getElement().getBoundingClientRect().bottom - container.getBoundingClientRect().bottom;
-    if (hidden > 0) map.panBy([0, hidden + 8], { duration: 250 });
+    container.scrollTo(0, 0);
+    const box = popup.getElement().getBoundingClientRect();
+    const view = container.getBoundingClientRect();
+    const over = (px: number) => (px > 0 ? px + 8 : 0);
+    const right = over(box.right - view.right) - over(view.left - box.left);
+    const down = over(box.bottom - view.bottom);
+    if (right || down) map.panBy([right, down], { duration: 250 });
   });
   return popup;
 }
@@ -434,11 +438,15 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       el.style.cssText =
         'width:18px;height:18px;border-radius:999px;background:#22d3ee;border:3px solid #020617;box-shadow:0 0 0 5px rgba(34,211,238,0.35),0 4px 12px rgba(0,0,0,0.65);cursor:pointer;';
 
+      el.role = 'button';
+      el.ariaLabel = 'Forecast pin';
+
       const popup = keepInView(map, new maplibregl.Popup({ offset: 14, maxWidth: '250px' }));
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([lon, lat])
-        .setPopup(popup)
-        .addTo(map);
+        // In this order, or MapLibre drops the popup's key listener.
+        .addTo(map)
+        .setPopup(popup);
       customPinMarkerRef.current = marker;
 
       const renderPopup = (elevFt: number | null, failed = false) => {
@@ -581,9 +589,15 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
     if (!map || !mapReady) return;
     if (terrain3d) {
       map.setTerrain({ source: 'aws-terrarium', exaggeration: 1.35 });
-      if (map.getPitch() < 30) {
-        map.easeTo({ pitch: 56, duration: 750 });
-      }
+      const tilt = () => {
+        if (map.getPitch() < 30) map.easeTo({ pitch: 56, duration: 750 });
+      };
+      // "3D Trails" is already flying to a resort, with a tilt of its own.
+      if (!map.isMoving()) return tilt();
+      map.once('moveend', tilt);
+      return () => {
+        map.off('moveend', tilt);
+      };
     } else {
       map.setTerrain(null);
       if (map.getPitch() > 0) {
@@ -725,6 +739,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
 
       const el = document.createElement('div');
       el.title = `${item.resort.name}: ${labelText}`;
+      el.role = 'button';
+      el.ariaLabel = el.title;
       el.style.cssText = `
         display:inline-flex;align-items:center;gap:4px;
         background:${bg};color:${readableOn(bg)};font-weight:800;font-size:11px;
@@ -791,8 +807,8 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       const popup = keepInView(map, new maplibregl.Popup({ offset: 14, maxWidth: '270px' }).setDOMContent(popupEl));
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([item.resort.lon, item.resort.lat])
-        .setPopup(popup)
-        .addTo(map);
+        .addTo(map)
+        .setPopup(popup);
       resortMarkersRef.current.push(marker);
     }
   }, [leaderboard, metric, units, mapReady]);
