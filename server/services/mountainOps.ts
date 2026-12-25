@@ -449,6 +449,8 @@ export function computeAspectGuidance(params: {
   const maxTemp = Math.max(...slice.map((h) => h.tempF));
   const minTemp = Math.min(...slice.map((h) => h.tempF));
   const rainIn = slice.reduce((sum, h) => sum + h.rainIn, 0);
+  const firstFreeze = slice.findIndex((h) => h.tempF <= 28);
+  const thawsAgain = firstFreeze >= 0 && slice.slice(firstFreeze).some((h) => h.tempF >= 36);
   const dry = afterRain(slice);
   const coldest = Math.min(...dry.map((h) => h.tempF));
 
@@ -459,6 +461,8 @@ export function computeAspectGuidance(params: {
     }.`;
   } else if (snowyHours.length >= 4 && Math.max(...snowyHours.map((h) => h.tempF)) <= 31) {
     surfaceNote = `Cold storm winds from the ${prevailingWindDir} will drift snow onto ${loadedAspects}-facing slopes. It is softest there, and avalanches are more likely.`;
+  } else if (maxTemp >= 36 && minTemp <= 28 && !thawsAgain) {
+    surfaceNote = `Cooling from ${Math.round(maxTemp)}°F to ${Math.round(minTemp)}°F, so wet snow freezes hard where no new snow covers it.`;
   } else if (maxTemp >= 36 && minTemp <= 28) {
     surfaceNote = `Diurnal freeze-thaw cycle (${Math.round(minTemp)}°–${Math.round(maxTemp)}°F): firm/crusty early on S/SE slopes; follow the sun mid-morning or stay on N-facing chalk.`;
   } else if (maxTemp >= 35) {

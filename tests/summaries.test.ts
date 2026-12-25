@@ -112,3 +112,10 @@ test('snow levels of a day are those during its rain and snow, and the parts of 
   assert.ok(snowy.eveningSnowIn > 3 && snowy.earlySnowIn + snowy.amSnowIn + snowy.pmSnowIn === 0);
   assert.equal(snowy.eveningSnowIn, snowy.snowIn);
 });
+
+test('a cold front is not called a freeze-thaw cycle', () => {
+  const note = (tempAt: (i: number) => number) =>
+    computeAspectGuidance({ resort: snowbird, hourly: hours(48).map((h, i) => ({ ...h, tempF: tempAt(i) })), nowIndex: 0 })!.surfaceNote;
+  assert.match(note((i) => Math.max(20, 40 - i)), /^Cooling from 40°F to 20°F/);
+  assert.match(note((i) => 30 + 10 * Math.cos((i / 24) * 2 * Math.PI)), /^Diurnal freeze-thaw cycle/);
+});
