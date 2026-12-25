@@ -65,6 +65,16 @@ test('an avalanche warning comes first, although the NWS gives it no severity', 
   );
 });
 
+test('an alert that was replaced is not shown, although the feed still holds it', async () => {
+  const current = feature('Winter Weather Advisory', 'Moderate', ['COZ010']);
+  const replaced = feature('Winter Storm Watch', 'Severe', ['COZ010']);
+  replaced.properties.urgency = 'Past';
+  const events = (alerts: { event: string }[]) => alerts.map((a) => a.event);
+  assert.deepEqual(events(matchAlerts([replaced, current], zones, [vail]).get('vail')!), ['Winter Weather Advisory']);
+  const atPoint = await withFetch([[/alerts\/active/, json({ features: [replaced, current] })]], () => fetchNwsAlertsForPoint(40, -106));
+  assert.deepEqual(events(atPoint.alerts), ['Winter Weather Advisory']);
+});
+
 test('a polygon warning applies inside its polygon, not across the whole county', () => {
   const squall = feature('Snow Squall Warning', 'Severe', ['COC037', 'COC097'], box(vail.lat, vail.lon));
   const found = matchAlerts([squall], zones, [vail, aspen]);

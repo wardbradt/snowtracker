@@ -37,6 +37,9 @@ const toAlert = ({ id, properties: p }: AlertFeature): NwsAlert => ({
   senderName: p.senderName,
 });
 
+/** The feed of active alerts also holds alerts that were replaced, for days. */
+const isCurrent = (f: AlertFeature) => f.properties.urgency !== 'Past';
+
 const nwsFetch = (path: string) =>
   fetch(`${API}${path}`, { headers: NWS_HEADERS, signal: AbortSignal.timeout(10000) });
 
@@ -57,7 +60,7 @@ export async function fetchNwsAlertsForPoint(
         }
         if (!res.ok) throw new Error(`NWS alerts answered ${res.status}`);
         const { features } = (await res.json()) as { features: AlertFeature[] };
-        return { status: 'ok' as const, alerts: byImportance(features.map(toAlert)) };
+        return { status: 'ok' as const, alerts: byImportance(features.filter(isCurrent).map(toAlert)) };
       },
       // Warnings change quickly, so an old answer is worse than saying the check failed.
       20 * MINUTE
@@ -135,7 +138,7 @@ export function matchAlerts(
   zones: ZonesByPoint,
   resorts: Resort[] = US_RESORTS
 ): Map<string, NwsAlert[]> {
-  const relevant = features.filter((f) => SKIER_EVENT.test(f.properties.event));
+  const relevant = features.filter((f) => isCurrent(f) && SKIER_EVENT.test(f.properties.event));
   const byResort = new Map<string, NwsAlert[]>();
   for (const r of resorts) {
     const codes = zones[pointKey(r)];
