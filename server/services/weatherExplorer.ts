@@ -14,7 +14,7 @@ export async function weatherExplorer(req: Request, res: Response) {
     !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && elevation >= -500 && elevation <= 9000) ||
     (kind !== 'history' && kind !== 'runs')
   ) {
-    return res.status(400).json({ error: 'Invalid weather query' });
+    return res.status(400).json({ error: 'Invalid weather query.' });
   }
   const params = new URLSearchParams({
     latitude: lat.toFixed(4),
@@ -50,7 +50,7 @@ export async function weatherExplorer(req: Request, res: Response) {
         !/^20\d\d-(0[1-9]|1[0-2])$/.test(month) ||
         month >= new Date().toISOString().slice(0, 7)
       ) {
-        return res.status(400).json({ error: 'Select a completed month since 2000' });
+        return res.status(400).json({ error: 'Select a completed month since 2000.' });
       }
       const [y, m] = month.split('-').map(Number);
       const end = new Date(Date.UTC(y, m, 0));
@@ -100,6 +100,6 @@ export async function weatherExplorer(req: Request, res: Response) {
     res.json(result);
   } catch (err) {
     console.warn('Weather explorer failed', err);
-    res.status(502).json({ error: err instanceof RateLimitError ? err.message : 'Weather data temporarily unavailable' });
+    res.status(502).json({ error: err instanceof RateLimitError ? err.message : 'Weather data temporarily unavailable.' });
   }
 }

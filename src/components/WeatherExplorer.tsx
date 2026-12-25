@@ -32,14 +32,15 @@ function useWeather<T>(data: ResortDetailResponse, kind: 'history' | 'runs', mon
   if (month) params.set('month', month);
   const url = '/api/weather-explorer?' + params;
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<{ url: string; result?: T }>();
+  const [state, setState] = useState<{ url: string; result?: T; error?: string }>();
   useEffect(() => {
     const controller = new AbortController();
     fetch(url, { signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) throw new Error();
-        const result = await response.json();
-        if (!controller.signal.aborted) setState({ url, result });
+        const body = await response.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        // The server says why, for example that the weather service limits requests for 10 minutes.
+        setState(response.ok && body ? { url, result: body } : { url, error: body?.error });
       })
       .catch(() => {
         if (!controller.signal.aborted) setState({ url });
@@ -53,7 +54,7 @@ function useWeather<T>(data: ResortDetailResponse, kind: 'history' | 'runs', mon
       <div className="text-sm text-slate-400" role="status">
         {ready ? (
           <>
-            Weather data unavailable.{' '}
+            {state.error ?? 'Weather data unavailable.'}{' '}
             <button
               className={control}
               onClick={() => {

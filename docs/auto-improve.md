@@ -512,6 +512,26 @@ Found while reading
   forecasts for the same day, some stations report only once an hour and miss peaks, and most stand on passes, not at lifts.
   Feb 15 to Mar 31 was not looked at and remains free for a later test. The table is input for your choice, see Questions.
 
+- **Twelfth review (commits up to c2e9f33, clock changes, rate limits, date line).** The snow cap held up on the archived
+  seasons: on the 597 changed station-days the snow error fell from 0.63" to 0.35" and the bias from +0.57" to +0.11",
+  compared with the resort pages' hourly calculation. Fixed:
+  - During an outage of all NWS offices, the briefing on resort pages quoted a discussion ("tonight") up to 48 hours old
+    without a date. My fix above covered only single offices. The quote now ends after 24 hours. The card that shows the
+    issue time stays.
+  - **My own regression from 274d1ca.** A file counted as stuck 3 seconds after its start, even while data arrived. At
+    15 kB/s, one reload during an update doubled the wait: 14.8 s in Chrome, now 7.6 s with one download instead of two. A file
+    is stuck now when nothing has arrived for 3 seconds, and a download that is really stuck still starts again.
+  - SNOTEL stations report in Pacific Standard Time (Alaska's in Alaska) in every state, checked for all 29. The app took
+    that for local time. In the Rockies readings looked an hour older than they were, and "since 4 PM" began at 5 PM.
+    Hours are on the resort's clock now: Snowbird's newest reading went from 18:00 to 19:00 at 21:00 there.
+  - The weather history hid the server's reason, for example that requests are limited for 10 minutes.
+  - "WardSnow could not be reached" also appeared when the server had answered with an error. It now says that new data
+    could not be loaded.
+  Known and left: if the rate limit starts in the middle of loading a page, a complete older page is replaced by a newer one
+  with dashes for past days and other heights. Nothing false is shown, and it should be rare. In Compare, the 5, 10 and
+  15 day totals start on each resort's own today. Clean: clock changes in both hemispheres, ten pages at once while limited.
+- **My own pass over defaults and catch blocks** in the final code found nothing that hides a failure.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This

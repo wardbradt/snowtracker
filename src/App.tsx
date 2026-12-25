@@ -558,7 +558,7 @@ export const App: React.FC = () => {
 
       {(isOffline || sourcesOnScreen.some((endpoint) => savedSources[endpoint])) && (
         <div role="status" className="bg-amber-500/15 border-b border-amber-500/35 px-4 py-2 text-center text-xs font-semibold text-amber-200">
-          {isOffline ? 'You are offline.' : 'WardSnow could not be reached.'} Showing saved data, which may be out of
+          {isOffline ? 'You are offline.' : 'New data could not be loaded.'} Showing saved data, which may be out of
           date. Check the update times. Do not rely on saved road or avalanche information.
         </div>
       )}
