@@ -396,10 +396,12 @@ export async function buildLocalForecasterHub(params: {
   const nwsDiscussion = params.resort.nwsOffice
     ? dailySnowReports.find((r) => r.officeId === params.resort.nwsOffice) ?? null
     : null;
+  const isRecent = nwsDiscussion && Date.now() - Date.parse(nwsDiscussion.issuedAt) < 24 * 60 * 60 * 1000;
 
   const apexSynthesis = buildApexSynthesis({
     ...params,
-    nwsDiscussion,
+    // The briefing quotes it without its date. During an outage it can be two days old.
+    nwsDiscussion: isRecent ? nwsDiscussion : null,
   });
 
   return {

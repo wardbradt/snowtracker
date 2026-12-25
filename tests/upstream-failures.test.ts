@@ -95,14 +95,15 @@ test('an undated blog post stays undated instead of looking new', async () => {
   assert.deepEqual(posts.map((p) => p.publishedAt), ['2026-12-22T10:00:00.000Z', null]);
 });
 
+const hub = (id: string) =>
+  withFetch([[/./, down]], () =>
+    buildLocalForecasterHub({
+      resort: resort(id), firstChair: null, powderQuality: null, confidence: null, daily: [], windHolds: [], snotel: null,
+      totals: { next24hIn: null, next48hIn: null, next72hIn: null, next5dIn: null, next10dIn: null, next15dIn: null, next5dMinIn: null, next5dMaxIn: null },
+    })
+  );
+
 test("a resort page tells a failed blog from a region without one", async () => {
-  const hub = (id: string) =>
-    withFetch([[/./, down]], () =>
-      buildLocalForecasterHub({
-        resort: resort(id), firstChair: null, powderQuality: null, confidence: null, daily: [], windHolds: [], snotel: null,
-        totals: { next24hIn: null, next48hIn: null, next72hIn: null, next5dIn: null, next10dIn: null, next15dIn: null, next5dMinIn: null, next5dMaxIn: null },
-      })
-    );
   assert.equal((await hub('alta')).localBlogPosts, null);
   assert.deepEqual((await hub('vail')).localBlogPosts, []);
 });
@@ -201,4 +202,13 @@ test('the last discussion of an office that fails is kept for a day', async (t) 
   t.mock.timers.setTime(start + 30 * HOUR);
   const later = await offices(/locations\/SLC/);
   assert.ok(!later.includes('SLC') && later.includes('BTV'));
+
+  // With every office down, the last discussions stay for two days, but the briefing does not quote them that long.
+  const stowe = async (hoursLater: number) => {
+    t.mock.timers.setTime(start + hoursLater * HOUR);
+    const { apexSynthesis, nwsDiscussion } = await hub('stowe');
+    return [apexSynthesis.bullets.some((b) => /meteorologist note/.test(b)), nwsDiscussion !== null];
+  };
+  assert.deepEqual(await stowe(50), [true, true]);
+  assert.deepEqual(await stowe(60), [false, true]);
 });
