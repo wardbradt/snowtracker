@@ -95,3 +95,33 @@ test('an instance picks up a newer snapshot written by another one', clock(async
   tick(MIN);
   assert.equal((await web.getOrRefresh('s', limits, fail)).data, 'b');
 }));
+
+test('a refresh that hangs does not keep people waiting when there is an old answer', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 0, 10) });
+  try {
+    const cache = new TtlCache();
+    await cache.getOrSet('page', 15 * MIN, async () => 'old');
+    mock.timers.tick(16 * MIN);
+    let finish = (_: string) => {};
+    const slow = () => new Promise<string>((resolve) => (finish = resolve));
+    const first = cache.getOrSet('page', 15 * MIN, slow);
+    const second = cache.getOrSet('page', 15 * MIN, slow);
+    mock.timers.tick(4000);
+    assert.deepEqual(await Promise.all([first, second]), ['old', 'old']);
+
+    finish('new');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(await cache.getOrSet('page', 15 * MIN, fail), 'new');
+
+    // Without an old answer there is nothing to show, so the first visitor waits.
+    let waiting = true;
+    const only = cache.getOrSet('other', 15 * MIN, slow).finally(() => (waiting = false));
+    mock.timers.tick(10_000);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(waiting, true);
+    finish('late');
+    assert.equal(await only, 'late');
+  } finally {
+    mock.timers.reset();
+  }
+});

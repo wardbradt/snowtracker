@@ -7,6 +7,8 @@ interface CacheEntry {
 const HOUR = 60 * 60 * 1000;
 /** After a failure, wait this long before asking the upstream again. */
 const RETRY_DELAY_MS = 30 * 1000;
+/** A refresh that takes longer than this goes on in the background when there is an old answer to show. */
+const PATIENCE_MS = 4000;
 const MAX_ENTRIES = 600;
 
 /** Rejects when there is no answer in time. The request goes on, so its answer can still be cached for the next page. */
@@ -28,7 +30,7 @@ export class TtlCache {
 
   /**
    * Loaders should throw when the upstream fails, so that a failure is never cached as an empty
-   * result. A failed refresh serves the previous value until it is `maxStaleMs` past expiry.
+   * result. A failed or slow refresh serves the previous value until it is `maxStaleMs` past expiry.
    */
   async getOrSet<T>(
     key: string,
@@ -40,10 +42,13 @@ export class TtlCache {
     const existing = this.store.get(key);
     if (existing && existing.expiresAt > now) return existing.value as T;
 
-    const pending = this.inflight.get(key);
-    if (pending) return pending as Promise<T>;
-
     const stale = existing && now - existing.expiresAt < maxStaleMs ? existing : undefined;
+    const inTime = (refresh: Promise<T>): Promise<T> =>
+      stale ? atMost(PATIENCE_MS, refresh).catch(() => stale.value as T) : refresh;
+
+    const pending = this.inflight.get(key);
+    if (pending) return inTime(pending as Promise<T>);
+
     const failure = this.failures.get(key);
     if (failure && failure.retryAt > now) {
       if (stale) return stale.value as T;
@@ -67,7 +72,7 @@ export class TtlCache {
       .finally(() => this.inflight.delete(key));
 
     this.inflight.set(key, promise);
-    return promise;
+    return inTime(promise);
   }
 
   // Custom pins create a key per location, so the oldest entries are dropped to bound memory.

@@ -339,6 +339,9 @@ Found while reading
   lines beside avalanche zones invite a wrong reading. Keys with NOAA's own colors and limits, marked "US only", appear
   with the layer. "Base" pins have their own scale. A pin on a zoomed-out map gets a valid longitude.
 
+- **A good page that is 16 minutes old** was held back for 20 s while Open-Meteo hung. After 4 s the visitor now gets it,
+  with its real update time, and the refresh goes on in the background. Limits on how old an answer may be are unchanged.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
