@@ -1,5 +1,5 @@
 import { ReportTable } from './SnowReports.tsx';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -46,7 +46,25 @@ import { DataAge } from './DataAge.tsx';
 type SortKey = 'snow5d' | 'snow24h' | 'snow10d' | 'snow15d' | 'seasonSnow' | 'snotelDepth' | 'pctNormal' | 'quality';
 type ViewMode = 'timeline' | 'table' | 'reports';
 
+/** How the visitor has set up the list. The app keeps it, so it is still there after a look at a resort. */
+export interface ListView {
+  region: 'all' | RegionId;
+  passFilter: 'all' | PassType;
+  favoritesOnly: boolean;
+  sortBy: SortKey;
+  viewMode: ViewMode;
+}
+export const DEFAULT_LIST_VIEW: ListView = {
+  region: 'all',
+  passFilter: 'all',
+  favoritesOnly: false,
+  sortBy: 'snow5d',
+  viewMode: 'timeline',
+};
+
 interface LeaderboardViewProps {
+  view: ListView;
+  onChangeView: (patch: Partial<ListView>) => void;
   items: ResortLeaderboardItem[];
   loading: boolean;
   error: string | null;
@@ -67,6 +85,8 @@ interface LeaderboardViewProps {
 }
 
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
+  view: { region, passFilter, favoritesOnly, sortBy, viewMode },
+  onChangeView,
   items,
   loading,
   error,
@@ -86,11 +106,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   onClearCompare,
 }) => {
   const { units } = useUnits();
-  const [region, setRegion] = useState<'all' | RegionId>('all');
-  const [passFilter, setPassFilter] = useState<'all' | PassType>('all');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortKey>('snow5d');
-  const [viewMode, setViewMode] = useState<ViewMode>('timeline');
 
   const top5d = useMemo(
     () => [...items].sort((a, b) => byMostSnow(a.snow5dIn, b.snow5dIn))[0],
@@ -370,7 +385,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           {REGIONS.map((r) => (
             <button
               key={r.id}
-              onClick={() => setRegion(r.id as 'all' | RegionId)}
+              onClick={() => onChangeView({ region: r.id as 'all' | RegionId })}
               className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition cursor-pointer shrink-0 ${
                 region === r.id
                   ? 'bg-sky-500 text-slate-950 font-semibold shadow-sm'
@@ -385,7 +400,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         {/* Right filters: Favorites, Pass, Sort, View Toggle */}
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
-            onClick={() => setFavoritesOnly((v) => !v)}
+            onClick={() => onChangeView({ favoritesOnly: !favoritesOnly })}
             className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
               favoritesOnly
                 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
@@ -409,7 +424,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
           <select
             value={passFilter}
-            onChange={(e) => setPassFilter(e.target.value as 'all' | PassType)}
+            onChange={(e) => onChangeView({ passFilter: e.target.value as 'all' | PassType })}
             aria-label="Filter by ski pass"
             className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl text-sm sm:text-xs font-medium bg-slate-800/90 text-slate-200 border border-slate-700 focus:outline-none focus:border-sky-500"
           >
@@ -425,7 +440,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                onChange={(e) => onChangeView({ sortBy: e.target.value as SortKey })}
                 aria-label="Sort resorts"
                 className="w-full bg-transparent text-sm sm:text-xs font-medium text-slate-200 focus:outline-none"
               >
@@ -442,7 +457,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           )}
           <div className="col-span-2 flex items-center bg-slate-950/80 border border-slate-700 rounded-xl p-0.5">
             {([['timeline', 'Timelines'], ['reports','Snow reports'], ['table','Table']] as const).map(([mode, title]) =>
-              <button key={mode} aria-pressed={viewMode === mode} onClick={() => setViewMode(mode)}
+              <button key={mode} aria-pressed={viewMode === mode} onClick={() => onChangeView({ viewMode: mode })}
                 className="flex-1 whitespace-nowrap px-2.5 py-2 rounded-lg text-xs font-medium cursor-pointer text-slate-400 aria-pressed:bg-sky-500/20 aria-pressed:text-sky-300">
                 {title}
               </button>)}

@@ -19,7 +19,7 @@ import {
 import { describeFeedProblem } from './utils/avalanche.ts';
 import { formatSnow } from './utils/weather.ts';
 import { Navbar, type ActiveTab } from './components/Navbar.tsx';
-import { LeaderboardView } from './components/LeaderboardView.tsx';
+import { DEFAULT_LIST_VIEW, LeaderboardView } from './components/LeaderboardView.tsx';
 import { PageBoundary } from './components/PageBoundary.tsx';
 import {
   evaluateResortAlert,
@@ -197,6 +197,7 @@ export const App: React.FC = () => {
   );
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [listView, setListView] = useState(DEFAULT_LIST_VIEW);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false
@@ -567,6 +568,8 @@ export const App: React.FC = () => {
             />
           ) : activeTab === 'forecasts' ? (
             <LeaderboardView
+              view={listView}
+              onChangeView={(patch) => setListView((v) => ({ ...v, ...patch }))}
               items={leaderboard}
               loading={loadingBoard}
               error={boardError}
