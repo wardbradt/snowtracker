@@ -176,3 +176,18 @@ test('days with snow that few ensemble runs expect are named, and rain only when
   // Neither today, which is partly over, nor a day without an ensemble is in doubt.
   assert.equal(noteOnDoubt([day(1, 2), day(5, 2)], ensemble, today), null);
 });
+
+test('a day without rain in the blend still counts the models that have rain', () => {
+  const day = time.slice(0, 24);
+  const model = (id: string, tempF: number) => ({
+    [`temperature_2m_${id}`]: day.map(() => tempF),
+    [`relative_humidity_2m_${id}`]: day.map(() => 95),
+    [`wind_speed_10m_${id}`]: day.map(() => 5),
+    [`precipitation_${id}`]: day.map(() => 0.05),
+  });
+  const hourly = { time: day, ...model('ecmwf_ifs025', 36), ...model('gfs_seamless', 22), ...model('gem_seamless', 22), ...model('icon_seamless', 22) };
+  const [blend] = buildApexForecast({ hourly, queriedElevationFt: 2500 }).dailyPoints;
+  assert.ok(blend.rainIn < 0.05 && blend.snowIn > 3, `${blend.rainIn} rain, ${blend.snowIn} snow`);
+  assert.equal(blend.rainyModels, 1);
+  assert.equal(buildApexForecast({ hourly: { time: day, ...model('gfs_seamless', 22) }, queriedElevationFt: 2500 }).dailyPoints[0].rainyModels, 0);
+});

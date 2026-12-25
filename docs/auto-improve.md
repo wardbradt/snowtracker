@@ -646,6 +646,25 @@ Found while reading
   - My mistake: the first run of this check went to the real service after my recordings had expired, and hit Open-Meteo's
     limit per minute. The app paused and said so, as intended. I repeated it with recorded data only.
 
+- **Seventeenth review (parity with the baseline, first visit, slow network, phones held sideways).** All 83 resorts, routes, buttons and
+  old saved data of the baseline still work. No fault in the newest commits. Two older gaps:
+  - **Fixed: nothing was saved on a first visit.** The page asks for its data before the service worker is ready. Someone who looked once in
+    the evening got "You are offline and this page has not been saved yet" the next morning. The page now asks again once the worker is ready,
+    and the browser answers from its own cache: the number of requests at the server is the same (1 to 3). Checked for the list, the
+    avalanche page, Daily Snow and a resort page. Test: `tests/sw.test.ts`.
+  - **Rain that only some models expect was not mentioned.** Snow is worked out for each model and averaged, rain only once from the averaged
+    temperature. On Monday, Dec 28 the Euro has 1.7" of plain rain at Stratton, while the page showed 7.7" of snow and no rain.
+    - Working out rain for each model too is **not used**. On the tuning season it was neutral. My rule before the single held-out run was to
+      keep it unless the error clearly rises in a region, and in the West it did, at every lead time (1 day: 0.0396" to 0.0409", 95%
+      interval +0.0006 to +0.0022). The share of dry days shown as wet there rose from 4.1% to 5.9%. One limit of that test: rain that
+      stays in the snowpack does not count as rain at SNOTEL stations.
+    - Instead, a day without rain in the blend now says how many models have 0.1" or more ("Rain 1/5 models"). No number of the forecast
+      changed. It appears on 1.4% to 3.7% of such days in the tuning season. In the Northeast, rain was measured on 36% to 38% of them,
+      against 7% to 9% of the other days. In the West it was 20% to 38% against 12%. Test: `tests/weather.test.ts`.
+  - Left: at 200% page zoom on a phone most of the Alerts button is outside the screen (the baseline was worse), and the hourly tab's
+    total for today includes the current hour while the day card's "left" does not.
+- **My own search on the same state** was clean: clean checkout with 181 tests, and the 48 outages again, none of which leads to an all-clear.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
@@ -679,11 +698,15 @@ Found while reading
   refresh, so it costs more Open-Meteo quota.
 - **Raise summit totals.** Station pairs gain about 30% snow per 1,000 ft on cold days, the app adds 14%. Resort
   measurements at mid-mountain and summit would be needed to set it.
+- **Look map pins up in every loaded Alpine region.** The app loads bulletins for 90 Euregio and 149 Swiss regions but keeps only
+  the 7 and 9 that hold a listed resort. Pins elsewhere say that no rating is available. Keeping all shapes would make the saved
+  report several times larger.
 
 ## Rejected ideas
 
 - **Rescale station snowfall for the colder closing temperature.** It would lower totals by 8%, but season totals
   already match five Utah resorts on average (133" from stations, 130" reported).
+- **Work out rain for each model, like snow.** The rain error rose in the West in the held-out season. See the seventeenth review.
 - **Triple the archived GFS precipitation after 120 hours.** Plausible, but a guess. GFS is left out there instead.
 
 ## Questions and actions for the owner

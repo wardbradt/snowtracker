@@ -859,6 +859,17 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                           <span>{formatRain(d.rainIn, units)}</span>
                         </div>
                       )}
+                      {d.rainIn < 0.05 && d.rainyModels > 0 && (
+                        <div
+                          className="flex items-center justify-between text-amber-400"
+                          title="The models together have no rain, but some of them do."
+                        >
+                          <span>Rain</span>
+                          <span>
+                            {d.rainyModels}/{Object.keys(d.modelSnow).length} models
+                          </span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-slate-300 pt-1 border-t border-slate-800/60">
                         <span className="text-rose-300">{convertTemp(d.tempHighF, units)}°</span>
                         <span className="text-sky-300">{convertTemp(d.tempLowF, units)}°</span>

@@ -505,6 +505,8 @@ export function buildApexForecast(params: {
     jma_seamless: [],
   };
 
+  /** Rain of each model by hour, in inches. */
+  const modelHourlyRain: Partial<Record<WeatherModelId, number[]>> = {};
   const points: (HourlyForecastPoint | null)[] = [];
   /** The blended wind misses three of four windy days at mountain stations, the strongest model fewer than half. */
   const strongestWind: number[] = [];
@@ -577,6 +579,7 @@ export function buildApexForecast(params: {
         const snowFrac = computeSnowFraction(tw);
         const slrSnow = p * snowFrac * slr;
         const nativeSnow = rs !== null && rs !== undefined ? rs : slrSnow;
+        (modelHourlyRain[m.id] ??= [])[i] = p * (1 - snowFrac);
         // Trust NOAA NBM 2.5km native snowfall heavily (85%), high-res Alpine/Japan regional
         // models at 65% native + 35% wet-bulb SLR, and coarse global models at 45% native + 55% SLR.
         const modelSnow =
@@ -753,6 +756,7 @@ export function buildApexForecast(params: {
 
     const modelSnow: DailyForecastPoint['modelSnow'] = {};
     const validModelTotals: number[] = [];
+    let rainyModels = 0;
 
     for (const m of profileModels) {
       let sum = 0;
@@ -768,6 +772,7 @@ export function buildApexForecast(params: {
         const rounded = round1(sum);
         modelSnow[m.id] = rounded;
         validModelTotals.push(rounded);
+        if (indices.reduce((rain, idx) => rain + (modelHourlyRain[m.id]?.[idx] ?? 0), 0) >= 0.1) rainyModels++;
       }
     }
 
@@ -793,6 +798,7 @@ export function buildApexForecast(params: {
       pmSnowIn: round1(pmSnowIn),
       eveningSnowIn: round1(eveningSnowIn),
       rainIn: Math.round(rainIn * 100) / 100,
+      rainyModels,
       precipIn: Math.round(precipIn * 100) / 100,
       tempHighF: Math.round(tempHighF),
       tempLowF: Math.round(tempLowF),

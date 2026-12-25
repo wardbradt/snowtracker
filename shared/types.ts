@@ -172,7 +172,10 @@ export interface DailyForecastPoint {
   amSnowIn: number;
   pmSnowIn: number;
   eveningSnowIn: number; // 6 PM to midnight
+  /** From the blended temperature, so it can be 0 although one warmer model has rain. */
   rainIn: number;
+  /** How many models in `modelSnow` have 0.1" of rain or more. */
+  rainyModels: number;
   precipIn: number;
   tempHighF: number;
   tempLowF: number;
