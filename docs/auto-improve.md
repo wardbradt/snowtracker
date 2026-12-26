@@ -37,12 +37,14 @@ The five main screens were compared at 390 px and 1440 px, with live data. No si
 
 ## Production (2026-12-26)
 
-- wardsnow.com runs revision `snowtracker-00029-raj`, built from commit `7f1b443`. The one before it is `snowtracker-00026-zer`. To go back:
-  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00026-zer=100 --region=us-west1 --project=snowtracker-apex-2026`.
+- wardsnow.com runs revision `snowtracker-00031-mok`, built from commit `badd18b`. To restore the previous revision, run
+  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00029-raj=100 --region=us-west1 --project=snowtracker-apex-2026`.
   After that, a new deployment gets no traffic until `--to-latest` is set again.
 - The secret `snowtracker-cron-secret` in Secret Manager is `CRON_SECRET` in the service and the `X-Cron-Secret` header of the scheduler job
-  `snowtracker-cache-refresh`. The first run after the switch answered 200, calls without the secret get 401.
-- Checked on the live address: all pages and feeds, the five main screens at 390 and 1440 px without script errors, and the server log.
+  `snowtracker-cache-refresh`, which runs every 30 minutes.
+- Verified the [expanded catalog](resort-coverage.md) on wardsnow.com. All 182 locations returned five-day forecasts and
+  15-day history totals. Copper Mountain and Keystone returned hourly forecasts and their respective station details.
+  The map page served the new bundle. The release passed 212 tests and the TypeScript check.
 - **Known and left:** when saving a file to the bucket times out, `persistentCache.ts` reads nothing from it for a minute. That happens
   about hourly to large files, probably because Cloud Run slows the server down between requests. A California page first built
   in that minute has no road cameras, and stays cached like that for up to 15 minutes. Seen on both revisions. A likely fix is to
