@@ -7,6 +7,7 @@ import { completeSum } from '../shared/weatherExplorer.ts';
 import { evaluateResortAlert } from '../src/components/PowderAlertModal.tsx';
 import { axisLabels } from '../src/utils/weather.ts';
 import type { ResortLeaderboardItem } from '../shared/types.ts';
+import { resort } from './helpers.ts';
 
 const time = Array.from({ length: 17 * 24 }, (_, i) =>
   new Date(Date.UTC(2024, 1, 14, i)).toISOString().slice(0, 16)
@@ -137,6 +138,32 @@ test('station snowfall is shown on the day it fell', async () => {
   assert.equal(report?.source, 'SNOTEL');
   assert.equal(report?.cutoff, '2026-12-24T00:00');
   assert.equal(report?.totals[1], past15.at(-1)!.snowIn);
+});
+
+test('days 11 to 15 use the scale that the forecast gives the ensemble over the first ten days', async () => {
+  const { buildTimeline30d } = await import('../server/services/openMeteo.ts');
+  const dates = Array.from({ length: 15 }, (_, i) => new Date(Date.UTC(2027, 0, 5 + i)).toISOString().slice(0, 10));
+  const daily: Record<string, (number | null)[] | string[]> = { time: dates };
+  for (const m of ['ncep_nbm_conus', 'ecmwf_ifs025', 'gfs_seamless']) {
+    // No model reaches past day 10 here, so days 11 to 15 are the ensemble alone.
+    daily[`snowfall_sum_${m}`] = dates.map((_, i) => (i < 10 ? 3 : null));
+  }
+  const tail = (ensembleIn: number, firstTen = ensembleIn, id = 'snowbird') =>
+    buildTimeline30d({
+      resort: resort(id),
+      queriedElevationFt: resort(id).midElevationFt,
+      extendedDaily: daily as Parameters<typeof buildTimeline30d>[0]['extendedDaily'],
+      ensembleMeanByDate: new Map(dates.map((d, i) => [d, i < 10 ? firstTen : ensembleIn])),
+      localTimeIso: '2027-01-05T08:00',
+      todayLeftShare: 1,
+    }).next15.slice(10).map((d) => d.snowIn);
+  // 30" forecast where the ensemble has 20", so its 2" days count 3".
+  assert.deepEqual(tail(2), [3, 3, 3, 3, 3]);
+  // At most three times as much, and the usual ratio when the ensemble has nearly nothing to compare.
+  assert.deepEqual(tail(1, 0.5), [3, 3, 3, 3, 3]);
+  assert.deepEqual(tail(1, 0.1), [1.9, 1.9, 1.9, 1.9, 1.9]);
+  // Nothing was measured in Europe and Japan, so nothing changed there.
+  assert.deepEqual(tail(2, 2, 'zermatt'), [2.3, 2.3, 2.3, 2.3, 2.3]);
 });
 
 test('a distant station does not stand in for snowfall at the resort', async () => {

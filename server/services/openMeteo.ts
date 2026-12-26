@@ -149,6 +149,15 @@ function scaleMembers(members: number[], forecastIn: number | null): number[] {
 }
 
 /**
+ * The ensemble's own snowfall is 7" per inch of water on a coarse grid. Scaling it by what the forecast makes of days
+ * 1-10 at this resort lets snow mean the same on day 12 as on day 5. Measured at stations in the western US, see
+ * docs/backtest.md, so it is used in North America only.
+ */
+function ensembleScale(forecast10dIn: number, ensemble10dIn: number): number {
+  return ensemble10dIn >= 1.5 ? Math.max(0.85, Math.min(3, forecast10dIn / ensemble10dIn)) : 1.9;
+}
+
+/**
  * Extracts full 82-member ECMWF ENS + NOAA GEFS probability analytics:
  * - Mean snowfall by date (for Days 11-15 timeline)
  * - Per-day P10/P50/P90 + chance of snow / 2" / 6" / 12"
@@ -200,7 +209,7 @@ function parseEnsembleAnalytics(
       const sorted = vals.sort((a, b) => a - b);
       const n = sorted.length;
       const meanRaw = sorted.reduce((a, b) => a + b, 0) / n;
-      // Store unscaled mean in meanByDate because buildTimeline30d applies localOrographicFactor itself
+      // Store unscaled mean in meanByDate because buildTimeline30d scales it itself
       meanByDate.set(daily.time[i], round1(meanRaw / Math.max(0.1, orographicFactor)));
       const pctAtLeast = (t: number) =>
         Math.round((sorted.filter((v) => v >= t).length / n) * 100);
@@ -576,15 +585,25 @@ export function buildTimeline30d(params: {
   // so Days 11-15 Ensemble Means preserve canyon/ridge terrain scaling!
   let nbm10dSum = 0;
   let global10dSum = 0;
+  let blend10dSum = 0;
+  let ensemble10dSum = 0;
   for (let offset = 0; offset < 10; offset++) {
-    const st = blendOn(addDays(todayStr, offset), midDeltaFromQueried);
+    const date = addDays(todayStr, offset);
+    const st = blendOn(date, midDeltaFromQueried);
+    const ensemble = ensembleMeanByDate?.get(date);
+    if (st && ensemble !== undefined) {
+      blend10dSum += st.blended;
+      ensemble10dSum += ensemble;
+    }
     if (st && st.nbmSnow !== null && st.globalSnow !== null) {
       nbm10dSum += st.nbmSnow;
       global10dSum += st.globalSnow;
     }
   }
   const localOrographicFactor =
-    global10dSum >= 1.5
+    profile === 'north-america'
+      ? ensembleScale(blend10dSum, ensemble10dSum)
+      : global10dSum >= 1.5
       ? Math.max(0.85, Math.min(2.0, nbm10dSum / global10dSum))
       : 1.15;
 
@@ -683,7 +702,7 @@ export async function fetchResortDetail(
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = dailyBlendModelsParam(profile);
   // The answer contains the name, and for a pin the visitor chose it.
-  const cacheKey = `resort-detail:v19:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v20:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
 
   // Alerts and roads change quickly and have their own short limits on old answers. They are not part
   // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.
@@ -784,7 +803,9 @@ export async function fetchResortDetail(
       .reduce((acc, d) => acc + d.meanIn, 0);
     const apex10dSum = dailyPoints.slice(0, 10).reduce((a, d) => a + d.snowIn, 0);
     const detailOrographicFactor =
-      ens10dRawSum >= 1.5
+      profile === 'north-america'
+        ? ensembleScale(apex10dSum, ens10dRawSum)
+        : ens10dRawSum >= 1.5
         ? Math.max(0.85, Math.min(2.0, apex10dSum / ens10dRawSum))
         : 1.1;
 
@@ -1283,7 +1304,7 @@ export async function fetchLeaderboard(wait = false): Promise<Snapshot<ResortLea
   const { freshMs } = LEADERBOARD_LIMITS;
   const [list, alertsByResort] = await Promise.all([
     persistentCache.getOrRefresh(
-      'leaderboard-v17.json',
+      'leaderboard-v18.json',
       wait ? { freshMs, maxStaleMs: freshMs, maxFallbackMs: freshMs } : LEADERBOARD_LIMITS,
       computeLeaderboardLive
     ),

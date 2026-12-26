@@ -865,6 +865,25 @@ Found while reading
 - SnoCountry runs on its public example key, which returns only the first three resorts of each state. A free or
   paid key would cover more, but that is an account for the owner to create.
 - `npm` in the default shell is a broken lazy-load function, so checks call Node 26 directly.
+- **Lift holds: "Likely Hold" follows the likely gust, "Elevated" the windiest model** (2026-12-26, the owner left the choice to
+  me). The likely gust is halfway between the strongest model and the weighted mean. Limits set beforehand: at 45 mph at least 10
+  points fewer false "likely" days, a smaller error of the peak, and at least 90% of windy days still flagged. Checked once on Feb 15
+  to Mar 31, 2025 (nine US mountain stations, 328 days, 79 with 45 mph or more):
+
+  | | Before | Now |
+  | --- | --- | --- |
+  | Mean error of the peak shown | 10.9 mph | 7.9 mph |
+  | Days rated "Likely Hold" at a 45 mph limit | 128, of which 48% false | 83, of which 30% false |
+  | Windy days rated "Likely Hold" | 67 of 79 | 58 of 79 |
+  | Windy days with either warning | 76 of 79 | 76 of 79 |
+
+  No lift that had a warning loses it, and the times are the same. The card shows both gusts. On 83 recorded pages, 31 of 251 lifts
+  went from "Likely Hold" to "Elevated". Other gust figures on the page are still the windiest model. Tests: `tests/wind-and-text.test.ts`.
+- **Days 11 to 15 count more snow in North America** (2026-12-26, also left to me). They now use the scale of days 1 to 10. The
+  held-out season, scored once for this, has the five-day shortfall going from 4.3" to 2.7". Applied to 83 recorded pages, the
+  mean of days 11 to 15 rises from 4.1" to 5.9" in North America and the order of the ten snowiest resorts stays. In Europe the
+  same step would have gone past the full models (14.6" against 9.0") with nothing to check it, so Europe and Japan stay as they
+  were. The odds on the page use the same scale. Table and limits: `docs/backtest.md`. Test: `tests/weather.test.ts`.
 - **New dependency: `compression`** (Express's own middleware). The alternative is hand-written code for
   encodings, `Vary`, ETags and content types, which is easy to get subtly wrong.
 - **Forecast weights stay as they are** (decided on the tuning season, before the held-out season was scored).
@@ -897,14 +916,5 @@ Found while reading
 
 - **Link previews.** `server/linkPreview.ts`, its test and two lines in `server/index.ts` were live since 2026-12-24 but not committed. I committed
   them unchanged (`6564155`), because the next deployment would have removed them.
-- **How cautious should lift holds be?** Averaging the strongest gust with the weighted mean would cut the error of the daily
-  peak by a quarter (10.4 to 7.7 mph) and halve the false alarms, but it would miss 23% instead of 9% of the days with 45 mph
-  or more. I kept the cautious version. To change it, edit `windGustMph` in `server/services/snowEngine.ts` and check the
-  result once on Feb 15 to Mar 31, 2025.
-- **Should days 11 to 15 count more snow?** Today they are about half of what the stations saw in the closest test I could
-  make, against about three quarters for the page's own blend. Applying the snow ratio would raise them by about 45% (Zermatt's 15
-  days from 35" to 42", Palisades from 159" to 167") and halve the bias, but single forecasts get worse in Tahoe and the
-  Pacific Northwest. The change is one factor on `ensCalibrated` in `buildTimeline30d` (`server/services/openMeteo.ts`). If
-  you prefer the right average over the smaller error, check it once on the held-out season first.
 - **Page titles.** `server/linkPreview.ts` gives each page its title in the first answer, but the app does not change the title when
   the user moves on, so a tab opened at Alta keeps "Alta" on the map. Fix: set `document.title` in `src/App.tsx` from the same list.
