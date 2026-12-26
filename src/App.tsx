@@ -64,7 +64,7 @@ const DEFAULT_ALERTS: PowderAlertConfig = {
 };
 const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const BOARD_CACHE_PREFIX = 'wadesnow:cache:leaderboard:';
-const BOARD_CACHE_KEY = BOARD_CACHE_PREFIX + 'v14';
+const BOARD_CACHE_KEY = BOARD_CACHE_PREFIX + 'v15';
 const NO_ZONES: AvalancheReport['zones'] = [];
 const NOTIF_MAX_DATA_AGE_MS = 3 * 60 * 60 * 1000;
 
@@ -652,6 +652,11 @@ export const App: React.FC = () => {
           </div>
           <div className="text-[11px] sm:text-xs">
             Open Data: Open-Meteo (NBM · ICON-CH · AROME · JMA · Euro) · NOAA/NWS · USDA SNOTEL · Avalanche.org &amp; EAWS · RainViewer
+            <div>
+              Resort locations from <a className="underline" href="https://openskistats.org/ski-areas/">OpenSkiStats</a>
+              {' '}via <a className="underline" href="https://openskimap.org/">OpenSkiMap</a> and{' '}
+              <a className="underline" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+            </div>
           </div>
         </div>
       </footer>

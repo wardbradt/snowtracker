@@ -8,11 +8,31 @@ export const REGIONS = [
   { id: 'northern-rockies', label: 'WY / MT / ID' },
   { id: 'pnw', label: 'Pacific Northwest' },
   { id: 'southwest', label: 'Southwest' },
+  { id: 'southern-california', label: 'Southern California' },
   { id: 'northeast', label: 'Northeast' },
+  { id: 'mid-atlantic', label: 'Mid-Atlantic' },
+  { id: 'midwest', label: 'Midwest' },
   { id: 'canada-alaska', label: 'Canada & Alaska' },
   { id: 'europe', label: 'Europe' },
   { id: 'japan', label: 'Japan' },
 ] as const;
+
+// Survey and data attribution in docs/resort-coverage.md. Use a mid-slope forecast
+// elevation rounded to 50 ft when there is no published mid-mountain elevation.
+type SkiArea = Omit<Resort, 'region' | 'regionLabel' | 'country' | 'verticalFt' | 'midElevationFt'>;
+
+function skiAreas(region: Resort['region'], country: Resort['country'], areas: SkiArea[]): Resort[] {
+  const regionLabel = REGIONS.find((r) => r.id === region)!.label;
+  return areas.map((area) => ({
+    ...area, region, regionLabel, country,
+    verticalFt: area.summitElevationFt - area.baseElevationFt,
+    midElevationFt: Math.round((area.baseElevationFt + area.summitElevationFt) / 100) * 50,
+  }));
+}
+
+function station(triplet: string, name: string, elevationFt: number, distanceMi: number) {
+  return { triplet, name, elevationFt, distanceMi };
+}
 
 export const RESORTS: Resort[] = [
   // UTAH
@@ -111,6 +131,23 @@ export const RESORTS: Resort[] = [
     webcamUrl: 'https://powdermountain.com/conditions#webcams',
     snotel: { triplet: '1300:UT:SNTL', name: 'Powder Mountain', elevationFt: 8490, distanceMi: 0.8 },
   },
+
+  ...skiAreas('utah', 'US', [
+    { id: 'deer-valley', name: 'Deer Valley', state: 'UT', pass: 'Ikon', nwsOffice: 'SLC',
+      lat: 40.6176, lon: -111.478, baseElevationFt: 6530, summitElevationFt: 9570,
+      snotel: station('814:UT:SNTL', 'Thaynes Canyon', 9260, 2.9) },
+    { id: 'snowbasin', name: 'Snowbasin', state: 'UT', pass: 'Ikon', nwsOffice: 'SLC',
+      lat: 41.1987, lon: -111.8623, baseElevationFt: 6450, summitElevationFt: 9465 },
+    { id: 'solitude', name: 'Solitude', state: 'UT', pass: 'Ikon', nwsOffice: 'SLC',
+      lat: 40.6131, lon: -111.603, baseElevationFt: 7988, summitElevationFt: 10488,
+      snotel: station('366:UT:SNTL', 'Brighton', 8790, 1.5) },
+    { id: 'sundance', name: 'Sundance', state: 'UT', pass: 'Independent', nwsOffice: 'SLC',
+      lat: 40.3793, lon: -111.5876, baseElevationFt: 6100, summitElevationFt: 8250,
+      snotel: station('820:UT:SNTL', 'Timpanogos Divide', 8180, 3.7) },
+    { id: 'brian-head', name: 'Brian Head', state: 'UT', pass: 'Independent', nwsOffice: 'SLC',
+      lat: 37.6895, lon: -112.845, baseElevationFt: 9600, summitElevationFt: 11307,
+      snotel: station('1154:UT:SNTL', 'Brian Head', 10040, 0.9) },
+  ]),
 
   // COLORADO
   {
@@ -259,6 +296,51 @@ export const RESORTS: Resort[] = [
     snotel: { triplet: '380:CO:SNTL', name: 'Butte', elevationFt: 10190, distanceMi: 0.7 },
   },
 
+  ...skiAreas('colorado', 'US', [
+    { id: 'copper-mountain', name: 'Copper Mountain', state: 'CO', pass: 'Ikon', nwsOffice: 'BOU',
+      searchAliases: ['Copper Mountain Resort', 'Copper Mtn'],
+      lat: 39.482, lon: -106.1625, baseElevationFt: 9712, summitElevationFt: 12441,
+      webcamUrl: 'https://www.coppercolorado.com/the-mountain/webcams/',
+      snotel: station('415:CO:SNTL', 'Copper Mountain', 10500, 0.7) },
+    { id: 'keystone', name: 'Keystone', state: 'CO', pass: 'Epic', nwsOffice: 'BOU',
+      searchAliases: ['Keystone Resort'],
+      lat: 39.5755, lon: -105.9395, baseElevationFt: 9280, summitElevationFt: 12408,
+      webcamUrl: 'https://www.keystoneresort.com/the-mountain/mountain-conditions/mountain-cams.aspx',
+      snotel: station('505:CO:SNTL', 'Grizzly Peak', 11110, 6.2) },
+    { id: 'beaver-creek', name: 'Beaver Creek', state: 'CO', pass: 'Epic', nwsOffice: 'GJT',
+      searchAliases: ['Beaver Creek Resort'],
+      lat: 39.5996, lon: -106.5296, baseElevationFt: 8100, summitElevationFt: 11440,
+      webcamUrl: 'https://www.beavercreek.com/the-mountain/mountain-conditions/mountain-cams.aspx',
+      snotel: station('1040:CO:SNTL', 'McCoy Park', 9500, 0.8) },
+    { id: 'loveland', name: 'Loveland Ski Area', state: 'CO', pass: 'Indy', nwsOffice: 'BOU',
+      lat: 39.6772, lon: -105.9091, baseElevationFt: 10800, summitElevationFt: 13010,
+      snotel: station('602:CO:SNTL', 'Loveland Basin', 11410, 0.4) },
+    { id: 'eldora', name: 'Eldora', state: 'CO', pass: 'Ikon', nwsOffice: 'BOU',
+      lat: 39.9395, lon: -105.5941, baseElevationFt: 9400, summitElevationFt: 10600,
+      snotel: station('564:CO:SNTL', 'Lake Eldora', 9700, 0.3) },
+    { id: 'purgatory', name: 'Purgatory', state: 'CO', pass: 'Independent', nwsOffice: 'GJT',
+      searchAliases: ['Durango Mountain Resort'], lat: 37.6256, lon: -107.8351, baseElevationFt: 8793, summitElevationFt: 10822,
+      snotel: station('387:CO:SNTL', 'Cascade #2', 8990, 2.8) },
+    { id: 'wolf-creek', name: 'Wolf Creek Ski Area', state: 'CO', pass: 'Independent', nwsOffice: 'PUB',
+      lat: 37.4644, lon: -106.7895, baseElevationFt: 10300, summitElevationFt: 11904,
+      snotel: station('874:CO:SNTL', 'Wolf Creek Summit', 10930, 1.2) },
+    { id: 'monarch', name: 'Monarch Mountain', state: 'CO', pass: 'Independent', nwsOffice: 'PUB',
+      lat: 38.5109, lon: -106.3407, baseElevationFt: 10790, summitElevationFt: 11960,
+      snotel: station('701:CO:SNTL', 'Porphyry Creek', 10790, 1.5) },
+    { id: 'silverton', name: 'Silverton Mountain', state: 'CO', pass: 'Independent', nwsOffice: 'GJT',
+      lat: 37.876, lon: -107.6555, baseElevationFt: 10400, summitElevationFt: 13487,
+      snotel: station('713:CO:SNTL', 'Red Mountain Pass', 11060, 3.4) },
+    { id: 'powderhorn', name: 'Powderhorn', state: 'CO', pass: 'Indy', nwsOffice: 'GJT',
+      lat: 39.0605, lon: -108.1518, baseElevationFt: 8200, summitElevationFt: 9850,
+      snotel: station('622:CO:SNTL', 'Mesa Lakes', 10160, 5.1) },
+    { id: 'aspen-mountain', name: 'Aspen Mountain', state: 'CO', pass: 'Ikon', nwsOffice: 'GJT',
+      searchAliases: ['Ajax'], lat: 39.1691, lon: -106.8214, baseElevationFt: 7945, summitElevationFt: 11212 },
+    { id: 'aspen-highlands', name: 'Aspen Highlands', state: 'CO', pass: 'Ikon', nwsOffice: 'GJT',
+      lat: 39.1493, lon: -106.8675, baseElevationFt: 8040, summitElevationFt: 12392 },
+    { id: 'buttermilk', name: 'Buttermilk', state: 'CO', pass: 'Ikon', nwsOffice: 'GJT',
+      lat: 39.1904, lon: -106.8696, baseElevationFt: 7870, summitElevationFt: 9900 },
+  ]),
+
   // TAHOE & SIERRA
   {
     id: 'palisades-tahoe',
@@ -336,6 +418,34 @@ export const RESORTS: Resort[] = [
     webcamUrl: 'https://www.skiheavenly.com/the-mountain/mountain-conditions/mountain-cams.aspx',
     snotel: { triplet: '518:CA:SNTL', name: 'Heavenly Valley', elevationFt: 8540, distanceMi: 1.5 },
   },
+
+  ...skiAreas('tahoe-sierra', 'US', [
+    { id: 'northstar', name: 'Northstar California', state: 'CA', pass: 'Epic', nwsOffice: 'REV',
+      lat: 39.258, lon: -120.1357, baseElevationFt: 6330, summitElevationFt: 8610,
+      webcamUrl: 'https://www.northstarcalifornia.com/the-mountain/mountain-conditions/mountain-cams.aspx',
+      snotel: station('834:CA:SNTL', 'Truckee #2', 6500, 3.9) },
+    { id: 'sugar-bowl', name: 'Sugar Bowl', state: 'CA', pass: 'Independent', nwsOffice: 'STO',
+      lat: 39.2992, lon: -120.333, baseElevationFt: 6883, summitElevationFt: 8383,
+      snotel: station('428:CA:SNTL', 'CSS Lab', 6890, 2.6) },
+    { id: 'sierra-at-tahoe', name: 'Sierra-at-Tahoe', state: 'CA', pass: 'Ikon', nwsOffice: 'STO',
+      lat: 38.7966, lon: -120.0762, baseElevationFt: 6640, summitElevationFt: 8852,
+      snotel: station('463:CA:SNTL', 'Echo Peak', 7650, 3.6) },
+    { id: 'mt-rose', name: 'Mt. Rose Ski Tahoe', state: 'NV', pass: 'Independent', nwsOffice: 'REV',
+      lat: 39.3191, lon: -119.8853, baseElevationFt: 8260, summitElevationFt: 9700,
+      snotel: station('652:NV:SNTL', 'Mt Rose Ski Area', 8810, 0.6) },
+    { id: 'june-mountain', name: 'June Mountain', state: 'CA', pass: 'Ikon', nwsOffice: 'REV',
+      lat: 37.7529, lon: -119.0754, baseElevationFt: 7545, summitElevationFt: 10090 },
+    { id: 'bear-valley', name: 'Bear Valley', state: 'CA', pass: 'Indy', nwsOffice: 'STO',
+      lat: 38.4882, lon: -120.0501, baseElevationFt: 6600, summitElevationFt: 8500 },
+  ]),
+  ...skiAreas('southern-california', 'US', [
+    { id: 'bear-mountain', name: 'Bear Mountain', state: 'CA', pass: 'Ikon', nwsOffice: 'SGX',
+      searchAliases: ['Big Bear Mountain Resort'], lat: 34.2194, lon: -116.8607, baseElevationFt: 7104, summitElevationFt: 8805 },
+    { id: 'snow-summit', name: 'Snow Summit', state: 'CA', pass: 'Ikon', nwsOffice: 'SGX',
+      searchAliases: ['Big Bear Mountain Resort'], lat: 34.2276, lon: -116.8906, baseElevationFt: 6965, summitElevationFt: 8174 },
+    { id: 'snow-valley', name: 'Snow Valley', state: 'CA', pass: 'Ikon', nwsOffice: 'SGX',
+      lat: 34.2118, lon: -117.037, baseElevationFt: 6800, summitElevationFt: 7841 },
+  ]),
 
   // NORTHERN ROCKIES
   {
@@ -448,6 +558,31 @@ export const RESORTS: Resort[] = [
     snotel: { triplet: '738:ID:SNTL', name: 'Schweitzer Basin', elevationFt: 6090, distanceMi: 0.9 },
   },
 
+  ...skiAreas('northern-rockies', 'US', [
+    { id: 'bogus-basin', name: 'Bogus Basin', state: 'ID', pass: 'Independent', nwsOffice: 'BOI',
+      lat: 43.7683, lon: -116.0904, baseElevationFt: 5800, summitElevationFt: 7582,
+      snotel: station('978:ID:SNTL', 'Bogus Basin', 6370, 0.4) },
+    { id: 'brundage', name: 'Brundage Mountain', state: 'ID', pass: 'Indy', nwsOffice: 'BOI',
+      lat: 45.0021, lon: -116.1445, baseElevationFt: 5882, summitElevationFt: 7803,
+      snotel: station('370:ID:SNTL', 'Brundage Reservoir', 6280, 2.9) },
+    { id: 'silver-mountain', name: 'Silver Mountain', state: 'ID', pass: 'Indy', nwsOffice: 'OTX',
+      lat: 47.4955, lon: -116.1292, baseElevationFt: 4100, summitElevationFt: 6297 },
+    { id: 'discovery', name: 'Discovery Ski Area', state: 'MT', pass: 'Independent', nwsOffice: 'MSO',
+      lat: 46.2651, lon: -113.2493, baseElevationFt: 5770, summitElevationFt: 8158,
+      snotel: station('850:MT:SNTL', 'Warm Springs', 7840, 4.1) },
+    { id: 'bridger-bowl', name: 'Bridger Bowl', state: 'MT', pass: 'Independent', nwsOffice: 'TFX',
+      lat: 45.8187, lon: -110.9128, baseElevationFt: 6100, summitElevationFt: 8700,
+      snotel: station('929:MT:SNTL', 'Sacajawea', 6610, 3.9) },
+    { id: 'lost-trail', name: 'Lost Trail Powder Mountain', state: 'MT', pass: 'Indy', nwsOffice: 'MSO',
+      lat: 45.6964, lon: -113.9576, baseElevationFt: 6400, summitElevationFt: 8200,
+      snotel: station('727:MT:SNTL', 'Saddle Mtn.', 7890, 0.6) },
+    { id: 'red-lodge', name: 'Red Lodge Mountain', state: 'MT', pass: 'Indy', nwsOffice: 'BYZ',
+      lat: 45.1885, lon: -109.3526, baseElevationFt: 7016, summitElevationFt: 9416,
+      snotel: station('407:MT:SNTL', 'Cole Creek', 7910, 0.5) },
+    { id: 'great-divide', name: 'Great Divide', state: 'MT', pass: 'Independent', nwsOffice: 'TFX',
+      lat: 46.7515, lon: -112.3257, baseElevationFt: 5880, summitElevationFt: 7210 },
+  ]),
+
   // PACIFIC NORTHWEST
   {
     id: 'mt-baker',
@@ -504,6 +639,36 @@ export const RESORTS: Resort[] = [
     snotel: { triplet: '815:OR:SNTL', name: 'Three Creeks Meadow', elevationFt: 5680, distanceMi: 11.6 },
   },
 
+  ...skiAreas('pnw', 'US', [
+    { id: 'stevens-pass', name: 'Stevens Pass', state: 'WA', pass: 'Epic', nwsOffice: 'SEW',
+      lat: 47.736, lon: -121.0893, baseElevationFt: 4061, summitElevationFt: 5845,
+      webcamUrl: 'https://www.stevenspass.com/the-mountain/mountain-conditions/mountain-cams.aspx',
+      snotel: station('791:WA:SNTL', 'Stevens Pass', 3940, 0.7) },
+    { id: 'snoqualmie', name: 'The Summit at Snoqualmie', state: 'WA', pass: 'Ikon', nwsOffice: 'PDT',
+      searchAliases: ['Snoqualmie Pass', 'Summit West'], lat: 47.4199, lon: -121.4225, baseElevationFt: 2610, summitElevationFt: 3880,
+      snotel: station('672:WA:SNTL', 'Olallie Meadows', 4010, 3.3) },
+    { id: 'alpental', name: 'Alpental', state: 'WA', pass: 'Ikon', nwsOffice: 'SEW',
+      searchAliases: ['Snoqualmie'], lat: 47.4399, lon: -121.437, baseElevationFt: 3140, summitElevationFt: 5420,
+      snotel: station('672:WA:SNTL', 'Olallie Meadows', 4010, 4.6) },
+    { id: '49-degrees-north', name: '49 Degrees North', state: 'WA', pass: 'Indy', nwsOffice: 'OTX',
+      searchAliases: ['49° North'], lat: 48.2923, lon: -117.5674, baseElevationFt: 3923, summitElevationFt: 5774 },
+    { id: 'mission-ridge', name: 'Mission Ridge', state: 'WA', pass: 'Independent', nwsOffice: 'OTX',
+      lat: 47.2818, lon: -120.4111, baseElevationFt: 4570, summitElevationFt: 6820,
+      snotel: station('841:WA:SNTL', 'Upper Wheeler', 4330, 2) },
+    { id: 'mt-spokane', name: 'Mt. Spokane', state: 'WA', pass: 'Independent', nwsOffice: 'OTX',
+      lat: 47.9267, lon: -117.1076, baseElevationFt: 3818, summitElevationFt: 5889,
+      snotel: station('707:WA:SNTL', 'Quartz Peak', 4710, 3.4) },
+    { id: 'white-pass', name: 'White Pass', state: 'WA', pass: 'Indy', nwsOffice: 'SEW',
+      lat: 46.6236, lon: -121.3948, baseElevationFt: 4500, summitElevationFt: 6500,
+      snotel: station('692:WA:SNTL', 'Pigtail Peak', 5800, 0.4) },
+    { id: 'mt-hood-meadows', name: 'Mt. Hood Meadows', state: 'OR', pass: 'Indy', nwsOffice: 'PQR',
+      lat: 45.3395, lon: -121.6649, baseElevationFt: 4523, summitElevationFt: 7300,
+      snotel: station('651:OR:SNTL', 'Mt Hood Test Site', 5380, 2.8) },
+    { id: 'timberline', name: 'Timberline Lodge', state: 'OR', pass: 'Independent', nwsOffice: 'PQR',
+      searchAliases: ['Mount Hood Timberline'], lat: 45.3269, lon: -121.7183, baseElevationFt: 4000, summitElevationFt: 8540,
+      snotel: station('651:OR:SNTL', 'Mt Hood Test Site', 5380, 0.4) },
+  ]),
+
   // SOUTHWEST
   {
     id: 'taos',
@@ -523,6 +688,15 @@ export const RESORTS: Resort[] = [
     webcamUrl: 'https://www.skitaos.com/weather',
     snotel: { triplet: '1168:NM:SNTL', name: 'Taos Powderhorn', elevationFt: 11020, distanceMi: 1.0 },
   },
+
+  ...skiAreas('southwest', 'US', [
+    { id: 'arizona-snowbowl', name: 'Arizona Snowbowl', state: 'AZ', pass: 'Independent', nwsOffice: 'FGZ',
+      searchAliases: ['Flagstaff'], lat: 35.3302, lon: -111.6979, baseElevationFt: 9200, summitElevationFt: 11500,
+      snotel: station('927:AZ:SNTL', 'Snowslide Canyon', 9720, 2.8) },
+    { id: 'ski-santa-fe', name: 'Ski Santa Fe', state: 'NM', pass: 'Independent', nwsOffice: 'ABQ',
+      lat: 35.7909, lon: -105.7909, baseElevationFt: 10350, summitElevationFt: 12075,
+      snotel: station('922:NM:SNTL', 'Santa Fe', 11480, 1.4) },
+  ]),
 
   // NORTHEAST
   {
@@ -865,6 +1039,41 @@ export const RESORTS: Resort[] = [
     webcamUrl: 'https://www.huntermtn.com/the-mountain/mountain-conditions/mountain-cams.aspx',
   },
 
+  ...skiAreas('northeast', 'US', [
+    { id: 'pico', name: 'Pico Mountain', state: 'VT', pass: 'Ikon', nwsOffice: 'BTV',
+      lat: 43.651, lon: -72.8401, baseElevationFt: 2000, summitElevationFt: 3967 },
+    { id: 'attitash', name: 'Attitash', state: 'NH', pass: 'Epic', nwsOffice: 'GYX',
+      lat: 44.0757, lon: -71.2337, baseElevationFt: 600, summitElevationFt: 2350 },
+    { id: 'mount-sunapee', name: 'Mount Sunapee', state: 'NH', pass: 'Epic', nwsOffice: 'GYX',
+      lat: 43.3234, lon: -72.0761, baseElevationFt: 1230, summitElevationFt: 2743 },
+    { id: 'crotched', name: 'Crotched Mountain', state: 'NH', pass: 'Epic', nwsOffice: 'GYX',
+      lat: 43.0065, lon: -71.8788, baseElevationFt: 1050, summitElevationFt: 2066 },
+    { id: 'holiday-valley', name: 'Holiday Valley', state: 'NY', pass: 'Independent', nwsOffice: 'BUF',
+      lat: 42.2582, lon: -78.676, baseElevationFt: 1500, summitElevationFt: 2250 },
+  ]),
+  ...skiAreas('mid-atlantic', 'US', [
+    { id: 'snowshoe', name: 'Snowshoe Mountain', state: 'WV', pass: 'Ikon', nwsOffice: 'RLX',
+      lat: 38.4213, lon: -79.9937, baseElevationFt: 3348, summitElevationFt: 4848 },
+    { id: 'blue-mountain-pa', name: 'Blue Mountain Resort', state: 'PA', pass: 'Ikon', nwsOffice: 'PHI',
+      searchAliases: ['Blue Mountain Pennsylvania'], lat: 40.8135, lon: -75.5136, baseElevationFt: 458, summitElevationFt: 1540 },
+    { id: 'camelback', name: 'Camelback', state: 'PA', pass: 'Ikon', nwsOffice: 'PHI',
+      lat: 41.0467, lon: -75.3524, baseElevationFt: 1330, summitElevationFt: 2130 },
+    { id: 'seven-springs', name: 'Seven Springs', state: 'PA', pass: 'Epic', nwsOffice: 'CTP',
+      lat: 40.0237, lon: -79.3035, baseElevationFt: 2240, summitElevationFt: 2994 },
+  ]),
+  ...skiAreas('midwest', 'US', [
+    { id: 'boyne-mountain', name: 'Boyne Mountain', state: 'MI', pass: 'Ikon', nwsOffice: 'APX',
+      lat: 45.1643, lon: -84.9415, baseElevationFt: 719, summitElevationFt: 1152 },
+    { id: 'the-highlands', name: 'The Highlands at Harbor Springs', state: 'MI', pass: 'Ikon', nwsOffice: 'APX',
+      searchAliases: ['Boyne Highlands'], lat: 45.4733, lon: -84.9439, baseElevationFt: 794, summitElevationFt: 1306 },
+    { id: 'snowriver', name: 'Snowriver Mountain Resort', state: 'MI', pass: 'Ikon', nwsOffice: 'MQT',
+      searchAliases: ['Jackson Creek Summit', 'Indianhead'], lat: 46.5039, lon: -89.9727, baseElevationFt: 1201, summitElevationFt: 1743 },
+    { id: 'granite-peak', name: 'Granite Peak', state: 'WI', pass: 'Ikon', nwsOffice: 'GRB',
+      lat: 44.9242, lon: -89.6856, baseElevationFt: 1250, summitElevationFt: 1950 },
+    { id: 'lutsen', name: 'Lutsen Mountains', state: 'MN', pass: 'Ikon', nwsOffice: 'DLH',
+      lat: 47.6576, lon: -90.7205, baseElevationFt: 905, summitElevationFt: 1678 },
+  ]),
+
   // CANADA & ALASKA
   {
     id: 'whistler',
@@ -901,6 +1110,7 @@ export const RESORTS: Resort[] = [
   {
     id: 'banff-sunshine',
     name: 'Banff Sunshine',
+    searchAliases: ['SkiBig3'],
     state: 'AB',
     country: 'CA',
     region: 'canada-alaska',
@@ -932,6 +1142,51 @@ export const RESORTS: Resort[] = [
     webcamUrl: 'https://www.alyeskaresort.com/mountain-webcams/',
     snotel: { triplet: '1103:AK:SNTL', name: 'Mt. Alyeska', elevationFt: 1500, distanceMi: 0.9 },
   },
+
+  ...skiAreas('canada-alaska', 'CA', [
+    { id: 'lake-louise', name: 'Lake Louise', state: 'AB', pass: 'Ikon', searchAliases: ['SkiBig3', 'Banff'],
+      lat: 51.4552, lon: -116.1328, baseElevationFt: 5400, summitElevationFt: 8650 },
+    { id: 'mt-norquay', name: 'Mt. Norquay', state: 'AB', pass: 'Ikon', searchAliases: ['SkiBig3', 'Banff'],
+      lat: 51.2063, lon: -115.6077, baseElevationFt: 5500, summitElevationFt: 8040 },
+    { id: 'castle-mountain', name: 'Castle Mountain', state: 'AB', pass: 'Indy',
+      lat: 49.3107, lon: -114.4243, baseElevationFt: 4630, summitElevationFt: 7463 },
+    { id: 'nakiska', name: 'Nakiska', state: 'AB', pass: 'Epic',
+      lat: 50.9481, lon: -115.1736, baseElevationFt: 5003, summitElevationFt: 7415 },
+    { id: 'marmot-basin', name: 'Marmot Basin', state: 'AB', pass: 'Independent', searchAliases: ['Jasper'],
+      lat: 52.797, lon: -118.1033, baseElevationFt: 5570, summitElevationFt: 8570 },
+    { id: 'sun-peaks', name: 'Sun Peaks', state: 'BC', pass: 'Ikon',
+      lat: 50.8913, lon: -119.8971, baseElevationFt: 3930, summitElevationFt: 6824 },
+    { id: 'red-mountain', name: 'RED Mountain', state: 'BC', pass: 'Ikon', searchAliases: ['Rossland'],
+      lat: 49.1057, lon: -117.8445, baseElevationFt: 3887, summitElevationFt: 6807 },
+    { id: 'kicking-horse', name: 'Kicking Horse', state: 'BC', pass: 'Epic',
+      lat: 51.285, lon: -117.0664, baseElevationFt: 3900, summitElevationFt: 8218 },
+    { id: 'silverstar', name: 'SilverStar', state: 'BC', pass: 'Ikon',
+      lat: 50.3718, lon: -119.0486, baseElevationFt: 3789, summitElevationFt: 6282 },
+    { id: 'panorama', name: 'Panorama', state: 'BC', pass: 'Ikon',
+      lat: 50.4404, lon: -116.2186, baseElevationFt: 3773, summitElevationFt: 7792 },
+    { id: 'big-white', name: 'Big White', state: 'BC', pass: 'Indy',
+      lat: 49.7333, lon: -118.9413, baseElevationFt: 4950, summitElevationFt: 7606 },
+    { id: 'fernie', name: 'Fernie Alpine Resort', state: 'BC', pass: 'Epic',
+      lat: 49.4575, lon: -115.1068, baseElevationFt: 3450, summitElevationFt: 7000 },
+    { id: 'kimberley', name: 'Kimberley Alpine Resort', state: 'BC', pass: 'Epic',
+      lat: 49.6871, lon: -116.0322, baseElevationFt: 4035, summitElevationFt: 6500 },
+    { id: 'mt-washington', name: 'Mt. Washington Alpine Resort', state: 'BC', pass: 'Indy',
+      lat: 49.7474, lon: -125.2993, baseElevationFt: 3556, summitElevationFt: 5219 },
+    { id: 'whitewater', name: 'Whitewater', state: 'BC', pass: 'Independent', searchAliases: ['Nelson'],
+      lat: 49.4417, lon: -117.1511, baseElevationFt: 4665, summitElevationFt: 6709 },
+    { id: 'cypress', name: 'Cypress Mountain', state: 'BC', pass: 'Ikon',
+      lat: 49.3972, lon: -123.2019, baseElevationFt: 2985, summitElevationFt: 4724 },
+    { id: 'blue-mountain-on', name: 'Blue Mountain', state: 'ON', pass: 'Ikon',
+      searchAliases: ['Blue Mountain Ontario', 'Collingwood'], lat: 44.5002, lon: -80.319, baseElevationFt: 756, summitElevationFt: 1498 },
+    { id: 'tremblant', name: 'Mont Tremblant', state: 'QC', pass: 'Ikon',
+      lat: 46.2202, lon: -74.5568, baseElevationFt: 750, summitElevationFt: 2870 },
+    { id: 'le-massif', name: 'Le Massif de Charlevoix', state: 'QC', pass: 'Ikon',
+      lat: 47.2798, lon: -70.5942, baseElevationFt: 118, summitElevationFt: 2645 },
+    { id: 'mont-sainte-anne', name: 'Mont-Sainte-Anne', state: 'QC', pass: 'Epic',
+      lat: 47.0867, lon: -70.9246, baseElevationFt: 575, summitElevationFt: 2625 },
+    { id: 'stoneham', name: 'Stoneham', state: 'QC', pass: 'Epic',
+      lat: 47.0295, lon: -71.3933, baseElevationFt: 820, summitElevationFt: 1948 },
+  ]),
 
   // EUROPE
   {
@@ -1248,6 +1503,45 @@ export const RESORTS: Resort[] = [
     webcamUrl: 'https://www.grandvalira.com/en/webcams',
   },
 
+  ...skiAreas('europe', 'FR', [
+    { id: 'meribel', name: 'Méribel', state: 'France', pass: 'Epic', searchAliases: ['Les 3 Vallées', 'Three Valleys'],
+      lat: 45.3746, lon: 6.5749, baseElevationFt: 3715, summitElevationFt: 9579 },
+    { id: 'megeve', name: 'Megève', state: 'France', pass: 'Ikon',
+      lat: 45.8449, lon: 6.6618, baseElevationFt: 2689, summitElevationFt: 7787 },
+    { id: 'les-arcs', name: 'Les Arcs', state: 'France', pass: 'Independent', searchAliases: ['Paradiski'],
+      lat: 45.5717, lon: 6.809, baseElevationFt: 3933, summitElevationFt: 10543 },
+    { id: 'la-plagne', name: 'La Plagne', state: 'France', pass: 'Independent', searchAliases: ['Paradiski'],
+      lat: 45.5092, lon: 6.6943, baseElevationFt: 3992, summitElevationFt: 10032 },
+    { id: 'avoriaz', name: 'Avoriaz', state: 'France', pass: 'Independent', searchAliases: ['Portes du Soleil'],
+      lat: 46.1929, lon: 6.7727, baseElevationFt: 3792, summitElevationFt: 7318 },
+    { id: 'alpe-dhuez', name: "Alpe d'Huez", state: 'France', pass: 'Independent',
+      lat: 45.1055, lon: 6.0878, baseElevationFt: 3686, summitElevationFt: 10873 },
+    { id: 'les-deux-alpes', name: 'Les Deux Alpes', state: 'France', pass: 'Independent', searchAliases: ['Les 2 Alpes'],
+      lat: 45.0049, lon: 6.1598, baseElevationFt: 4213, summitElevationFt: 11520 },
+  ]),
+  ...skiAreas('europe', 'CH', [
+    { id: 'davos', name: 'Davos Klosters', state: 'Switzerland', pass: 'Independent', searchAliases: ['Parsenn'],
+      lat: 46.8581, lon: 9.8268, baseElevationFt: 2656, summitElevationFt: 9275, eawsRegionId: 'CH-5112' },
+    { id: 'grindelwald', name: 'Grindelwald–Wengen', state: 'Switzerland', pass: 'Independent', searchAliases: ['Jungfrau'],
+      lat: 46.598, lon: 7.9668, baseElevationFt: 3077, summitElevationFt: 7855, eawsRegionId: 'CH-1242' },
+    { id: 'laax', name: 'Flims Laax Falera', state: 'Switzerland', pass: 'Independent',
+      lat: 46.8396, lon: 9.2136, baseElevationFt: 3445, summitElevationFt: 9758, eawsRegionId: 'CH-5124' },
+    { id: 'crans-montana', name: 'Crans-Montana', state: 'Switzerland', pass: 'Epic',
+      lat: 46.3358, lon: 7.4994, baseElevationFt: 4932, summitElevationFt: 9442, eawsRegionId: 'CH-4121' },
+  ]),
+  ...skiAreas('europe', 'AT', [
+    { id: 'saalbach', name: 'Saalbach Hinterglemm', state: 'Austria', pass: 'Epic', searchAliases: ['Skicircus'],
+      lat: 47.3988, lon: 12.6218, baseElevationFt: 2574, summitElevationFt: 6857 },
+    { id: 'mayrhofen', name: 'Mayrhofen', state: 'Austria', pass: 'Epic', searchAliases: ['Zillertal'],
+      lat: 47.172, lon: 11.7854, baseElevationFt: 2019, summitElevationFt: 8097, eawsRegionId: 'AT-07-16' },
+  ]),
+  ...skiAreas('europe', 'IT', [
+    { id: 'val-gardena', name: 'Val Gardena', state: 'Italy', pass: 'Ikon', searchAliases: ['Gröden', 'Dolomiti Superski'],
+      lat: 46.5522, lon: 11.7482, baseElevationFt: 4123, summitElevationFt: 8224, eawsRegionId: 'IT-32-BZ-18-02' },
+    { id: 'courmayeur', name: 'Courmayeur', state: 'Italy', pass: 'Ikon', searchAliases: ['Aosta'],
+      lat: 45.7918, lon: 6.9335, baseElevationFt: 3923, summitElevationFt: 9020 },
+  ]),
+
   // JAPAN
   {
     id: 'niseko',
@@ -1503,6 +1797,14 @@ export const RESORTS: Resort[] = [
     verticalFt: 2890,
     webcamUrl: 'https://zaomountainresort.com/ski/',
   },
+  ...skiAreas('japan', 'JP', [
+    { id: 'madarao', name: 'Madarao Mountain Resort', state: 'Nagano', pass: 'Ikon', searchAliases: ['Madarao Kogen'],
+      lat: 36.8478, lon: 138.279, baseElevationFt: 2971, summitElevationFt: 4396 },
+    { id: 'nekoma', name: 'Nekoma Mountain', state: 'Fukushima', pass: 'Ikon', searchAliases: ['Alts Bandai'],
+      lat: 37.6071, lon: 140.0353, baseElevationFt: 2297, summitElevationFt: 4418 },
+    { id: 'mt-t', name: 'Mt. T', state: 'Gunma', pass: 'Ikon', searchAliases: ['Tanigawadake Tenjindaira'],
+      lat: 36.8203, lon: 138.9517, baseElevationFt: 2437, summitElevationFt: 4888 },
+  ]),
 ];
 
 export const RESORT_BY_ID = new Map(RESORTS.map((r) => [r.id, r]));
@@ -1514,107 +1816,49 @@ export interface DailySnowOfficeConfig {
   resortIds: string[];
 }
 
-export const DAILY_SNOW_OFFICES: DailySnowOfficeConfig[] = [
-  {
-    officeId: 'SLC',
-    regionName: 'Utah — Wasatch Range',
-    subRegions: 'Alta, Snowbird, Brighton, Park City, Powder Mountain',
-    resortIds: ['alta', 'snowbird', 'brighton', 'park-city', 'powder-mountain'],
-  },
-  {
-    officeId: 'BOU',
-    regionName: 'Colorado — Front Range & I-70',
-    subRegions: 'Breckenridge, Arapahoe Basin, Winter Park',
-    resortIds: ['breckenridge', 'a-basin', 'winter-park'],
-  },
-  {
-    officeId: 'GJT',
-    regionName: 'Colorado — Western Slope & San Juans',
-    subRegions: 'Vail, Steamboat, Aspen Snowmass, Telluride, Crested Butte',
-    resortIds: ['vail', 'steamboat', 'aspen-snowmass', 'telluride', 'crested-butte'],
-  },
-  {
-    officeId: 'REV',
-    regionName: 'California & Nevada — Tahoe & Eastern Sierra',
-    subRegions: 'Palisades Tahoe, Mammoth Mountain, Kirkwood, Heavenly',
-    resortIds: ['palisades-tahoe', 'mammoth', 'kirkwood', 'heavenly'],
-  },
-  {
-    officeId: 'RIW',
-    regionName: 'Wyoming — Teton Range',
-    subRegions: 'Jackson Hole, Grand Targhee',
-    resortIds: ['jackson-hole', 'grand-targhee'],
-  },
-  {
-    officeId: 'SEW',
-    regionName: 'Washington — Cascades',
-    subRegions: 'Mt. Baker, Crystal Mountain',
-    resortIds: ['mt-baker', 'crystal-mountain'],
-  },
-  {
-    officeId: 'BTV',
-    regionName: 'Vermont & Northern NY — Green Mountains & High Peaks',
-    subRegions: "Stowe, Jay Peak, Killington, Sugarbush, Smugglers' Notch, Mad River Glen, Okemo, Bolton Valley, Whiteface",
-    resortIds: [
-      'stowe',
-      'jay-peak',
-      'killington',
-      'sugarbush',
-      'smugglers-notch',
-      'mad-river-glen',
-      'okemo',
-      'bolton-valley',
-      'whiteface',
-    ],
-  },
-  {
-    officeId: 'GYX',
-    regionName: 'Maine & New Hampshire — White Mountains & Western ME',
-    subRegions: 'Sugarloaf, Sunday River, Saddleback, Loon, Cannon, Wildcat, Bretton Woods',
-    resortIds: [
-      'sugarloaf',
-      'sunday-river',
-      'saddleback',
-      'loon-mountain',
-      'cannon-mountain',
-      'wildcat-mountain',
-      'bretton-woods',
-    ],
-  },
-  {
-    officeId: 'ALY',
-    regionName: 'Southern VT & New York — Southern Greens, Adirondacks & Catskills',
-    subRegions: 'Stratton, Mount Snow, Gore Mountain, Hunter Mountain',
-    resortIds: ['stratton', 'mount-snow', 'gore-mountain', 'hunter-mountain'],
-  },
-  {
-    officeId: 'TFX',
-    regionName: 'Montana — Southwest & Big Sky',
-    subRegions: 'Big Sky',
-    resortIds: ['big-sky'],
-  },
-  {
-    officeId: 'MSO',
-    regionName: 'Montana — Northwest & Flathead',
-    subRegions: 'Whitefish',
-    resortIds: ['whitefish'],
-  },
-  {
-    officeId: 'PDT',
-    regionName: 'Oregon — Central Cascades',
-    subRegions: 'Mt. Bachelor',
-    resortIds: ['mt-bachelor'],
-  },
-  {
-    officeId: 'ABQ',
-    regionName: 'New Mexico — Sangre de Cristo',
-    subRegions: 'Taos Ski Valley',
-    resortIds: ['taos'],
-  },
-  {
-    officeId: 'AFC',
-    regionName: 'Alaska — Chugach / Turnagain',
-    subRegions: 'Alyeska',
-    resortIds: ['alyeska'],
-  },
-];
+// Use the same office for the links in Daily Snow and the discussion on the resort page.
+const OFFICE_NAMES: Record<string, string> = {
+  SLC: 'Utah — Wasatch & Southern Utah',
+  BOU: 'Colorado — Front Range & I-70',
+  GJT: 'Colorado — Western Slope & San Juans',
+  PUB: 'Colorado — Central & Southern Mountains',
+  REV: 'California & Nevada — Tahoe & Eastern Sierra',
+  STO: 'California — Western Sierra',
+  SGX: 'California — San Bernardino Mountains',
+  RIW: 'Wyoming — Teton Range',
+  SEW: 'Washington — Cascades',
+  OTX: 'Eastern Washington & Northern Idaho',
+  BTV: 'Vermont & Northern NY — Green Mountains & High Peaks',
+  GYX: 'Maine & New Hampshire — White Mountains & Western ME',
+  ALY: 'Southern VT & New York — Southern Greens, Adirondacks & Catskills',
+  BUF: 'Western New York',
+  CTP: 'Pennsylvania — Laurel Highlands',
+  PHI: 'Pennsylvania — Poconos & Lehigh Valley',
+  RLX: 'West Virginia — Alleghenies',
+  TFX: 'Montana — Southwest & Big Sky',
+  MSO: 'Western Montana',
+  BYZ: 'Montana — Beartooth Mountains',
+  PIH: 'Idaho — Central Mountains',
+  BOI: 'Idaho — West Central Mountains',
+  PDT: 'Oregon & Washington — Eastern Cascades',
+  PQR: 'Oregon — Mount Hood',
+  ABQ: 'New Mexico — Sangre de Cristo',
+  FGZ: 'Arizona — San Francisco Peaks',
+  APX: 'Northern Michigan',
+  MQT: 'Michigan — Upper Peninsula',
+  GRB: 'Central Wisconsin',
+  DLH: 'Minnesota — North Shore',
+  AFC: 'Alaska — Chugach / Turnagain',
+};
+
+export const DAILY_SNOW_OFFICES: DailySnowOfficeConfig[] = Object.entries(OFFICE_NAMES).map(
+  ([officeId, regionName]) => {
+    const resorts = RESORTS.filter((r) => r.nwsOffice === officeId);
+    return {
+      officeId,
+      regionName,
+      subRegions: resorts.map((r) => r.name).join(', '),
+      resortIds: resorts.map((r) => r.id),
+    };
+  }
+);

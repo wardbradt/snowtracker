@@ -20,9 +20,11 @@ export const inDrawingOrder = (items: ResortLeaderboardItem[], metric: MapMetric
 
 /** The area that a region button shows, as west, south, east and north. Alaska is not part of a region. */
 export const MAP_REGIONS: { label: string; bounds: [number, number, number, number] }[] = [
-  { label: 'US West', bounds: [-122.2, 36.3, -105, 49.2] },
-  { label: 'NE', bounds: [-74.5, 42, -70, 45.3] },
-  { label: 'Canada', bounds: [-123.3, 49.8, -115.4, 51.4] },
+  { label: 'US West', bounds: [-122.2, 34, -105, 49.2] },
+  { label: 'Midwest', bounds: [-91, 44.5, -84.5, 48] },
+  { label: 'US East', bounds: [-80.4, 38, -70, 45.3] },
+  { label: 'Canada West', bounds: [-125.6, 49, -114, 53] },
+  { label: 'Canada East', bounds: [-80.7, 44.2, -70.3, 47.6] },
   { label: 'Europe', bounds: [1.3, 42.3, 12.7, 47.7] },
   { label: 'Japan', bounds: [137.5, 36.4, 143, 43.6] },
 ];

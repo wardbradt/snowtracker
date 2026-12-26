@@ -126,15 +126,17 @@ const FEATURED_SLF_REGION_IDS = new Set([
   'CH-2223', // Northern Urseren (Andermatt)
   'CH-2122', // Engelberg
   'CH-4221', // Saas-Fee
-  'CH-7111', // Davos / Klosters
-  'CH-2113', // Grindelwald / Jungfrau
+  'CH-7111', // Corvatsch
+  'CH-2113',
+  ...RESORTS.flatMap((r) => r.eawsRegionId?.startsWith('CH-') ? [r.eawsRegionId] : []),
   'CH-4111', // Chamonix Border / Trient
-  'CH-6113', // Flims - Laax
+  'CH-6113', // Val Blenio
 ]);
 
 const FEATURED_EUREGIO_REGIONS: { id: string; labelOverride?: string }[] = [
   { id: 'AT-07-10', labelOverride: 'St. Anton / Verwall & Arlberg' },
   { id: 'AT-07-13', labelOverride: 'Ischgl / Samnaun Mountains' },
+  { id: 'AT-07-16' },
   { id: 'AT-07-17-02', labelOverride: 'Kitzbühel Alps (Brixental)' },
   { id: 'AT-07-20', labelOverride: 'Sölden / Ötztal (Weißkugel Group)' },
   { id: 'AT-07-23-01', labelOverride: 'Zillertal Alps' },
@@ -493,7 +495,7 @@ export async function loadAvalancheReport(previous: AvalancheReport | null): Pro
 }
 
 export async function fetchAvalancheReport(force = false): Promise<Snapshot<AvalancheReport>> {
-  const name = 'avalanche-v5.json';
+  const name = 'avalanche-v6.json';
   if (force) return persistentCache.forceRefresh(name, loadAvalancheReport);
   const minute = 60 * 1000;
   return persistentCache.getOrRefresh(

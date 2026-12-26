@@ -9,6 +9,20 @@ const station = { triplet: '766:UT:SNTL', name: 'Snowbird', elevationFt: 9640, d
 const series = (values: [string, number][]) =>
   json([{ stationTriplet: station.triplet, data: [{ stationElement: { elementCode: 'SNWD' }, values: values.map(([date, value]) => ({ date, value })) }] }]);
 const daily = series([['2026-12-23', 40], ['2026-12-24', 37]]);
+test('a shared station keeps the distance of the resort viewing it', async () => {
+  cache.clear();
+  const copper = resort('copper-mountain').snotel!;
+  const breck = resort('breckenridge').snotel!;
+  assert.equal(copper.triplet, breck.triplet);
+  const readings = await daily().json();
+  readings[0].stationTriplet = copper.triplet;
+  await withFetch([[/duration=DAILY/, json(readings)], [/duration=HOURLY/, json([])]], async (calls) => {
+    assert.equal((await fetchSnotelForStation(breck))?.station.distanceMi, 5.6);
+    assert.equal((await fetchSnotelForStation(copper))?.station.distanceMi, 0.7);
+    assert.equal(calls.length, 2);
+  });
+});
+
 const load = (hourly: () => Response) => {
   cache.clear();
   return withFetch([[/duration=HOURLY/, hourly], [/duration=DAILY/, daily]], () => fetchSnotelForStation(station));

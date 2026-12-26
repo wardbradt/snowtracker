@@ -178,6 +178,12 @@ export class PersistentSwrCache {
     return saved;
   }
 
+  /** Read an optional snapshot without starting a refresh when the upstream budget is in use. */
+  async saved<T>(name: string, maxAgeMs: number): Promise<Snapshot<T> | null> {
+    const current = await this.newest<T>(name);
+    return current && Date.now() - current.updatedAt < maxAgeMs ? current : null;
+  }
+
   /** Always returns the time the data was fetched, so callers can show its real age. */
   async getOrRefresh<T>(
     name: string,

@@ -131,7 +131,7 @@ test('zones that all carry the same name are told apart by the resorts in or nea
   });
   const names = zones.filter((z) => z.feed === 'us').map((z) => z.name);
   assert.match(names[0], /^CAIC zone: .*Vail/);
-  assert.match(names[1], /^CAIC zone: \d+ mi from Telluride$/);
+  assert.match(names[1], /^CAIC zone: \d+ mi from Purgatory$/);
   assert.equal(names[2], 'UAC zone 3');
 });
 

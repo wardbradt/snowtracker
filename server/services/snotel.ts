@@ -315,7 +315,7 @@ export async function fetchSnotelForStation(
   station: SnotelStationRef,
   days = 30
 ): Promise<SnotelData | null> {
-  return cache.getOrSet(`snotel:v4:${station.triplet}:${days}`, 20 * 60 * 1000, async () => {
+  const readings = await cache.getOrSet(`snotel:v4:${station.triplet}:${days}`, 20 * 60 * 1000, async () => {
     const query = `stationTriplets=${encodeURIComponent(station.triplet)}&elements=SNWD,WTEQ,TOBS,PREC`;
     const [daily, hourly] = await Promise.all([
       awdb(
@@ -329,6 +329,8 @@ export async function fetchSnotelForStation(
     // Keep the whole season in seasonHistory and trim the default view.
     return parsed && { ...parsed, history: parsed.history.slice(-days) };
   });
+  // Resorts sharing a station have the same readings but different distances to it.
+  return readings && { ...readings, station };
 }
 
 export async function fetchMultiStationSnapshots(

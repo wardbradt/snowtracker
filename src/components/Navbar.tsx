@@ -49,10 +49,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const term = query.trim().toLowerCase();
   const matchingResorts = searchResorts(query);
-  const showAllMatches = matchingResorts.some(
-    (r) => r.regionLabel.toLowerCase() === term || r.country.toLowerCase() === term
+  const areaMatches = matchingResorts.filter(
+    (r) => [r.state, r.country, r.regionLabel].some((area) => area.toLowerCase() === term)
   );
-  const visibleResorts = showAllMatches ? matchingResorts : matchingResorts.slice(0, 8);
+  const visibleResorts = areaMatches.length ? areaMatches : matchingResorts.slice(0, 8);
 
   useEffect(() => {
     const q = query.trim();

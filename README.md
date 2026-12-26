@@ -10,7 +10,7 @@ An open-data mountain snow forecasting web application built for near feature pa
   - Computes a **Kuchera-inspired dynamic Snow-to-Liquid Ratio (SLR)** based on hourly elevation temperature and wind compaction instead of naive 10:1 ratios.
   - Produces **min–max model ranges**, **model agreement confidence** (`High` / `Medium` / `Low`), **splits by time of day**, and **Powder Quality scores** (*Blower Pow*, *Cold Dry Powder*, *Creamy Powder*, *Dense / Sierra Cement*, *Wind-Affected*, *Wet / Mixed*, *Little New Snow*).
 - **Storm Chase Dashboard**:
-  - 83 ski destinations in North America, Europe and Japan.
+  - [182 ski destinations](docs/resort-coverage.md) in North America, Europe and Japan.
   - **Snow reports** ranks resorts by 24-hour, 48-hour, 72-hour, 7-day or 15-day totals. Current SNOTEL daily estimates use the midnight boundary. Other reports use the app's own blend of Open-Meteo models, in complete windows ending at the most recent local 6 AM. Missing totals display a dash. Season totals remain separate.
   - **Compare** aligns resort-local calendar dates across up to four locations. Choose past or future dates and mid-mountain or estimated summit snow.
   - Region, Pass (`Ikon` / `Epic` / `Indy` / `Independent`), and Favorites filters; sortable by 24h, 5-day, 10-day, SNOTEL base depth, % of normal snowpack, and powder quality. Totals ahead start at the current hour, so snow that already fell today is not counted.
@@ -26,7 +26,7 @@ An open-data mountain snow forecasting web application built for near feature pa
   - **Live USDA NRCS SNOTEL Snowpack**: Real-time automated station Snow Depth, 24h/72h deltas, Snow Water Equivalent (SWE), **% of 30-Year Median Normal**, typical peak/meltout dates, and a 30-day interactive history chart.
   - **Active NOAA NWS Weather Warnings / Advisories** banner for each US resort.
 - **Daily Snow Regional Forecaster Reports**:
-  - Live **NOAA NWS Area Forecast Discussions (AFDs)** from 14 mountain weather offices, parsed into highlighted storm takeaways and structured discussion sections.
+  - Live **NOAA NWS Area Forecast Discussions (AFDs)** from 31 weather offices, parsed into highlighted storm takeaways and structured discussion sections.
 - **Interactive Snow, Animated Radar & Avalanche Map**:
   - Dark MapLibre map plotting all resorts with switchable snowfall/base pins, live animated **RainViewer** radar playback, 3D terrain, and avalanche danger zones.
 - **Avalanche Center Hub**:

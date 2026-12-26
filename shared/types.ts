@@ -6,6 +6,9 @@ export type RegionId =
   | 'pnw'
   | 'southwest'
   | 'northeast'
+  | 'mid-atlantic'
+  | 'midwest'
+  | 'southern-california'
   | 'canada-alaska'
   | 'europe'
   | 'japan';

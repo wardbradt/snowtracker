@@ -20,6 +20,8 @@ const SKI_UTAH_SLUGS: Record<string, string> = {
   solitude: 'solitude',
   'deer-valley': 'deer-valley',
   snowbasin: 'snowbasin',
+  sundance: 'sundance',
+  'brian-head': 'brian-head',
 };
 
 function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -355,7 +357,7 @@ async function withImageTimes(webcams: MountainWebcam[]): Promise<MountainWebcam
 async function fetchNearbyCaltransWebcams(resort: Resort): Promise<MountainWebcam[]> {
   if (resort.region !== 'tahoe-sierra') return [];
   const districts: ('d3' | 'd9' | 'd10')[] =
-    resort.id === 'mammoth' ? ['d9'] : ['d3', 'd10'];
+    resort.id === 'mammoth' || resort.id === 'june-mountain' ? ['d9'] : ['d3', 'd10'];
 
   const lists = await Promise.all(districts.map((d) => fetchCaltransDistrictCams(d).catch(() => [])));
   const all = lists.flat();
