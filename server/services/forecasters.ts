@@ -341,7 +341,11 @@ export function buildApexSynthesis(params: {
         upperHold.next24hRisk === 'Likely Hold'
           ? `wind holds are likely at ${upperHold.zoneName}`
           : `${upperHold.zoneName} faces elevated wind hold risk`
-      } (peak gusts ${upperHold.peakGust24hMph} mph). ${upperHold.clearingWindow}.`
+      } (peak gusts about ${upperHold.peakGust24hMph} mph${
+        upperHold.strongestGust24hMph > upperHold.peakGust24hMph
+          ? `, ${upperHold.strongestGust24hMph} mph in the windiest model`
+          : ''
+      }). ${upperHold.clearingWindow}.`
     );
   } else if (snotel?.currentSnowDepthIn !== null && snotel?.currentSnowDepthIn !== undefined) {
     bullets.push(

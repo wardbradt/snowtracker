@@ -358,24 +358,27 @@ export function computeLiftWindHolds(params: {
   const next24 = hourly.slice(nowIndex, nowIndex + 24);
   const cur = next24[0] ?? hourly[0];
 
-  const classify = (gust: number, threshold: number): 'Low' | 'Elevated' | 'Likely Hold' => {
-    if (gust >= threshold) return 'Likely Hold';
-    if (gust >= threshold * 0.78) return 'Elevated';
+  // Only the likely gust makes a hold likely. One windy model is enough for a warning.
+  const classify = (likely: number, strongest: number, threshold: number): 'Low' | 'Elevated' | 'Likely Hold' => {
+    if (likely >= threshold) return 'Likely Hold';
+    if (strongest >= threshold * 0.78) return 'Elevated';
     return 'Low';
   };
 
   return zones.map((z) => {
     // The models give the same wind for every elevation of a resort, so only the zone scales it.
     const scale = z.elevationScale;
-    const curGust = Math.round(cur.windGustMph * scale);
-    const max24 = Math.round(
-      Math.max(...next24.map((h) => h.windGustMph * scale), curGust)
-    );
+    const riskOf = (h: HourlyForecastPoint) =>
+      classify(Math.round(h.windGustLikelyMph * scale), Math.round(h.windGustMph * scale), z.holdThresholdMph);
+    const peak = (field: 'windGustLikelyMph' | 'windGustMph') =>
+      Math.round(Math.max(...[cur, ...next24].map((h) => h[field] * scale)));
+    const peakGust24hMph = peak('windGustLikelyMph');
+    const strongestGust24hMph = peak('windGustMph');
 
-    const currentRisk = classify(curGust, z.holdThresholdMph);
-    const next24hRisk = classify(max24, z.holdThresholdMph);
+    const currentRisk = riskOf(cur);
+    const next24hRisk = classify(peakGust24hMph, strongestGust24hMph, z.holdThresholdMph);
 
-    const gusty = next24.map((h) => classify(Math.round(h.windGustMph * scale), z.holdThresholdMph) !== 'Low');
+    const gusty = next24.map((h) => riskOf(h) !== 'Low');
     const first = gusty.indexOf(true);
     const calmAgain = gusty.lastIndexOf(true) + 1;
     const clock = (index: number) => {
@@ -397,7 +400,8 @@ export function computeLiftWindHolds(params: {
       lifts: z.lifts,
       currentRisk,
       next24hRisk,
-      peakGust24hMph: max24,
+      peakGust24hMph,
+      strongestGust24hMph,
       holdThresholdMph: z.holdThresholdMph,
       clearingWindow,
     };

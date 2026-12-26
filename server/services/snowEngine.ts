@@ -529,6 +529,8 @@ export function buildApexForecast(params: {
     let precipModelCount = 0;
     let wetModelCount = 0;
     let maxGust = 0;
+    let weightedGust = 0;
+    let gustWeightSum = 0;
     let weightedRawSnow = 0;
 
     for (const m of profileModels) {
@@ -569,8 +571,10 @@ export function buildApexForecast(params: {
         precipModelCount++;
         if (p >= 0.004) wetModelCount++;
       }
-      if (g !== null && g !== undefined && g > maxGust) {
-        maxGust = g;
+      if (g !== null && g !== undefined) {
+        maxGust = Math.max(maxGust, g);
+        weightedGust += g * m.weight;
+        gustWeightSum += m.weight;
       }
 
       if (p != null && t != null && rh != null && w != null) {
@@ -677,6 +681,7 @@ export function buildApexForecast(params: {
       slr: round1(slr),
       windMph: round1(windMph),
       windGustMph: round1(Math.max(windMph, maxGust)),
+      windGustLikelyMph: round1(Math.max(windMph, gustWeightSum > 0 ? (maxGust + weightedGust / gustWeightSum) / 2 : 0)),
       windDirDeg: windDirDeg === null ? null : Math.round(windDirDeg),
       freezingLevelFt,
       snowLevelFt,

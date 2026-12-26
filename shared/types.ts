@@ -107,7 +107,10 @@ export interface HourlyForecastPoint {
   rainIn: number;
   slr: number;
   windMph: number;
+  /** The strongest gust of any model. */
   windGustMph: number;
+  /** Halfway between that and the weighted mean, the closest to measured daily peaks. See docs/auto-improve.md. */
+  windGustLikelyMph: number;
   windDirDeg: number | null;
   freezingLevelFt: number;
   snowLevelFt: number;
@@ -300,6 +303,8 @@ export interface LiftZoneWindHold {
   currentRisk: 'Low' | 'Elevated' | 'Likely Hold';
   next24hRisk: 'Low' | 'Elevated' | 'Likely Hold';
   peakGust24hMph: number;
+  /** The same peak in the windiest model. */
+  strongestGust24hMph: number;
   holdThresholdMph: number;
   clearingWindow: string;
 }

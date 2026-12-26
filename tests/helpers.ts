@@ -51,6 +51,7 @@ export function hours(count: number, patch: Partial<HourlyForecastPoint> = {}): 
     slr: 14,
     windMph: 5,
     windGustMph: 10,
+    windGustLikelyMph: 10,
     windDirDeg: 270,
     freezingLevelFt: 3000,
     snowLevelFt: 2000,

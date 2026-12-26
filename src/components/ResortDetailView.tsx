@@ -1067,7 +1067,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                     <Wind className="w-4 h-4 text-indigo-400" /> Zone-by-Zone Lift Wind Hold Predictor
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Estimated from the strongest gust that any model expects in the next 24 hours, scaled to each zone. Actual gusts are often weaker.
+                    The strongest gust we expect in the next 24 hours, scaled to each zone. “Likely Hold” means it reaches the lift's limit, “Elevated” that at least one model comes close to the limit or above it.
                   </p>
                 </div>
                 <div className="space-y-3">
@@ -1086,7 +1086,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num text-slate-400 pt-1 border-t border-slate-800/70">
-                        <span>24h Peak Gust: <strong className="text-slate-200">{formatWind(z.peakGust24hMph, units)}</strong> (hold ~{formatWind(z.holdThresholdMph, units)})</span>
+                        <span>24h Peak Gust: <strong className="text-slate-200">{formatWind(z.peakGust24hMph, units)}</strong>{z.strongestGust24hMph > z.peakGust24hMph && `, up to ${formatWind(z.strongestGust24hMph, units)}`} (hold ~{formatWind(z.holdThresholdMph, units)})</span>
                         <span className="text-sky-300 font-sans">{z.clearingWindow}</span>
                       </div>
                     </div>
