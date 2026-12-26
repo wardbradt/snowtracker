@@ -35,14 +35,18 @@ Screenshots of the five main screens at 390 px and 1440 px were taken for compar
 
 The five main screens were compared at 390 px and 1440 px, with live data. No sideways overflow and no script errors.
 
-## Production (2026-12-25)
+## Production (2026-12-26)
 
-- wardsnow.com runs revision `snowtracker-00026-zer`, built from commit `f850b6a`. The one before it is `snowtracker-00022-mir`. To go back:
-  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00022-mir=100 --region=us-west1 --project=snowtracker-apex-2026`.
+- wardsnow.com runs revision `snowtracker-00029-raj`, built from commit `7f1b443`. The one before it is `snowtracker-00026-zer`. To go back:
+  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00026-zer=100 --region=us-west1 --project=snowtracker-apex-2026`.
   After that, a new deployment gets no traffic until `--to-latest` is set again.
 - The secret `snowtracker-cron-secret` in Secret Manager is `CRON_SECRET` in the service and the `X-Cron-Secret` header of the scheduler job
   `snowtracker-cache-refresh`. The first run after the switch answered 200, calls without the secret get 401.
 - Checked on the live address: all pages and feeds, the five main screens at 390 and 1440 px without script errors, and the server log.
+- **Known and left:** when saving a file to the bucket times out, `persistentCache.ts` reads nothing from it for a minute. That happens
+  about hourly to large files, probably because Cloud Run slows the server down between requests. A California page first built
+  in that minute has no road cameras, and stays cached like that for up to 15 minutes. Seen on both revisions. A likely fix is to
+  let only failed reads start the pause.
 
 ## Backlog, ranked
 
