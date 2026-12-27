@@ -237,6 +237,10 @@ export interface SnotelDayPoint {
   tempF: number | null;
   /** Precipitation gauge, accumulated since October 1. */
   gaugeIn?: number | null;
+  /** Rain and melted snow of the day, corrected by SNOTEL for snow that the gauge missed. */
+  precipIn?: number | null;
+  lowF?: number | null;
+  highF?: number | null;
 }
 
 export interface SnotelHourPoint {

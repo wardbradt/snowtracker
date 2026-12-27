@@ -29,6 +29,7 @@ function useWeather<T>(data: ResortDetailResponse, kind: 'history' | 'runs', mon
     lon: String(data.resort.lon),
     elevation: String(Math.round(data.queriedElevationFt * 0.3048)),
   });
+  if (kind === 'history') params.set('resort', data.resort.id);
   if (month) params.set('month', month);
   const url = '/api/weather-explorer?' + params;
   const [attempt, setAttempt] = useState(0);
@@ -89,6 +90,33 @@ export function monthFromText(text: string, min: string, max: string): string | 
 
 const MIN_MONTH = '2000-01';
 
+/** Where the days come from, and what is wrong with them. `low` when the model's snowfall is among them. */
+export function historySource(history: Pick<WeatherHistory, 'station'>, dayCount: number): { text: string; low: boolean } {
+  const { station } = history;
+  const modelDays = dayCount - (station?.days.length ?? 0);
+  const runsLow =
+    'its snowfall usually runs low in the mountains. In a check of 41 North American resorts, it came to about half of what they reported.';
+  if (!station || modelDays === dayCount) {
+    const why = !station
+      ? 'No weather station is linked nearby'
+      : station.failed
+      ? `The ${station.name} station could not be reached`
+      : `The ${station.name} station has no readings for these days`;
+    return { text: `${why}, so this is a weather model’s estimate, and ${runsLow}`, low: true };
+  }
+  const estimate =
+    `Snowfall is estimated from the water and snow depth measured at the ${station.name} SNOTEL station, and often runs ` +
+    'somewhat high. Liquid and temperatures are measured there. Gusts and hourly rows are model estimates.';
+  return modelDays
+    ? {
+        text: `${estimate} ${modelDays === 1 ? 'One day has' : `${modelDays} days have`} no station reading and ${
+          modelDays === 1 ? 'shows' : 'show'
+        } the model’s estimate, marked “model”, which usually runs low.`,
+        low: true,
+      }
+    : { text: estimate, low: false };
+}
+
 export function WeatherArchive({ data }: Props) {
   const { units } = useUnits();
   const [month, setMonth] = useState('');
@@ -99,6 +127,8 @@ export function WeatherArchive({ data }: Props) {
   const daily = result?.daily;
   const available = daily?.snowfall_sum.filter((v): v is number => v != null) ?? [];
   const peak = Math.max(0.1, ...available);
+  const station = result?.station?.days.length ? result.station : undefined;
+  const source = result && historySource(result, result.daily.time.length);
   const temp = (v: number | null) => (v == null ? '—' : formatTemp(v, units));
   const wind = (v: number | null) => (v == null ? '—' : formatWind(v, units));
   const water = (v: number | null) => (v == null ? '—' : formatRain(v, units));
@@ -111,8 +141,10 @@ export function WeatherArchive({ data }: Props) {
             Weather history
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Open-Meteo estimates · {formatElevation(data.queriedElevationFt, units)} ·{' '}
-            {result?.timezone ?? 'Local time'}
+            {station
+              ? `${station.name} SNOTEL · ${formatElevation(station.elevationFt, units)}`
+              : `Open-Meteo estimates · ${formatElevation(data.queriedElevationFt, units)}`}{' '}
+            · {result?.timezone ?? 'Local time'}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -167,10 +199,19 @@ export function WeatherArchive({ data }: Props) {
               </div>
             ))}
           </div>
+          {source && (
+            <p
+              className={
+                source.low
+                  ? 'rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200'
+                  : 'text-xs text-slate-400'
+              }
+            >
+              {source.text}
+            </p>
+          )}
           <p className="text-xs text-slate-400">
-            Select a day for hourly weather. Liquid includes rain and melted snow. A dash marks incomplete
-            totals. This is the weather model’s own snowfall. The Snow report uses this app’s snow ratios, so the
-            two can differ.
+            Select a day for hourly weather. Liquid includes rain and melted snow. A dash marks incomplete totals.
           </p>
           <div className="overflow-x-auto">
             <table className={table}>
@@ -203,6 +244,9 @@ export function WeatherArchive({ data }: Props) {
                           >
                             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                             {date}
+                            {station && !station.days.includes(date) && (
+                              <span className="text-[10px] text-amber-200">model</span>
+                            )}
                           </button>
                         </td>
                         <td
@@ -225,6 +269,11 @@ export function WeatherArchive({ data }: Props) {
                       {open && (
                         <tr>
                           <td colSpan={5} className="bg-slate-950">
+                            {station?.days.includes(date) && (
+                              <p className="text-left font-sans text-slate-400 whitespace-normal">
+                                Hourly rows are model estimates, so they don’t add up to the station’s day.
+                              </p>
+                            )}
                             <table className={table}>
                               <thead>
                                 <tr>

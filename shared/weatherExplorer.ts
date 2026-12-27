@@ -16,6 +16,11 @@ export interface WeatherHistory {
     wind_gusts_10m: (number | null)[];
     cloud_cover: (number | null)[];
   };
+  /**
+   * The station near the resort. The daily snow, liquid and temperatures of `days` are its own. Everything else is
+   * the weather model's.
+   */
+  station?: { name: string; elevationFt: number; distanceMi: number; days: string[]; failed?: boolean };
 }
 
 export interface ModelRuns {

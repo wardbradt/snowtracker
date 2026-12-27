@@ -170,6 +170,32 @@ function parseHourlySeries(raw: AwdbStationResponse | undefined): {
   };
 }
 
+/** The readings of each day, oldest first. */
+function dayPoints(raw: AwdbStationResponse): SnotelDayPoint[] {
+  const dateMap = new Map<string, SnotelDayPoint>();
+  const read = (code: string, put: (pt: SnotelDayPoint, v: AwdbValue) => void) => {
+    for (const v of raw.data?.find((d) => d.stationElement.elementCode === code)?.values ?? []) {
+      let pt = dateMap.get(v.date);
+      if (!pt) {
+        pt = { date: v.date, snowDepthIn: null, sweIn: null, medianSweIn: null, tempF: null };
+        dateMap.set(v.date, pt);
+      }
+      put(pt, v);
+    }
+  };
+  read('SNWD', (pt, v) => (pt.snowDepthIn = v.value ?? null));
+  read('WTEQ', (pt, v) => {
+    pt.sweIn = v.value ?? null;
+    pt.medianSweIn = v.median ?? null;
+  });
+  read('TOBS', (pt, v) => (pt.tempF = v.value ?? null));
+  read('PREC', (pt, v) => (pt.gaugeIn = v.value ?? null));
+  read('PRCPSA', (pt, v) => (pt.precipIn = v.value ?? null));
+  read('TMIN', (pt, v) => (pt.lowF = v.value ?? null));
+  read('TMAX', (pt, v) => (pt.highF = v.value ?? null));
+  return Array.from(dateMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 function parseStationData(
   station: SnotelStationRef,
   dailyRaw: AwdbStationResponse | undefined,
@@ -177,33 +203,8 @@ function parseStationData(
 ): SnotelData | null {
   if (!dailyRaw?.data || dailyRaw.data.length === 0) return null;
 
-  const snwdSeries = dailyRaw.data.find((d) => d.stationElement.elementCode === 'SNWD');
   const wteqSeries = dailyRaw.data.find((d) => d.stationElement.elementCode === 'WTEQ');
-  const precSeries = dailyRaw.data.find((d) => d.stationElement.elementCode === 'PREC');
-  const tobsSeries = dailyRaw.data.find((d) => d.stationElement.elementCode === 'TOBS');
-
-  const dateMap = new Map<string, SnotelDayPoint>();
-  const ensure = (date: string): SnotelDayPoint => {
-    let pt = dateMap.get(date);
-    if (!pt) {
-      pt = { date, snowDepthIn: null, sweIn: null, medianSweIn: null, tempF: null };
-      dateMap.set(date, pt);
-    }
-    return pt;
-  };
-
-  for (const v of snwdSeries?.values ?? []) ensure(v.date).snowDepthIn = v.value ?? null;
-  for (const v of wteqSeries?.values ?? []) {
-    const pt = ensure(v.date);
-    pt.sweIn = v.value ?? null;
-    pt.medianSweIn = v.median ?? null;
-  }
-  for (const v of tobsSeries?.values ?? []) ensure(v.date).tempF = v.value ?? null;
-  for (const v of precSeries?.values ?? []) ensure(v.date).gaugeIn = v.value ?? null;
-
-  const history = Array.from(dateMap.values()).sort((a, b) =>
-    a.date.localeCompare(b.date)
-  );
+  const history = dayPoints(dailyRaw);
 
   const latestWithDepth = [...history].reverse().find((h) => h.snowDepthIn !== null);
   const latestWithSwe = [...history].reverse().find((h) => h.sweIn !== null);
@@ -331,6 +332,82 @@ export async function fetchSnotelForStation(
   });
   // Resorts sharing a station have the same readings but different distances to it.
   return readings && { ...readings, station };
+}
+
+export interface StationDay {
+  snowIn: number;
+  liquidIn: number | null;
+  lowF: number | null;
+  highF: number | null;
+}
+
+/** Above this the app's snow ratio is zero: what falls is rain. */
+const RAIN_F = 34.5;
+/** Fresh snow is rarely lighter than this many inches per inch of water. */
+const LIGHTEST_SNOW = 20;
+
+/**
+ * Past days at a station, by date. Snowfall is the same estimate as in the snow reports, within what the other sensors
+ * allow. In records since 2000 there are days when the snowpack soaked up rain (121" at Alpental on 2009-01-06) or the
+ * depth sensor came back from a failure (91" at Vail on 2008-04-11).
+ */
+export function stationDays(history: SnotelDayPoint[]): Map<string, StationDay> {
+  const estimates = computeSnotelDailyNewSnowMap(history);
+  const days = new Map<string, StationDay>();
+  history.forEach((cur, i) => {
+    const estimate = estimates.get(nextDate(cur.date));
+    if (estimate === undefined) return;
+    const prev = history[i - 1];
+
+    const inRange = (f: number | null | undefined) => (f != null && f >= -50 && f <= 100 ? f : null);
+    let lowF = inRange(cur.lowF);
+    let highF = inRange(cur.highF);
+    if (lowF !== null && highF !== null && lowF > highF) lowF = highF = null;
+    const meanF = lowF !== null && highF !== null ? (lowF + highF) / 2 : cur.tempF;
+    const rain = meanF !== null && meanF >= RAIN_F && (cur.tempF ?? meanF) >= RAIN_F;
+
+    const pillow = cur.sweIn !== null && prev.sweIn !== null ? Math.max(0, cur.sweIn - prev.sweIn) : null;
+    // The gauge starts again from zero on October 1.
+    const gauge =
+      cur.gaugeIn == null || prev.gaugeIn == null
+        ? null
+        : Math.max(0, cur.date.endsWith('-10-01') ? cur.gaugeIn : cur.gaugeIn - prev.gaugeIn);
+    // Wind keeps snow out of the gauge, so the pillow may gain more, but not many times as much.
+    const water =
+      pillow === null ? gauge : gauge === null ? pillow : Math.max(gauge, Math.min(pillow, 2 * gauge + 0.5));
+    const byWater = water === null ? Infinity : (water + 0.1) * LIGHTEST_SNOW;
+    // In a day, fresh snow settles by up to about half and the snow below it by up to about 15%.
+    const byDepth =
+      cur.snowDepthIn === null || prev.snowDepthIn === null || (cur.snowDepthIn === 0 && (cur.sweIn ?? 0) >= 1)
+        ? Infinity
+        : 2 * Math.max(0, cur.snowDepthIn - prev.snowDepthIn) + 0.15 * prev.snowDepthIn + 2;
+
+    days.set(cur.date, {
+      snowIn: rain ? 0 : round1(Math.min(estimate, byWater, byDepth)),
+      liquidIn: cur.precipIn ?? gauge,
+      lowF,
+      highF,
+    });
+  });
+  return days;
+}
+
+/** Past days at a station from `first` to `last`. Throws when SNOTEL cannot be reached. */
+export function fetchStationDays(
+  station: SnotelStationRef,
+  first: string,
+  last: string
+): Promise<Map<string, StationDay>> {
+  return cache.getOrSet(`snotel:days:${station.triplet}:${first}:${last}`, 30 * 60 * 1000, async () => {
+    // The first day needs the reading at the end of the day before.
+    const before = new Date(Date.parse(first) - 86_400_000).toISOString().slice(0, 10);
+    const [raw] = await awdb(
+      `stationTriplets=${encodeURIComponent(station.triplet)}&elements=SNWD,WTEQ,TOBS,PREC,PRCPSA,TMIN,TMAX` +
+        `&duration=DAILY&beginDate=${before}&endDate=${last}`,
+      12000
+    );
+    return raw ? stationDays(dayPoints(raw)) : new Map<string, StationDay>();
+  });
 }
 
 export async function fetchMultiStationSnapshots(

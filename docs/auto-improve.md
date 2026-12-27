@@ -855,6 +855,15 @@ Found while reading
 - **Rate limits in production** (`f850b6a`). Ten new resort pages at once plus a list refresh made Open-Meteo answer 429 on a test instance. The app paused for a
   minute and said so. A page costs about 11 calls of the limit (10 before) and a usual list refresh about 290 (480 before). The server now logs the reason.
 
+- **History showed about half of the real snowfall (2026-12-27).** It used the weather model's own snowfall. From October 1, 2024 to
+  January 18, 2025, that came to 47% (median) of what 41 resorts reported, and to 30% of the snow measured at Alta over ten months
+  (61" instead of 229" in March 2023). At the 58 resorts with a station within 10 miles, History now shows the station's days. For the same
+  dates, the median of 25 stations is 1.04 times the reported total (0.69 to 2.33), and Alta comes to 1.25 times. All other places say
+  that the model runs low.
+  - The estimate is the one of the snow reports, but limited by gauge, depth and temperature. Since 2000 it had days such as 121" at Alpental
+    (rain soaked up by the snowpack) and 91" at Vail (a depth sensor back from 0). The limits are only used in History. On 2026-12-27
+    they made its 15-day total up to 8.6" lower than the snow report at six stations. Tests: `tests/explorer.test.ts`.
+
 ## Decisions
 
 - A resort outside every avalanche zone shows the nearest one within 35 km, labeled with its distance. This
@@ -905,6 +914,9 @@ Found while reading
 - **Use hourly data for the resort list too.** The list turns daily means into snow and is 0.05" a day worse than
   resort pages, mostly near freezing in the Pacific Northwest. Needs four more variables for 83 resorts per
   refresh, so it costs more Open-Meteo quota.
+- **Lower the snow ratio of station snowfall, and use the limits of History in the snow reports and season totals.** Alta's 2024-25 season comes
+  to 690" with the station's water (48.9") against 537.5" measured from 47.9", so the ratio is too high there. Test it against measured
+  totals of more places first.
 - **Raise summit totals.** Station pairs gain about 30% snow per 1,000 ft on cold days, the app adds 14%. Resort
   measurements at mid-mountain and summit would be needed to set it.
 - **Look map pins up in every loaded Alpine region.** The app loads bulletins for 90 Euregio and 149 Swiss regions but keeps only

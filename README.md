@@ -17,7 +17,7 @@ An open-data mountain snow forecasting web application built for near feature pa
   - **Custom Backcountry / Any Peak Search**: Search any global peak or town via Open-Meteo Geocoding for an instant elevation-adjusted APEX forecast.
   - **Configurable Powder Alerts**: Persisted favorites + customizable 48h and 5-day storm alert thresholds. They are checked while the app is open. There is no push server.
 - **Resort Detail View**
-  - **History** displays daily weather and expandable hourly rows for the past 15 complete days or a completed month since January 2000. These are modeled estimates from [Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api).
+  - **History** displays daily weather and expandable hourly rows for the past 15 complete days or a completed month since January 2000. At the 58 resorts with a SNOTEL station within 10 miles, daily snow, liquid and temperatures come from the station. Elsewhere they are modeled estimates from [Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api), whose snowfall usually runs low, and the page says so. Gusts and hourly rows are always modeled.
   - **Compare models** shows 12-hour, daily and selected storm totals for snowfall or liquid precipitation. [Previous forecast data](https://open-meteo.com/en/docs/previous-runs-api) compares additional 24- and 48-hour lead times. Model coverage varies. Incomplete periods are marked with a dash.
   - **Hourly** covers the remaining hours of the 10-day forecast. Liquid equivalent includes rain and melted snow.
   - **Base / Mid-Mountain / Summit** elevation switcher that re-queries forecasts at exact mountain elevations.
