@@ -35,16 +35,20 @@ Screenshots of the five main screens at 390 px and 1440 px were taken for compar
 
 The five main screens were compared at 390 px and 1440 px, with live data. No sideways overflow and no script errors.
 
-## Production (2026-12-26)
+## Production (2026-12-27)
 
-- wardsnow.com runs revision `snowtracker-00031-mok`, built from commit `badd18b`. To restore the previous revision, run
-  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00029-raj=100 --region=us-west1 --project=snowtracker-apex-2026`.
+- wardsnow.com runs revision `snowtracker-00039-qeg`: commit `6293a1f` plus light mode. **Light mode is not committed.** It is only in the worktree
+  `.claude/worktrees/light-mode`. A deployment from this branch alone would remove it from the site. To restore the previous revision, run
+  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00027-zl4=100 --region=us-west1 --project=snowtracker-apex-2026`.
   After that, a new deployment gets no traffic until `--to-latest` is set again.
 - The secret `snowtracker-cron-secret` in Secret Manager is `CRON_SECRET` in the service and the `X-Cron-Secret` header of the scheduler job
   `snowtracker-cache-refresh`, which runs every 30 minutes.
-- Verified the [expanded catalog](resort-coverage.md) on wardsnow.com. All 182 locations returned five-day forecasts and
-  15-day history totals. Copper Mountain and Keystone returned hourly forecasts and their respective station details.
-  The map page served the new bundle. The release passed 212 tests and the TypeScript check.
+- Checked on wardsnow.com: 70 of 182 resorts show their own morning report, all have complete totals, and 58 show station depth. Jackson Hole's
+  page was compared in light and dark mode at 375 px. The combined build passed 236 tests and the TypeScript check.
+- **Before giving a revision traffic, check that `/api/leaderboard` has station depths** (`snotelDepthIn`, 58 resorts). Some server instances cannot
+  connect to USDA for hours. On this day two of three new instances could not, and their resorts showed model estimates. Deploying the same image again
+  gives another instance.
+- Open one uncached resort page at a time when checking. Eight at once made Open-Meteo refuse requests, and the live site paused for a minute.
 - **Known and left:** when saving a file to the bucket times out, `persistentCache.ts` reads nothing from it for a minute. That happens
   about hourly to large files, probably because Cloud Run slows the server down between requests. A California page first built
   in that minute has no road cameras, and stays cached like that for up to 15 minutes. Seen on both revisions. A likely fix is to
