@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ResortDetailResponse, ResortLeaderboardItem } from '../../shared/types.ts';
+import { isNearResort } from '../../shared/stations.ts';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { describeReportTime } from '../utils/reportTime.ts';
 import { formatSnow, formatTemp, formatWind } from '../utils/weather.ts';
@@ -13,14 +14,17 @@ export function ReportSummary({ data }: { data: ResortDetailResponse }) {
   if (!report) return null;
   const { current, liveReport, totals } = data;
   const filed = liveReport && describeReportTime(liveReport.updatedAt, data.localTimeIso);
+  const reportedDays = data.timeline.past15.filter((d) => d.reported).length;
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold text-white">Snow report</h2>
         <span className="text-xs text-slate-400">
-          {report.source === 'SNOTEL'
-            ? data.snotel?.station.name + ' · SNOTEL estimate'
-            : 'Open-Meteo estimate'}{' '}
+          {report.source === 'Reported'
+            ? 'Reported by the resort'
+            : report.source === 'SNOTEL'
+              ? data.snotel?.station.name + ' · SNOTEL estimate'
+              : 'Open-Meteo estimate'}{' '}
           · Through {data.timeline.last24hTimestamp} local
         </span>
       </div>
@@ -34,12 +38,23 @@ export function ReportSummary({ data }: { data: ResortDetailResponse }) {
           </div>
         ))}
       </div>
+      {reportedDays > 0 && reportedDays < 15 && (
+        <p className="text-xs mb-2 text-slate-400">
+          The resort's own reports cover {reportedDays} of these 15 days. The others are{' '}
+          {data.snotel && isNearResort(data.snotel.station)
+            ? `SNOTEL estimates from ${data.snotel.station.name}`
+            : 'model estimates'}
+          .
+        </p>
+      )}
       {liveReport?.isOfficial && (
         <p className={`text-xs mb-2 ${filed?.isOld ? 'text-amber-300' : 'text-emerald-300'}`}>
-          {liveReport.source} · Resort 24h {formatSnow(liveReport.snow24hIn, units)} · Base{' '}
-          {formatSnow(liveReport.baseDepthIn, units)}
-          {liveReport.baseDepthMaxIn ? `–${formatSnow(liveReport.baseDepthMaxIn, units)}` : ''} · Season{' '}
-          {formatSnow(liveReport.seasonTotalIn, units)}
+          {liveReport.source} · Resort 24h {formatSnow(liveReport.snow24hIn, units)}
+          {liveReport.baseDepthIn !== null && ` · Base ${formatSnow(liveReport.baseDepthIn, units)}`}
+          {liveReport.baseDepthIn !== null && liveReport.baseDepthMaxIn
+            ? `–${formatSnow(liveReport.baseDepthMaxIn, units)}`
+            : ''}
+          {liveReport.seasonTotalIn !== null && ` · Season ${formatSnow(liveReport.seasonTotalIn, units)}`}
           {filed && ` · ${filed.label}${filed.isOld ? ' (more than a day old)' : ''}`}
         </p>
       )}
@@ -68,8 +83,9 @@ export function ReportTable({
   return (
     <section className="bg-slate-900/80 rounded-2xl border border-slate-800 overflow-hidden">
       <p className="p-4 text-xs text-slate-400">
-        Sort recent snowfall by selecting a period. Estimates end at local midnight for SNOTEL or 6 AM for
-        weather models. Season uses station data only.
+        Sort recent snowfall by selecting a period. “Reported” is the resort's own morning report, with
+        estimates for days it did not cover. Estimates end at local midnight for SNOTEL or 6 AM for weather
+        models. Season uses station data only.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-right text-xs whitespace-nowrap [&_td]:p-3 [&_th]:p-3">

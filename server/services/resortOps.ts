@@ -6,10 +6,16 @@ import type {
   SnowTimeline30d,
 } from '../../shared/types.ts';
 import { atMost, cache } from './cache.ts';
-import { decodeEntities } from './entities.ts';
 import { persistentCache } from './persistentCache.ts';
-
-const HEADERS = { 'User-Agent': 'WardSnow/1.0 (open-data snow forecast)' };
+import {
+  fetchOwnReport,
+  HEADERS,
+  oneLine,
+  parseFloatOrNull,
+  parseIntOrNull,
+  statusFromCounts,
+  type OwnReport,
+} from './resortReports.ts';
 
 const SKI_UTAH_SLUGS: Record<string, string> = {
   alta: 'alta',
@@ -34,26 +40,6 @@ function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number):
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
-
-function parseIntOrNull(val: unknown): number | null {
-  if (val === null || val === undefined || val === '') return null;
-  const n = Number(String(val).replace(/[^0-9.-]/g, ''));
-  return Number.isFinite(n) ? Math.round(n) : null;
-}
-
-function parseFloatOrNull(val: unknown): number | null {
-  if (val === null || val === undefined || val === '') return null;
-  const n = Number(String(val).replace(/[^0-9.-]/g, ''));
-  return Number.isFinite(n) ? Math.round(n * 10) / 10 : null;
-}
-
-/** Neither feed documents its own status, so only the counts decide. */
-function statusFromCounts(trailsOpen: number | null, liftsOpen: number | null): LiveResortReport['operatingStatus'] {
-  if ((trailsOpen ?? 0) > 0 || (liftsOpen ?? 0) > 0) return 'Open';
-  return trailsOpen === null && liftsOpen === null ? 'Unknown' : 'Closed';
-}
-
-const oneLine = (text: string) => decodeEntities(text).replace(/\s+/g, ' ').trim();
 
 async function fetchSkiUtahReportAndCams(
   resortId: string
@@ -376,6 +362,40 @@ async function fetchNearbyCaltransWebcams(resort: Resort): Promise<MountainWebca
     }));
 }
 
+/**
+ * What the resort itself reports, or null when no source has it. Never rejects. Its own website comes first:
+ * SnoCountry can be a day behind it.
+ */
+export async function fetchOfficialReport(
+  resort: Resort
+): Promise<{ report: LiveResortReport | null; earlier?: OwnReport['earlier']; webcams: MountainWebcam[] }> {
+  const [skiUtah, own] = await Promise.all([
+    fetchSkiUtahReportAndCams(resort.id).catch(() => ({ report: null, webcams: [] })),
+    fetchOwnReport(resort).catch((err) => {
+      console.warn(`Report of ${resort.id} failed:`, err instanceof Error ? err.message : err);
+      return null;
+    }),
+  ]);
+  if (own) return { ...own, webcams: skiUtah.webcams };
+  const snoCountry = await fetchSnoCountryReport(resort).catch(() => null);
+  // Merge official SkiUtah + SnoCountry if both exist (e.g., Alta has both!)
+  const report =
+    skiUtah.report && snoCountry
+      ? {
+          ...skiUtah.report,
+          liftsOpen: skiUtah.report.liftsOpen ?? snoCountry.liftsOpen,
+          liftsTotal: skiUtah.report.liftsTotal ?? snoCountry.liftsTotal,
+          trailsOpen: skiUtah.report.trailsOpen ?? snoCountry.trailsOpen,
+          trailsTotal: skiUtah.report.trailsTotal ?? snoCountry.trailsTotal,
+          acresOpen: snoCountry.acresOpen,
+          acresTotal: snoCountry.acresTotal,
+          openPct: skiUtah.report.openPct ?? snoCountry.openPct,
+          surfaceCondition: snoCountry.surfaceCondition,
+        }
+      : (skiUtah.report ?? snoCountry);
+  return { report, webcams: skiUtah.webcams };
+}
+
 export async function fetchLiveResortOpsAndWebcams(params: {
   resort: Resort;
   snotel: SnotelData | null;
@@ -383,39 +403,21 @@ export async function fetchLiveResortOpsAndWebcams(params: {
 }): Promise<{ liveReport: LiveResortReport; webcams: MountainWebcam[] }> {
   const { resort, snotel, timeline } = params;
 
-  const [skiUtah, snoCountry, caltransCams] = await Promise.all([
+  const [official, caltransCams] = await Promise.all([
     // Without a resort report the page falls back to an estimate that is labeled as one.
-    fetchSkiUtahReportAndCams(resort.id).catch(() => ({ report: null, webcams: [] })),
-    fetchSnoCountryReport(resort).catch(() => null),
+    fetchOfficialReport(resort),
     fetchNearbyCaltransWebcams(resort),
   ]);
 
-  const webcams = await withImageTimes([...skiUtah.webcams, ...caltransCams].slice(0, 6));
+  const webcams = await withImageTimes([...official.webcams, ...caltransCams].slice(0, 6));
 
-  // Merge official SkiUtah + SnoCountry if both exist (e.g., Alta has both!)
-  let officialReport = skiUtah.report ?? snoCountry;
-  if (skiUtah.report && snoCountry) {
-    officialReport = {
-      ...skiUtah.report,
-      liftsOpen: skiUtah.report.liftsOpen ?? snoCountry.liftsOpen,
-      liftsTotal: skiUtah.report.liftsTotal ?? snoCountry.liftsTotal,
-      trailsOpen: skiUtah.report.trailsOpen ?? snoCountry.trailsOpen,
-      trailsTotal: skiUtah.report.trailsTotal ?? snoCountry.trailsTotal,
-      acresOpen: snoCountry.acresOpen,
-      acresTotal: snoCountry.acresTotal,
-      openPct: skiUtah.report.openPct ?? snoCountry.openPct,
-      surfaceCondition: snoCountry.surfaceCondition,
-    };
-  }
-
-  if (officialReport) {
-    return { liveReport: officialReport, webcams };
+  if (official.report) {
+    return { liveReport: official.report, webcams };
   }
 
   // Transparent OpenSnow-style "Estimated / SNOTEL" fallback report
-  const isSnotel = timeline.report.source === 'SNOTEL';
   const estimatedReport: LiveResortReport = {
-    source: isSnotel ? 'SNOTEL' : 'Modeled',
+    source: timeline.report.source,
     isOfficial: false,
     operatingStatus: 'Unknown',
     updatedAt: timeline.last24hTimestamp,

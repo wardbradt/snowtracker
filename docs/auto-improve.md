@@ -863,6 +863,23 @@ Found while reading
   - The estimate is the one of the snow reports, but limited by gauge, depth and temperature. Since 2000 it had days such as 121" at Alpental
     (rain soaked up by the snowpack) and 91" at Vail (a depth sensor back from 0). The limits are only used in History. On 2026-12-27
     they made its 15-day total up to 8.6" lower than the snow report at six stations. Tests: `tests/explorer.test.ts`.
+- **The snow report ignored what resorts report (2026-12-27).** The owner compared Jackson Hole with OpenSnow: 4" against 1.5" in 24 hours. The
+  resort's own page says 4" and 12" in 48 hours. The app's figure was right for its station, Phillips Bench, 6.4 miles away, which got less snow.
+  Morning reports now supply the days they cover in the bars, totals, list, map and alerts, labeled "Reported". They are saved in
+  `reported-snow-v1.json`, because a report covers two days only. Reports filed after 11 AM are left out: several resorts get zeros
+  filled in then. On this day 20 of 32 reports were usable. Jackson Hole's report comes from the undocumented file behind its
+  own page. When that fails, the station estimate returns. History still shows the station, by name.
+- **The same for 61 more resorts (2026-12-27).** `resortReports.ts` reads the resorts' own websites: one reader for each shared system
+  (mtnfeed 16 resorts, Boyne 9, Powdr 4, Resorts of the Canadian Rockies 4, Aspen 4) and a table of text patterns for 24 pages. With Ski Utah
+  and SnoCountry about 80 of 132 US and Canadian resorts have a report. On this day 75 had days saved and 71 set the headline, up from 19.
+  - Checked against what the feeds and pages said that morning. Copper's and SilverStar's 7-day totals equal their own (12" and 36 cm).
+  - These sources are undocumented and can change at any time. A page that no longer matches is an error in the log ("Report of … failed")
+    and the estimate returns. A report without its own date, or older than 14 days, is never used.
+  - Powdr's 24 hours are counted back from now, so its older reports say 0. The app adds up the new snow of each report instead.
+  - A report "updated" before 3 AM is left out: a lift that changes after midnight moves the time, not the figures.
+  - Not read: Vail Resorts, Whiteface and Gore refuse programs. mtnfeed's newer address needs the resorts' own token. Telluride's "last updated" is the
+    time the page was opened. The rest have no date, no 24-hour figure, or fill the page in with scripts. Mont-Sainte-Anne's file is from March 2022.
+  - The scheduled refresh collects the reports every 30 minutes, so that no morning is missed. Tests: `tests/resort-reports.test.ts`.
 
 ## Decisions
 
@@ -932,6 +949,8 @@ Found while reading
 
 ## Questions and actions for the owner
 
+- **SnoCountry key.** Without `SNOCOUNTRY_API_KEY` the app uses the public sample key, which returns about three resorts per state. About 80 of 132
+  resorts in the US and Canada have an official report, most from their own websites. A key would add others, such as Vail's resorts and Telluride.
 - **Link previews.** `server/linkPreview.ts`, its test and two lines in `server/index.ts` were live since 2026-12-24 but not committed. I committed
   them unchanged (`6564155`), because the next deployment would have removed them.
 - **Page titles.** `server/linkPreview.ts` gives each page its title in the first answer, but the app does not change the title when

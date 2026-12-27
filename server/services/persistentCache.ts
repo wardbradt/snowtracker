@@ -57,6 +57,8 @@ async function readPersistent<T>(objectName: string): Promise<Envelope<T> | null
         headers: { Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(4000),
       });
+      // A file that is there but could not be read must not be replaced by one made without it.
+      if (!res.ok && res.status !== 404) pauseStorage();
       if (!res.ok) return null;
       return (await res.json()) as Envelope<T>;
     } catch {
@@ -176,6 +178,11 @@ export class PersistentSwrCache {
     if (!saved || saved.data === undefined || (mem && mem.updatedAt >= saved.updatedAt)) return mem;
     this.mem.set(name, saved);
     return saved;
+  }
+
+  /** The saved copy, even when this instance has a newer one. For files that collect data over time. */
+  async stored<T>(name: string): Promise<T | null> {
+    return ((await this.store.read(name))?.data as T | undefined) ?? null;
   }
 
   /** Read an optional snapshot without starting a refresh when the upstream budget is in use. */

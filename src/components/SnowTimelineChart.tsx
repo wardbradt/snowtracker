@@ -410,6 +410,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 </strong>
               </>
             )}
+            {selectedDay.reported && <span className="font-sans text-slate-400"> · resort report</span>}
           </span>
         </div>
       )}
@@ -508,7 +509,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                 </div>
                 <div className="inline-flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-medium text-slate-300">
                   <span className="underline decoration-slate-500 underline-offset-2">
-                    {last24hIn == null ? 'Unavailable' : last24hSource === 'SNOTEL' ? 'SNOTEL' : 'Estimated'}
+                    {last24hIn == null ? 'Unavailable' : last24hSource === 'Modeled' ? 'Estimated' : last24hSource}
                   </span>
                   <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-300" />
                 </div>

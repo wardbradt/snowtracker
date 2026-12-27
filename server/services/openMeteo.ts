@@ -13,6 +13,7 @@ import type {
   Resort,
   ResortDetailResponse,
   ResortLeaderboardItem,
+  SnowReport,
   SnowTimeline30d,
   SnowTimelineDay,
   WeatherModelId,
@@ -58,6 +59,7 @@ import {
 } from './mountainOps.ts';
 import { fetchRoadAccessForResort } from './roads.ts';
 import { fetchLiveResortOpsAndWebcams } from './resortOps.ts';
+import { fetchReportedSnow, type ReportedSnow } from './reportedSnow.ts';
 
 const FT_TO_M = 0.3048;
 const M_TO_FT = 3.28084;
@@ -544,6 +546,7 @@ export function buildTimeline30d(params: {
   apexDaily?: DailyForecastPoint[];
   ensembleMeanByDate?: Map<string, number>;
   snotelDailyNewSnow?: Map<string, number>;
+  reportedSnow?: ReportedSnow;
   reportHourly?: OpenMeteoResponse['hourly'];
   localTimeIso: string;
   todayLeftShare: number | null;
@@ -556,6 +559,7 @@ export function buildTimeline30d(params: {
     apexDaily = [],
     ensembleMeanByDate,
     snotelDailyNewSnow,
+    reportedSnow,
     reportHourly,
     localTimeIso,
     todayLeftShare,
@@ -608,20 +612,28 @@ export function buildTimeline30d(params: {
       : 1.15;
 
   // Past 15 days: anchor to compaction-free SNOTEL SWE daily snowfall when available!
-  const past15: SnowTimelineDay[] = [];
-  for (let offset = -15; offset < 0; offset++) {
+  // One day more than is shown, for totals that end a day early.
+  const pastDays: SnowTimelineDay[] = [];
+  for (let offset = -16; offset < 0; offset++) {
     const date = addDays(todayStr, offset);
+    const byResort = reportedSnow?.days[date];
+    if (byResort) {
+      const { snowIn, summitSnowIn = round1(snowIn * summitMult) } = byResort;
+      pastDays.push({ date, snowIn, summitSnowIn: Math.max(snowIn, summitSnowIn), reported: true });
+      continue;
+    }
     const snotelVal = snotelDailyNewSnow?.get(addDays(date, 1));
-    past15.push(
+    pastDays.push(
       snotelVal !== undefined
         ? { date, snowIn: snotelVal, summitSnowIn: round1(snotelVal * summitMult) }
         : modeledDay(date)
     );
   }
+  const past15 = pastDays.slice(-15);
 
   // The same blend as the bars of past days. The models' raw snowfall alone is about a third lower.
   const reportDays = Array.from({ length: 17 }, (_, i) => addDays(todayStr, i - 16));
-  const report = buildSnowReport(
+  const estimate = buildSnowReport(
     localTimeIso,
     reportHourly && {
       time: reportHourly.time,
@@ -633,6 +645,19 @@ export function buildTimeline30d(params: {
     },
     snotelDailyNewSnow
   );
+  // Once the resort reported a day, the totals add up the same days as the bars. Between midnight and the next
+  // report the last one stays, unless the station already has the new day.
+  const ended = pastDays[15].reported || estimate.cutoff.startsWith(todayStr) ? pastDays : pastDays.slice(0, 15);
+  const lastDay = ended[ended.length - 1];
+  const lastDays = (n: number) => sumDays(ended.slice(-n).map((d) => d.snowIn), n);
+  const dayAfter = addDays(lastDay.date, 1);
+  const report: SnowReport = !pastDays.some((d) => d.reported)
+    ? estimate
+    : {
+        cutoff: lastDay.reported ? reportedSnow!.filedAt : `${dayAfter}T00:00`,
+        source: lastDay.reported ? 'Reported' : snotelDailyNewSnow?.has(dayAfter) ? 'SNOTEL' : 'Modeled',
+        totals: { 1: lastDays(1), 2: lastDays(2), 3: lastDays(3), 7: lastDays(7), 15: lastDays(15) },
+      };
 
   // Next 15 days:
   // - Days 1-10: Regional High-Res + Global Multi-Model (APEX Blend)
@@ -745,7 +770,7 @@ export async function fetchResortDetail(
       ...(resort.secondarySnotels ?? []),
     ];
 
-    const [weatherRes, extendedRes, ensembleRes, station, multiStations] =
+    const [weatherRes, extendedRes, ensembleRes, station, multiStations, reportedSnow] =
       await Promise.all([
         fetchOpenMeteo(hourlyUrl),
         fetchOpenMeteo(extendedUrl, 8000, 8000).catch(() => null),
@@ -754,6 +779,7 @@ export async function fetchResortDetail(
         allStations.length > 1
           ? atMost(8000, fetchMultiStationSnapshots(allStations), onLate).catch(() => [])
           : [],
+        resort.isCustom ? null : atMost(6000, fetchReportedSnow(), onLate).catch(() => null),
       ]);
 
     if (!weatherRes.ok) {
@@ -816,6 +842,7 @@ export async function fetchResortDetail(
       apexDaily: dailyPoints,
       ensembleMeanByDate: rawEnsAnalytics.meanByDate,
       snotelDailyNewSnow,
+      reportedSnow: reportedSnow?.[resort.id],
       reportHourly: extendedPayload?.hourly,
       localTimeIso,
       todayLeftShare,
@@ -1161,7 +1188,8 @@ type ListForecast = Omit<ResortLeaderboardItem, 'activeAlertCount' | 'topAlertEv
  * stations for the past days where a resort has one.
  */
 async function computeLeaderboardLive({ data: forecasts, updatedAt }: Snapshot<ListWeather>): Promise<ListForecast[]> {
-  const [snotelSummaries, { past, ensembles }] = await Promise.all([
+  const [reportedSnow, snotelSummaries, { past, ensembles }] = await Promise.all([
+    atMost(6000, fetchReportedSnow()).catch(() => null),
     fetchAllSnotelSummaries().catch((err) => {
       console.warn('SNOTEL summaries failed:', err instanceof Error ? err.message : err);
       return new Map<string, SnotelSummaryMapEntry>();
@@ -1198,6 +1226,7 @@ async function computeLeaderboardLive({ data: forecasts, updatedAt }: Snapshot<L
       extendedDaily: payload.daily,
       ensembleMeanByDate: parseEnsembleMeanByDate(ensembles[resort.id]),
       snotelDailyNewSnow: snotelEntry?.dailyNewSnowByDate,
+      reportedSnow: reportedSnow?.[resort.id],
       reportHourly: payload.hourly,
       localTimeIso,
       todayLeftShare,
@@ -1340,6 +1369,8 @@ export async function refreshAllSnapshots(): Promise<{
   dailySnowCount: number;
   avalancheCount: number;
 }> {
+  // First, because the list uses them. A morning without a refresh would be missing from the past days.
+  await atMost(20_000, fetchReportedSnow(true)).catch(() => null);
   const [lb, ds, avy] = await Promise.all([
     fetchLeaderboard(true),
     fetchDailySnowReports(true),

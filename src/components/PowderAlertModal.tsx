@@ -73,7 +73,7 @@ export function evaluateResortAlert(
   const report = item.timeline.report;
   const recent = report?.totals[1];
   if (config.minReportInches && recent != null && recent >= config.minReportInches) {
-    add('report', `${report.source} 24h report ${formatSnow(recent, units)}`);
+    add('report', `${report.source === 'Reported' ? 'Resort' : report.source} 24h report ${formatSnow(recent, units)}`);
   }
   if (item.snow48hIn !== null && item.snow48hIn >= rule.min48hInches) {
     add('48h', `48h ≥ ${formatSnowInt(rule.min48hInches, units)}`);

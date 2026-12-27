@@ -11,7 +11,7 @@ An open-data mountain snow forecasting web application built for near feature pa
   - Produces **min–max model ranges**, **model agreement confidence** (`High` / `Medium` / `Low`), **splits by time of day**, and **Powder Quality scores** (*Blower Pow*, *Cold Dry Powder*, *Creamy Powder*, *Dense / Sierra Cement*, *Wind-Affected*, *Wet / Mixed*, *Little New Snow*).
 - **Storm Chase Dashboard**:
   - [182 ski destinations](docs/resort-coverage.md) in North America, Europe and Japan.
-  - **Snow reports** ranks resorts by 24-hour, 48-hour, 72-hour, 7-day or 15-day totals. Current SNOTEL daily estimates use the midnight boundary. Other reports use the app's own blend of Open-Meteo models, in complete windows ending at the most recent local 6 AM. Missing totals display a dash. Season totals remain separate.
+  - **Snow reports** ranks resorts by 24-hour, 48-hour, 72-hour, 7-day or 15-day totals. Where the resort files its own morning report, that report supplies the days it covers, and the app keeps those days. Current SNOTEL daily estimates use the midnight boundary. Other reports use the app's own blend of Open-Meteo models, in complete windows ending at the most recent local 6 AM. Missing totals display a dash. Season totals remain separate.
   - **Compare** aligns resort-local calendar dates across up to four locations. Choose past or future dates and mid-mountain or estimated summit snow.
   - Region, Pass (`Ikon` / `Epic` / `Indy` / `Independent`), and Favorites filters; sortable by 24h, 5-day, 10-day, SNOTEL base depth, % of normal snowpack, and powder quality. Totals ahead start at the current hour, so snow that already fell today is not counted.
   - **Custom Backcountry / Any Peak Search**: Search any global peak or town via Open-Meteo Geocoding for an instant elevation-adjusted APEX forecast.
@@ -38,6 +38,7 @@ An open-data mountain snow forecasting web application built for near feature pa
 | :--- | :--- |
 | Multi-model mountain weather & geocoding | [Open-Meteo API](https://open-meteo.com/) |
 | Mountain snowpack depth, SWE & % normal | [USDA NRCS AWDB / SNOTEL REST API](https://wcc.sc.egov.usda.gov/awdbRestApi/swagger-ui.html) |
+| Resort snow reports, lifts & trails | The websites of 62 resorts (listed in `server/services/resortReports.ts`), [Ski Utah](https://www.skiutah.com/) and [SnoCountry](https://www.snocountry.com/) |
 | Daily Snow discussions & winter alerts | [NOAA National Weather Service API](https://www.weather.gov/documentation/services-web-api) |
 | US avalanche danger & polygons | [Avalanche.org / National Avalanche Center Public API](https://avalanche.org/) |
 | Canadian avalanche danger | [Avalanche Canada](https://avalanche.ca/) |
@@ -71,4 +72,4 @@ npm start
 | `CRON_SECRET` | For scheduled refreshes | `/api/cron/refresh` only runs when the `X-Cron-Secret` header matches it. Without it the endpoint answers 503 and pages refresh on demand instead. |
 | `GCS_CACHE_BUCKET` | No | Shares saved forecasts between server instances. |
 | `SNOW_CACHE_DIR` | No | Folder for saved forecasts without a bucket. Default: `.cache`. |
-| `SNOCOUNTRY_API_KEY` | No | Resort reports beyond the first three resorts of each state. |
+| `SNOCOUNTRY_API_KEY` | No | SnoCountry reports beyond the first three resorts of each state, for resorts whose own website is not read. |

@@ -402,11 +402,14 @@ export interface SnowTimelineDay {
   date: string; // YYYY-MM-DD
   snowIn: number | null; // Mid-mountain snowfall, null when no source has data for the day
   summitSnowIn: number | null; // Summit snowfall (elevation-adjusted)
+  /** Measured by the resort itself. Other past days are estimates from a station or the models. */
+  reported?: boolean;
 }
 
 export interface SnowReport {
   cutoff: string;
-  source: 'SNOTEL' | 'Modeled';
+  /** Where the last 24 hours come from. */
+  source: 'Reported' | 'SNOTEL' | 'Modeled';
   totals: Record<1 | 2 | 3 | 7 | 15, number | null>;
 }
 
@@ -417,7 +420,7 @@ export interface SnowTimeline30d {
   /** How much of today's snow falls after the current hour, from 0 to 1. Totals ahead count only that. */
   todayLeftShare: number | null;
   last24hIn: number | null;
-  last24hSource: 'SNOTEL' | 'Modeled';
+  last24hSource: SnowReport['source'];
   last24hTimestamp: string;
   midElevationFt: number;
   summitElevationFt: number;
@@ -467,7 +470,8 @@ export interface MountainWebcam {
 }
 
 export interface LiveResortReport {
-  source: 'SkiUtah' | 'SnoCountry' | 'SNOTEL' | 'Modeled';
+  /** 'SkiUtah', 'SnoCountry', the resort's name when it is from its own website, or how an estimate was made. */
+  source: string;
   isOfficial: boolean;
   operatingStatus: 'Open' | 'Closed' | 'Unknown';
   /** ISO time. Without a zone it is the resort's own local time. Estimates use a plain label. */
@@ -475,6 +479,9 @@ export interface LiveResortReport {
   overnightIn: number | null;
   snow24hIn: number | null;
   snow48hIn: number | null;
+  /** When the resort measures the summit separately. The figures above are then for mid-mountain. */
+  summit24hIn?: number | null;
+  summit48hIn?: number | null;
   baseDepthIn: number | null;
   /** The deepest reading, when the resort reports a range. */
   baseDepthMaxIn?: number | null;

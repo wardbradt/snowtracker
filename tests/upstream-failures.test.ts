@@ -108,6 +108,35 @@ test('a resort does not get the report of a mountain with a similar name, and a 
   assert.deepEqual([alyeska.isOfficial, alyeska.baseDepthIn, alyeska.baseDepthMaxIn], [true, 18, 104]);
 });
 
+test('Jackson Hole reports its own snow at mid-mountain and the summit', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-27T18:00:00Z') });
+  const inches = (value: string) => ({ unit: 'INCH', value });
+  const body = {
+    lastModified: '2026-12-27T06:07:00.000-07:00',
+    snow: {
+      detail: 'More falling as I type.',
+      midMountain: { newSnowLast24H: inches('4'), newSnowLast48H: inches('12'), newSnowSinceLiftsClosed: inches('4'), totalSnowDepth: inches('39'), seasonTotalSnow: inches('100') },
+      tramSummit: { newSnowLast24H: inches('4'), newSnowLast48H: inches('16'), totalSnowDepth: inches('63') },
+    },
+    liftStatus: { openLifts: 13, totalLifts: 13 },
+    trailStatus: { openTrails: 108, totalTrails: 140 },
+  };
+  const report = (answer: () => Response) => {
+    cache.clear();
+    return withFetch([[/jacksonhole/, answer], [/./, down]], async () => {
+      const timeline = { report: { source: 'SNOTEL', totals: {} } } as never;
+      return (await fetchLiveResortOpsAndWebcams({ resort: resort('jackson-hole'), snotel: null, timeline })).liveReport;
+    });
+  };
+  const r = await report(json(body));
+  assert.deepEqual(
+    [r.isOfficial, r.updatedAt, r.snow24hIn, r.snow48hIn, r.summit24hIn, r.summit48hIn, r.baseDepthIn, r.baseDepthMaxIn, r.liftsOpen, r.openPct],
+    [true, '2026-12-27T06:07:00', 4, 12, 4, 16, 39, 63, 13, 77]
+  );
+  assert.equal((await report(down)).isOfficial, false);
+  assert.equal((await report(json({ snow: {} }))).isOfficial, false);
+});
+
 test('a report more than a day old is marked, in either kind of time', () => {
   const now = Date.parse('2026-12-24T22:00:00Z');
   const local = '2026-12-24T15:00';
