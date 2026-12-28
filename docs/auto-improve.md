@@ -37,14 +37,14 @@ The five main screens were compared at 390 px and 1440 px, with live data. No si
 
 ## Production (2026-12-28)
 
-- wardsnow.com runs revision `snowtracker-00041-cut`: commit `f5594a7` plus light mode. **Light mode is still not committed.** It is only in the worktree
+- wardsnow.com runs revision `snowtracker-00043-fug`: commit `85501e9` plus light mode. **Light mode is still not committed.** It is only in the worktree
   `.claude/worktrees/light-mode`. A deployment from this branch alone would remove it from the site. To restore the previous revision, run
-  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00039-qeg=100 --region=us-west1 --project=snowtracker-apex-2026`.
+  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00041-cut=100 --region=us-west1 --project=snowtracker-apex-2026`.
   After that, a new deployment gets no traffic until `--to-latest` is set again.
-- Checked on `snowtracker-00041-cut` before routing traffic (canary) and on `wardsnow.com`: 182 resorts, 58 station depths (`snotelDepthIn`), 73 official morning reports, all 5d/15d totals complete, Snowbird detail matched leaderboard (`14.0"` vs `13.9"` 5d), and light-mode assets (`index-BCPiOxEg.js`, `index-BE9YQQLF.css`) served. Combined build passed 242 tests and `tsc --noEmit`.
+- Checked on `snowtracker-00043-fug` before routing traffic (canary) and on `wardsnow.com`: 183 resorts, 59 station depths (`snotelDepthIn`), 73 official morning reports, all 5d/15d/past-15d totals complete, Yellowstone Club detail matched leaderboard (`2.2"` 5d, Lone Mountain SNOTEL 2.4 mi, GNFAC Northern Madison Range, `TFX`, link-preview title verified), and light-mode assets (`index-C3iftCZm.js`, `index-BE9YQQLF.css`) served. Combined build passed 242 tests and `tsc --noEmit`.
 - The secret `snowtracker-cron-secret` in Secret Manager is `CRON_SECRET` in the service and the `X-Cron-Secret` header of the scheduler job
   `snowtracker-cache-refresh`, which runs every 30 minutes.
-- **Before giving a revision traffic, check that `/api/leaderboard` has station depths** (`snotelDepthIn`, 58 resorts). Some server instances cannot
+- **Before giving a revision traffic, check that `/api/leaderboard` has station depths** (`snotelDepthIn`, 59 resorts). Some server instances cannot
   connect to USDA for hours. On Dec 27 two of three new instances could not, and their resorts showed model estimates. Deploying the same image again
   gives another instance.
 - Open one uncached resort page at a time when checking. Eight at once made Open-Meteo refuse requests, and the live site paused for a minute.
