@@ -28,6 +28,7 @@ import {
   buildApexForecast,
   computeConfidence,
   computeDynamicSLR,
+  computeModelSnowIn,
   computePowderQuality,
   computeSnowFraction,
   computeWetBulbF,
@@ -37,6 +38,8 @@ import {
   getModelsForProfile,
   isHighResRegionalModel,
   modelRange,
+  orographicMultiplier,
+  projectHourlySnowAtHour,
   round1,
   type ModelProfile,
 } from './snowEngine.ts';
@@ -267,19 +270,19 @@ interface DailyBlend {
 const DAILY_BLEND_MODELS: Record<ModelProfile, { id: WeatherModelId; weight: number }[]> = {
   europe: [
     { id: 'meteoswiss_icon_seamless', weight: 0.36 },
-    { id: 'ecmwf_ifs025', weight: 0.28 },
+    { id: 'ecmwf_ifs', weight: 0.28 },
     { id: 'icon_seamless', weight: 0.22 },
     { id: 'gfs_seamless', weight: 0.14 },
   ],
   japan: [
     { id: 'jma_seamless', weight: 0.45 },
-    { id: 'ecmwf_ifs025', weight: 0.32 },
+    { id: 'ecmwf_ifs', weight: 0.32 },
     { id: 'gfs_seamless', weight: 0.23 },
   ],
   'north-america': [
-    { id: 'ncep_nbm_conus', weight: 0.50 },
-    { id: 'ecmwf_ifs025', weight: 0.28 },
-    { id: 'gfs_seamless', weight: 0.22 },
+    { id: 'ncep_nbm_conus', weight: 0.40 },
+    { id: 'ecmwf_ifs', weight: 0.35 },
+    { id: 'ecmwf_aifs025_single', weight: 0.25 },
   ],
 };
 
@@ -305,14 +308,15 @@ export function extractDailySnowBlend(
   daily: OpenMeteoDailyExtendedResponse['daily'],
   idx: number,
   elevationDeltaFt: number,
-  profile: ModelProfile
+  profile: ModelProfile,
+  modelsOverride?: { id: string; weight: number }[]
 ): DailyBlend | null {
   if (!daily || idx < 0) return null;
-  const models = DAILY_BLEND_MODELS[profile];
+  const models = modelsOverride ?? DAILY_BLEND_MODELS[profile];
 
   const deltaKft = elevationDeltaFt / 1000;
   const tempShiftF = -deltaKft * 3.3;
-  const orographicMult = Math.max(0.85, Math.min(1.20, 1 + deltaKft * 0.08));
+  const orographicMult = orographicMultiplier(elevationDeltaFt);
 
   let sum = 0;
   let wSum = 0;
@@ -368,31 +372,52 @@ export function extractDailySnowBlend(
         sf !== null && sf !== undefined
           ? Math.max(0, sf * orographicMult * stillSnow)
           : meanSnow;
-      // Rain by day and frost by night average out to snow. Measured in the Northeast and the western US,
-      // see docs/backtest.md, so it is not used elsewhere.
-      const slrSnow =
-        profile === 'north-america' && tMax + tempShiftF > MIXED_DAY_HIGH_F
-          ? Math.min(
-              meanSnow,
-              Math.max(nativeSnow, 0.5 * adjPrecip * snowPerInchOverRange(tMin + tempShiftF, tMax + tempShiftF, windProxy))
-            )
-          : meanSnow;
-      const frac = meanSnow > 0 ? meanFrac * (slrSnow / meanSnow) : meanFrac;
+      // Rain by day and frost by night average out to snow. At the queried elevation, Open-Meteo's
+      // 7:1 snowfall for non-NBM models already encodes the model's frozen-water fraction, so we
+      // recover that directly instead of diluting with 7:1 or relying on the daily mean alone.
+      // When elevation-shifted or when snowfall is missing, keep the wet-bulb shift + NA mixed-day cap.
+      let blended: number;
+      let frac = meanFrac;
+      const isNbm = m.id === 'ncep_nbm_conus';
+      const atQueriedElev = Math.abs(deltaKft) < 0.001;
 
-      // Trust NOAA NBM 2.5km native snowfall heavily (85%), high-res Alpine/Japan regional
-      // models at 65% native + 35% wet-bulb SLR, and coarse global models at 45% native + 55% SLR.
-      const blended =
-        m.id === 'ncep_nbm_conus'
-          ? Math.max(0, nativeSnow * 0.85 + slrSnow * 0.15)
-          : isHighResRegionalModel(m.id)
-          ? adjPrecip > 0.01
-            ? Math.max(0, nativeSnow * 0.65 + slrSnow * 0.35)
-            : 0
-          : adjPrecip > 0.01
-          ? Math.max(0, slrSnow * 0.55 + nativeSnow * 0.45)
-          : 0;
+      if (isNbm) {
+        const slrSnow =
+          profile === 'north-america' && tMax + tempShiftF > MIXED_DAY_HIGH_F
+            ? Math.min(
+                meanSnow,
+                Math.max(nativeSnow, 0.5 * adjPrecip * snowPerInchOverRange(tMin + tempShiftF, tMax + tempShiftF, windProxy))
+              )
+            : meanSnow;
+        frac = meanSnow > 0 ? meanFrac * (slrSnow / meanSnow) : meanFrac;
+        blended = Math.max(0, nativeSnow * 0.85 + slrSnow * 0.15);
+      } else if (atQueriedElev && sf !== null && sf !== undefined) {
+        const res = computeModelSnowIn({
+          modelId: m.id,
+          precipIn: adjPrecip,
+          wetBulbF: wetBulb,
+          windMph: windProxy,
+          nativeSnowIn: sf,
+          minPrecipIn: 0.01,
+        });
+        blended = res.snowIn;
+        frac = res.snowFrac;
+      } else {
+        const slrSnow =
+          profile === 'north-america' && tMax + tempShiftF > MIXED_DAY_HIGH_F
+            ? Math.min(
+                meanSnow,
+                Math.max(
+                  sf !== null && sf !== undefined ? nativeSnow : 0,
+                  0.5 * adjPrecip * snowPerInchOverRange(tMin + tempShiftF, tMax + tempShiftF, windProxy)
+                )
+              )
+            : meanSnow;
+        frac = meanSnow > 0 ? meanFrac * (slrSnow / meanSnow) : meanFrac;
+        blended = adjPrecip > 0.01 ? Math.max(0, slrSnow) : 0;
+      }
 
-      if (m.id === 'ncep_nbm_conus' || isHighResRegionalModel(m.id)) {
+      if (isNbm || isHighResRegionalModel(m.id as WeatherModelId)) {
         nbmSnow = nbmSnow === null ? round1(blended) : round1((nbmSnow + blended) / 2);
       } else {
         globalSum += blended;
@@ -408,7 +433,7 @@ export function extractDailySnowBlend(
       tempW += m.weight;
     } else if (sf !== null && sf !== undefined) {
       const v = Math.max(0, sf * orographicMult);
-      if (m.id === 'ncep_nbm_conus' || isHighResRegionalModel(m.id)) {
+      if (m.id === 'ncep_nbm_conus' || isHighResRegionalModel(m.id as WeatherModelId)) {
         nbmSnow = nbmSnow === null ? round1(v) : round1((nbmSnow + v) / 2);
       } else {
         globalSum += v;
@@ -544,6 +569,8 @@ export function buildTimeline30d(params: {
   queriedElevationFt: number;
   extendedDaily: OpenMeteoDailyExtendedResponse['daily'];
   apexDaily?: DailyForecastPoint[];
+  projectedMidByDate?: Map<string, number>;
+  projectedSummitByDate?: Map<string, number>;
   ensembleMeanByDate?: Map<string, number>;
   snotelDailyNewSnow?: Map<string, number>;
   reportedSnow?: ReportedSnow;
@@ -557,6 +584,8 @@ export function buildTimeline30d(params: {
     queriedElevationFt,
     extendedDaily,
     apexDaily = [],
+    projectedMidByDate,
+    projectedSummitByDate,
     ensembleMeanByDate,
     snotelDailyNewSnow,
     reportedSnow,
@@ -669,9 +698,12 @@ export function buildTimeline30d(params: {
     if (ensRaw !== undefined) {
       const ensCalibrated = round1(ensRaw * localOrographicFactor);
       const deterministic = blendOn(date, midDeltaFromQueried)?.blended;
-      // 75% ensemble mean + 25% deterministic keeps storm signals while removing phantom spikes
+      // Ramp ensemble share smoothly across days 11–15 when deterministic runs are still present.
+      const ensWeight = [0.50, 0.65, 0.75, 0.75, 0.75][offset - 10] ?? 0.75;
       const midSnow =
-        deterministic === undefined ? ensCalibrated : round1(ensCalibrated * 0.75 + deterministic * 0.25);
+        deterministic === undefined
+          ? ensCalibrated
+          : round1(ensCalibrated * ensWeight + deterministic * (1 - ensWeight));
       next15.push({ date, snowIn: midSnow, summitSnowIn: round1(midSnow * summitMult) });
       continue;
     }
@@ -684,13 +716,18 @@ export function buildTimeline30d(params: {
     const midSnow =
       Math.abs(midDeltaFromQueried) < 100
         ? apexPt.snowIn
-        : blendOn(date, midDeltaFromQueried)?.blended ?? null;
+        : projectedMidByDate?.get(date) ?? blendOn(date, midDeltaFromQueried)?.blended ?? null;
     if (Math.abs(summitDeltaFromQueried) < 100) {
       // The forecast is for the summit, so it stands, and the estimate for lower down gives way.
       next15.push({ date, snowIn: midSnow === null ? null : Math.min(midSnow, apexPt.snowIn), summitSnowIn: apexPt.snowIn });
       continue;
     }
-    // Scaled like the elevation cards. The day's mean temperature alone turns rain ahead of a cold front into snow.
+    const projectedSummit = projectedSummitByDate?.get(date);
+    if (projectedSummit !== undefined) {
+      next15.push({ date, snowIn: midSnow, summitSnowIn: Math.max(midSnow ?? 0, projectedSummit) });
+      continue;
+    }
+    // Fallback to the daily blend ratio when hourly projection is unavailable.
     const atMid = blendOn(date, midDeltaFromQueried)?.blended;
     const atSummit = blendOn(date, summitDeltaFromQueried)?.blended;
     if (midSnow === null || atMid === undefined || atSummit === undefined) {
@@ -723,19 +760,19 @@ export async function fetchResortDetail(
 ): Promise<ResortDetailResponse> {
   const queriedElevationFt = getElevationForBand(resort, elevationBand);
   const elevM = Math.round(queriedElevationFt * FT_TO_M);
+  const forecastPoint = resort.mountainPoint ?? resort;
   const profile = getModelProfileForLocation(resort);
   const modelsParam = getModelsParamForProfile(profile);
   const extendedModelsParam = dailyBlendModelsParam(profile);
   // The answer contains the name, and for a pin the visitor chose it.
-  const cacheKey = `resort-detail:v20:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${resort.lat.toFixed(3)},${resort.lon.toFixed(3)}:${elevM}`;
+  const cacheKey = `resort-detail:v21:${resort.isCustom ? `${resort.name}|${resort.state}:` : ''}${resort.id}:${elevationBand}:${forecastPoint.lat.toFixed(3)},${forecastPoint.lon.toFixed(3)}:${elevM}`;
 
   // Alerts and roads change quickly and have their own short limits on old answers. They are not part
   // of the cached page, which is served for up to two more hours when the forecast cannot be refreshed.
-  const alertsAt = resort.mountainPoint ?? resort;
   const nwsRequest =
     // Map pins are always labeled US, so NWS itself says whether it covers them.
     resort.country === 'US' || resort.isCustom
-      ? atMost(8000, fetchNwsAlertsForPoint(alertsAt.lat, alertsAt.lon)).catch(() => ({ status: 'failed' as const, alerts: [] }))
+      ? atMost(8000, fetchNwsAlertsForPoint(forecastPoint.lat, forecastPoint.lon)).catch(() => ({ status: 'failed' as const, alerts: [] }))
       : { status: 'not-covered' as const, alerts: [] };
 
   // A page with a part missing is asked for again soon instead of being kept for 15 minutes.
@@ -747,7 +784,7 @@ export async function fetchResortDetail(
   const page = await cache.getOrSet(cacheKey, ttlMs, async () => {
     const hourlyUrl =
       `https://api.open-meteo.com/v1/forecast` +
-      `?latitude=${resort.lat}&longitude=${resort.lon}&elevation=${elevM}` +
+      `?latitude=${forecastPoint.lat}&longitude=${forecastPoint.lon}&elevation=${elevM}` +
       `&hourly=temperature_2m,precipitation,precipitation_probability,snowfall,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height,cloud_cover,relative_humidity_2m,weather_code` +
       `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch` +
       // Yesterday is included so an overnight total is complete when it is read after midnight.
@@ -755,14 +792,14 @@ export async function fetchResortDetail(
 
     const extendedUrl =
       `https://api.open-meteo.com/v1/forecast` +
-      `?latitude=${resort.lat}&longitude=${resort.lon}&elevation=${elevM}` +
+      `?latitude=${forecastPoint.lat}&longitude=${forecastPoint.lon}&elevation=${elevM}` +
       `&daily=snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_speed_10m_max` +
       `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch` +
       `&timezone=auto&hourly=snowfall&past_hours=408&forecast_hours=72&past_days=16&forecast_days=15&models=${extendedModelsParam}`;
 
     const ensembleUrl =
       `https://ensemble-api.open-meteo.com/v1/ensemble` +
-      `?latitude=${resort.lat}&longitude=${resort.lon}&elevation=${elevM}` +
+      `?latitude=${forecastPoint.lat}&longitude=${forecastPoint.lon}&elevation=${elevM}` +
       `&daily=snowfall_sum&precipitation_unit=inch&timezone=auto&forecast_days=15&models=ecmwf_ifs025,gfs_seamless`;
 
     const allStations = [
@@ -835,11 +872,41 @@ export async function fetchResortDetail(
         ? Math.max(0.85, Math.min(2.0, apex10dSum / ens10dRawSum))
         : 1.1;
 
+    // Project the hourly forecast to other elevations for days 1–10 so frontal rain/snow
+    // transitions are captured hour by hour instead of through a daily mean temperature.
+    const apexDateSet = new Set(dailyPoints.map((d) => d.date));
+    const projectDailyMap = (deltaFt: number): Map<string, number> => {
+      const sums = new Map<string, number>();
+      for (const h of hourlyPoints) {
+        const d = h.time.slice(0, 10);
+        if (!apexDateSet.has(d)) continue;
+        sums.set(d, (sums.get(d) ?? 0) + projectHourlySnowAtHour(h, deltaFt));
+      }
+      const out = new Map<string, number>();
+      for (const [d, v] of sums) out.set(d, round1(v));
+      return out;
+    };
+    const projectedAheadSum = (deltaFt: number, days: number): number | null => {
+      if (dailyPoints.length < days) return null;
+      const dates = new Set(dailyPoints.slice(0, days).map((d) => d.date));
+      let sum = 0;
+      for (let i = nowIdx + 1; i < hourlyPoints.length; i++) {
+        if (dates.has(hourlyPoints[i].time.slice(0, 10))) {
+          sum += projectHourlySnowAtHour(hourlyPoints[i], deltaFt);
+        }
+      }
+      return round1(sum);
+    };
+    const projectedMidByDate = projectDailyMap(resort.midElevationFt - queriedElevationFt);
+    const projectedSummitByDate = projectDailyMap(resort.summitElevationFt - queriedElevationFt);
+
     const timeline = buildTimeline30d({
       resort,
       queriedElevationFt,
       extendedDaily: extendedPayload?.daily,
       apexDaily: dailyPoints,
+      projectedMidByDate,
+      projectedSummitByDate,
       ensembleMeanByDate: rawEnsAnalytics.meanByDate,
       snotelDailyNewSnow,
       reportedSnow: reportedSnow?.[resort.id],
@@ -894,21 +961,34 @@ export async function fetchResortDetail(
     ): ElevationBandSummary => {
       const deltaFt = elevFt - queriedElevationFt;
       const tempNowF = round1(currentPt.tempF - (deltaFt / 1000) * 3.3);
-      const scaled = (total: number | null, days: number): number | null => {
-        if (b === elevationBand || total === null) return total;
-        const here = dailyBlendSum(0, 0, days);
-        const there = dailyBlendSum(deltaFt, 0, days);
-        if (here === null || there === null) return null;
-        // Daily values are rounded to 0.1", so a ratio to very little snow turned 1" here into 25" higher up.
-        const scaledTotal = round1(here >= 1 ? (total * there) / here : Math.max(0, total + there - here));
-        // Near freezing the base can have almost no snow, which leaves nothing to scale.
-        return elevationBand === 'base' ? Math.max(scaledTotal, there) : scaledTotal;
-      };
-      // Each period is scaled by itself, and a longer one cannot have less snow.
+      // Each period is projected independently, and a longer one cannot have less snow.
       const atLeast = (total: number | null, shorter: number | null) =>
         total === null ? null : Math.max(total, shorter ?? 0);
-      const snow5dIn = scaled(next5dIn, 5);
-      const snow10dIn = atLeast(scaled(next10dIn, 10), snow5dIn);
+      if (b === elevationBand) {
+        return {
+          band: b,
+          label,
+          elevationFt: elevFt,
+          tempNowF,
+          wetBulbNowF: computeWetBulbF(tempNowF, currentPt.humidityPct),
+          snow5dIn: next5dIn,
+          snow10dIn: atLeast(next10dIn, next5dIn),
+          snow15dIn: atLeast(next15dIn, next10dIn ?? next5dIn),
+        };
+      }
+      const snow5dIn = next5dIn === null ? null : projectedAheadSum(deltaFt, 5);
+      const snow10dIn = atLeast(next10dIn === null ? null : projectedAheadSum(deltaFt, 10), snow5dIn);
+      let snow15dIn: number | null = null;
+      if (snow10dIn !== null && sum11to15 !== null) {
+        const hereLate = dailyBlendSum(0, 10, 15);
+        const thereLate = dailyBlendSum(deltaFt, 10, 15);
+        if (hereLate !== null && thereLate !== null) {
+          const scaledLate =
+            hereLate >= 1 ? (sum11to15 * thereLate) / hereLate : Math.max(0, sum11to15 + thereLate - hereLate);
+          const late = elevationBand === 'base' ? Math.max(scaledLate, thereLate) : scaledLate;
+          snow15dIn = atLeast(round1(snow10dIn + late), snow10dIn);
+        }
+      }
       return {
         band: b,
         label,
@@ -917,7 +997,7 @@ export async function fetchResortDetail(
         wetBulbNowF: computeWetBulbF(tempNowF, currentPt.humidityPct),
         snow5dIn,
         snow10dIn,
-        snow15dIn: atLeast(scaled(next15dIn, 15), snow10dIn ?? snow5dIn),
+        snow15dIn,
       };
     };
 
@@ -1086,8 +1166,8 @@ async function fetchForResorts<T extends { daily?: unknown }>(
       if (Object.keys(out).length > 0) await new Promise((r) => setTimeout(r, 300));
       const resorts = all.slice(i, i + RESORTS_PER_REQUEST);
       const url =
-        `${api}?latitude=${resorts.map((r) => r.lat).join(',')}` +
-        `&longitude=${resorts.map((r) => r.lon).join(',')}` +
+        `${api}?latitude=${resorts.map((r) => (r.mountainPoint ?? r).lat).join(',')}` +
+        `&longitude=${resorts.map((r) => (r.mountainPoint ?? r).lon).join(',')}` +
         `&elevation=${resorts.map((r) => Math.round(r.midElevationFt * FT_TO_M)).join(',')}` +
         `&timezone=auto&${query(profile)}`;
       const res = await fetchOpenMeteo(url, 15000, 40000);
@@ -1156,7 +1236,7 @@ async function listSupplements(forecastAt: number) {
     canRefresh = false;
     return persistentCache.forceRefresh(key, load).then((s) => s.data, () => saved?.data);
   }
-  const past = await optional('leaderboard-past-v3.json', fetchPastSnow);
+  const past = await optional('leaderboard-past-v4.json', fetchPastSnow);
   const inNorthAmerica = (r: Resort) => getModelProfileForLocation(r) === 'north-america';
   const america = await optional('leaderboard-gefs-na-v1.json', () => fetchEnsembles(RESORTS.filter(inNorthAmerica)));
   const abroad = await optional('leaderboard-gefs-intl-v1.json', () => fetchEnsembles(RESORTS.filter((r) => !inNorthAmerica(r))));
@@ -1344,7 +1424,7 @@ export async function fetchLeaderboard(wait = false): Promise<Snapshot<ResortLea
   const { freshMs } = LEADERBOARD_LIMITS;
   const [weather, alertsByResort] = await Promise.all([
     persistentCache.getOrRefresh(
-      'leaderboard-weather-v1.json',
+      'leaderboard-weather-v2.json',
       wait ? { freshMs, maxStaleMs: freshMs, maxFallbackMs: freshMs } : LEADERBOARD_LIMITS,
       fetchListWeather
     ),
@@ -1364,6 +1444,70 @@ export async function fetchLeaderboard(wait = false): Promise<Snapshot<ResortLea
   return { updatedAt: weather.updatedAt, data };
 }
 
+export interface ArchivedForecastCycle {
+  /** UTC 12-hour cycle key, e.g. `2026-12-28T12Z`. */
+  cycle: string;
+  updatedAt: number;
+  /** Resort id -> next 7 daily dates and compact `[precipIn, snowIn]` tuples per model. */
+  resorts: Record<string, { dates: string[]; models: Record<string, [number | null, number | null][]> }>;
+}
+
+const ARCHIVE_FILE = 'forecast-archive-v1.json';
+const ARCHIVE_MAX_CYCLES = 14;
+const ARCHIVE_DAYS = 7;
+
+export function utcCycleKey(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const hour = d.getUTCHours() < 12 ? '00' : '12';
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${hour}Z`;
+}
+
+/**
+ * Records a compact snapshot of the current leaderboard forecast once per 12-hour UTC cycle
+ * (keeping the newest 14 cycles) for verification and future site-level bias correction.
+ */
+export async function archiveForecastSnapshot(weather: Snapshot<ListWeather>): Promise<boolean> {
+  const cycle = utcCycleKey(weather.updatedAt);
+  const existing = (await persistentCache.stored<ArchivedForecastCycle[]>(ARCHIVE_FILE)) ?? [];
+  if (existing.some((c) => c.cycle === cycle)) return false;
+
+  const resorts: ArchivedForecastCycle['resorts'] = {};
+  for (const [id, payload] of Object.entries(weather.data)) {
+    const daily = payload?.daily;
+    if (!daily?.time?.length) continue;
+    const todayLocal = new Date(weather.updatedAt + (payload.utc_offset_seconds ?? 0) * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const start = Math.max(0, daily.time.indexOf(todayLocal));
+    const dates = daily.time.slice(start, start + ARCHIVE_DAYS);
+    if (dates.length === 0) continue;
+    const models: Record<string, [number | null, number | null][]> = {};
+    for (const key of Object.keys(daily)) {
+      if (!key.startsWith('precipitation_sum_')) continue;
+      const modelId = key.slice('precipitation_sum_'.length);
+      const prArr = daily[key] as (number | null)[];
+      const sfArr = daily[`snowfall_sum_${modelId}`] as (number | null)[] | undefined;
+      models[modelId] = dates.map((_, k) => {
+        const p = prArr[start + k];
+        const s = sfArr?.[start + k];
+        return [
+          p === null || p === undefined ? null : Math.round(p * 100) / 100,
+          s === null || s === undefined ? null : round1(s),
+        ];
+      });
+    }
+    resorts[id] = { dates, models };
+  }
+  if (Object.keys(resorts).length === 0) return false;
+
+  const next = [...existing.filter((c) => c.cycle !== cycle), { cycle, updatedAt: weather.updatedAt, resorts }]
+    .sort((a, b) => a.cycle.localeCompare(b.cycle))
+    .slice(-ARCHIVE_MAX_CYCLES);
+  await persistentCache.forceRefresh(ARCHIVE_FILE, async () => next);
+  return true;
+}
+
 export async function refreshAllSnapshots(): Promise<{
   leaderboardCount: number;
   dailySnowCount: number;
@@ -1376,6 +1520,11 @@ export async function refreshAllSnapshots(): Promise<{
     fetchDailySnowReports(true),
     fetchAvalancheReport(true),
   ]);
+  // Archive once per 12h cycle without blocking or failing the refresh.
+  persistentCache
+    .saved<ListWeather>('leaderboard-weather-v2.json', 24 * HOUR)
+    .then((w) => (w ? archiveForecastSnapshot(w) : false))
+    .catch((err) => console.warn('Forecast archive failed:', err instanceof Error ? err.message : err));
   return {
     leaderboardCount: lb.data.length,
     dailySnowCount: ds.data.length,

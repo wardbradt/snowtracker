@@ -651,7 +651,7 @@ export const App: React.FC = () => {
             <strong className="text-slate-300">WardSnow APEX</strong> — Global Multi-Model Snow Forecasts · 82-Member Ensembles · Backcountry Pins
           </div>
           <div className="text-[11px] sm:text-xs">
-            Open Data: Open-Meteo (NBM · ICON-CH · AROME · JMA · Euro) · NOAA/NWS · USDA SNOTEL · Avalanche.org &amp; EAWS · RainViewer
+            Open Data: Open-Meteo (NBM · Euro 9km · AIFS · ICON-CH · AROME · JMA) · NOAA/NWS · USDA SNOTEL · Avalanche.org &amp; EAWS · RainViewer
             <div>
               Resort locations from <a className="underline" href="https://openskistats.org/ski-areas/">OpenSkiStats</a>
               {' '}via <a className="underline" href="https://openskimap.org/">OpenSkiMap</a> and{' '}

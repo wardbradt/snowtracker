@@ -36,7 +36,8 @@ export type ElevationBand = 'base' | 'mid' | 'summit';
 
 export type WeatherModelId =
   | 'ncep_nbm_conus'
-  | 'ecmwf_ifs025'
+  | 'ecmwf_ifs'
+  | 'ecmwf_aifs025_single'
   | 'gfs_seamless'
   | 'gem_seamless'
   | 'icon_seamless'

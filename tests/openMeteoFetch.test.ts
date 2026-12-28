@@ -48,7 +48,7 @@ test('a resort page with a missing part is asked for again after 2 minutes, a wh
   const time = Array.from({ length: 11 * 24 }, (_, i) =>
     new Date(Math.floor(Date.now() / 86_400_000 - 1) * 86_400_000 + i * 3_600_000).toISOString().slice(0, 16)
   );
-  const model = (name: string, value: number) => ({ [`${name}_ecmwf_ifs025`]: time.map(() => value) });
+  const model = (name: string, value: number) => ({ [`${name}_ecmwf_ifs`]: time.map(() => value) });
   const hourly = {
     time,
     ...model('temperature_2m', 20), ...model('relative_humidity_2m', 80), ...model('precipitation', 0),

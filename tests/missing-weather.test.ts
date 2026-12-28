@@ -35,7 +35,7 @@ function payload(time: string[], models: string[], covered: (i: number) => boole
 test('hours and days without data are left out, not filled with zeros', () => {
   const time = stamps('2026-01-10', 72);
   const result = buildApexForecast({
-    hourly: payload(time, ['gfs_seamless', 'ecmwf_ifs025'], (i) => i < 40),
+    hourly: payload(time, ['gfs_seamless', 'ecmwf_ifs'], (i) => i < 40),
     queriedElevationFt: 8000,
     nowIndex: 5,
   });
@@ -68,7 +68,7 @@ test('a range and confidence need at least two models', () => {
   const one = buildApexForecast({ hourly: payload(time, ['gfs_seamless']), queriedElevationFt: 8000 }).dailyPoints[0];
   assert.deepEqual([one.snowMinIn, one.snowMaxIn, one.confidence], [null, null, null]);
   const two = buildApexForecast({
-    hourly: { ...payload(time, ['gfs_seamless']), ...payload(time, ['icon_seamless']) },
+    hourly: { ...payload(time, ['gfs_seamless']), ...payload(time, ['gem_seamless']) },
     queriedElevationFt: 8000,
   }).dailyPoints[0];
   assert.ok(two.snowMinIn !== null && two.snowMaxIn !== null && two.confidence !== null);
@@ -77,10 +77,10 @@ test('a range and confidence need at least two models', () => {
 test('a day no model covers has no blend', () => {
   const daily = {
     time: ['2026-01-10', '2026-01-11'],
-    snowfall_sum_gfs_seamless: [2, null],
-    precipitation_sum_gfs_seamless: [0.2, null],
-    temperature_2m_max_gfs_seamless: [25, null],
-    temperature_2m_min_gfs_seamless: [15, null],
+    snowfall_sum_ecmwf_ifs: [2, null],
+    precipitation_sum_ecmwf_ifs: [0.2, null],
+    temperature_2m_max_ecmwf_ifs: [25, null],
+    temperature_2m_min_ecmwf_ifs: [15, null],
   };
   assert.ok(extractDailySnowBlend(daily, 0, 0, 'north-america')!.blended > 1);
   assert.equal(extractDailySnowBlend(daily, 0, 0, 'north-america')!.maxWindMph, null);
@@ -93,7 +93,7 @@ test('daily snow is spread by the hourly timing of the models, so past hours can
   // All of the first day's snow falls before 6 AM.
   const snowfall = time.map((_, i) => (i >= 1 && i <= 6 ? 1 : 0));
   const spread = spreadDailySnowOverHours(
-    { time, snowfall_gfs_seamless: snowfall },
+    { time, snowfall_ecmwf_ifs: snowfall },
     new Map([['2026-01-10', 12], ['2026-01-11', null]]),
     'north-america'
   );
@@ -141,8 +141,10 @@ test('when the 15-day request fails, days 11 to 15 and the other elevations are 
   assert.equal(detail.timeline.past15.length, 15);
   assert.ok(detail.timeline.past15.every((d) => d.snowIn === null));
   const summit = detail.elevationComparison.find((e) => e.band === 'summit')!;
-  assert.deepEqual([summit.snow5dIn, summit.snow15dIn], [null, null]);
-  assert.ok(detail.timeline.next15.every((d) => d.summitSnowIn === null), 'no guessed summit bars');
+  // Days 1–10 are projected from the hourly forecast, while days 11–15 stay missing without the 15-day request.
+  assert.ok(summit.snow5dIn !== null && summit.snow5dIn > 0);
+  assert.equal(summit.snow15dIn, null);
+  assert.ok(detail.timeline.next15.slice(10).every((d) => d.summitSnowIn === null), 'no guessed late summit bars');
   assert.equal(detail.ensembleSummary, null);
 });
 
@@ -214,7 +216,7 @@ test('the weather icon matches the amounts beside it', () => {
 
 test('a dry, freezing day does not get the rain cloud of one model', () => {
   const time = stamps('2026-01-10', 48);
-  const hourly = payload(time, ['ncep_nbm_conus', 'gfs_seamless', 'ecmwf_ifs025', 'icon_seamless', 'gem_seamless']);
+  const hourly = payload(time, ['ncep_nbm_conus', 'ecmwf_ifs', 'ecmwf_aifs025_single', 'gfs_seamless', 'gem_seamless']);
   for (const key of Object.keys(hourly)) if (/^(precipitation|snowfall)_/.test(key)) hourly[key] = time.map(() => 0);
   hourly.precipitation_ncep_nbm_conus = time.map((_, i) => (i < 4 ? 0.004 : 0));
   hourly.weather_code_ncep_nbm_conus = time.map((_, i) => (i < 4 ? 51 : 0));
@@ -224,7 +226,7 @@ test('a dry, freezing day does not get the rain cloud of one model', () => {
 });
 
 test('the blend is described with the models that cover the place', () => {
-  const alps = ['meteoswiss_icon_seamless', 'meteofrance_seamless', 'icon_seamless', 'ecmwf_ifs025', 'gfs_seamless'];
+  const alps = ['meteoswiss_icon_seamless', 'meteofrance_seamless', 'icon_seamless', 'ecmwf_ifs', 'gfs_seamless'];
   const blend = (models: string[]) =>
     buildApexForecast({
       hourly: payload(stamps('2026-01-10', 48), models), queriedElevationFt: 6000, nowIndex: 5, profile: 'europe',

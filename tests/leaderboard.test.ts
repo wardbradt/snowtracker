@@ -14,7 +14,7 @@ function place(from: number, to: number, inches: number) {
   const midnight = Math.floor(Date.now() / DAY) * DAY;
   const days = Array.from({ length: to - from }, (_, i) => iso(midnight + (from + i) * DAY, 10));
   const hours = Array.from({ length: (to - from) * 24 }, (_, i) => iso(midnight + from * DAY + i * HOUR, 16));
-  const daily = (field: string, value: number) => ({ [`${field}_ecmwf_ifs025`]: days.map(() => value) });
+  const daily = (field: string, value: number) => ({ [`${field}_ecmwf_ifs`]: days.map(() => value) });
   return {
     utc_offset_seconds: 0,
     current: { time: iso(Date.now(), 16), temperature_2m: 20, relative_humidity_2m: 80, wind_speed_10m: 5 },
@@ -23,7 +23,7 @@ function place(from: number, to: number, inches: number) {
       ...daily('snowfall_sum', inches), ...daily('precipitation_sum', inches / 10),
       ...daily('temperature_2m_max', 25), ...daily('temperature_2m_min', 15), ...daily('wind_speed_10m_max', 5),
     },
-    hourly: { time: hours, snowfall_ecmwf_ifs025: hours.map(() => inches / 24) },
+    hourly: { time: hours, snowfall_ecmwf_ifs: hours.map(() => inches / 24) },
   };
 }
 const many = (body: () => unknown) => () => json(Array.from({ length: 30 }, body))();
@@ -79,7 +79,7 @@ test('the scheduled refresh fills the list that visitors get, and slow data is n
       assert.equal(count(/past_days=16/), groups);
       const european = calls.filter((url) => /meteoswiss/.test(url));
       assert.equal(european.length, 2 * Math.ceil(RESORTS.filter((r) => r.region === 'europe').length / 30));
-      assert.ok(european.every((url) => /ecmwf_ifs025,icon_seamless,gfs_seamless/.test(url)), 'every model of the blend');
+      assert.ok(european.every((url) => /ecmwf_ifs,icon_seamless,gfs_seamless/.test(url)), 'every model of the blend');
 
       const zermatt = data.find((i) => i.resort.id === 'zermatt')!;
       const past = zermatt.timeline.past15.map((d) => d.snowIn!);

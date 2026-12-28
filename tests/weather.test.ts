@@ -1,7 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSnowReport } from '../server/services/snowReports.ts';
-import { buildApexForecast } from '../server/services/snowEngine.ts';
+import {
+  blendWindDirectionDeg,
+  buildApexForecast,
+  computeDynamicSLR,
+  computeModelSnowIn,
+  modelWeightAtHour,
+  projectHourlySnowAtHour,
+} from '../server/services/snowEngine.ts';
 import { computeSnotelDailyNewSnowMap } from '../server/services/snotel.ts';
 import { completeSum } from '../shared/weatherExplorer.ts';
 import { evaluateResortAlert } from '../src/components/PowderAlertModal.tsx';
@@ -64,16 +71,16 @@ test('expired models do not inherit consensus snowfall', () => {
       relative_humidity_2m_gfs_seamless: hours.map(() => 80),
       wind_speed_10m_gfs_seamless: hours.map(() => 10),
       precipitation_gfs_seamless: hours.map(() => 0.1),
-      temperature_2m_icon_seamless: hours.map(() => 20),
-      relative_humidity_2m_icon_seamless: hours.map(() => 80),
-      wind_speed_10m_icon_seamless: hours.map(() => 10),
-      precipitation_icon_seamless: hours.map((_, i) => (i < 30 ? 0 : null)),
+      temperature_2m_gem_seamless: hours.map(() => 20),
+      relative_humidity_2m_gem_seamless: hours.map(() => 80),
+      wind_speed_10m_gem_seamless: hours.map(() => 10),
+      precipitation_gem_seamless: hours.map((_, i) => (i < 30 ? 0 : null)),
     },
     queriedElevationFt: 9000,
   });
-  const icon = modelSummaries.find((m) => m.id === 'icon_seamless')!;
-  assert.deepEqual(icon.dailySnow, [0, null]);
-  assert.equal(icon.total5dIn, null);
+  const gem = modelSummaries.find((m) => m.id === 'gem_seamless')!;
+  assert.deepEqual(gem.dailySnow, [0, null]);
+  assert.equal(gem.total5dIn, null);
 });
 test('report notifications are opt-in and skip missing totals', () => {
   const config = { min48hInches: 8, min5dInches: 12 };
@@ -144,7 +151,7 @@ test('days 11 to 15 use the scale that the forecast gives the ensemble over the 
   const { buildTimeline30d } = await import('../server/services/openMeteo.ts');
   const dates = Array.from({ length: 15 }, (_, i) => new Date(Date.UTC(2027, 0, 5 + i)).toISOString().slice(0, 10));
   const daily: Record<string, (number | null)[] | string[]> = { time: dates };
-  for (const m of ['ncep_nbm_conus', 'ecmwf_ifs025', 'gfs_seamless']) {
+  for (const m of ['ncep_nbm_conus', 'ecmwf_ifs', 'ecmwf_aifs025_single']) {
     // No model reaches past day 10 here, so days 11 to 15 are the ensemble alone.
     daily[`snowfall_sum_${m}`] = dates.map((_, i) => (i < 10 ? 3 : null));
   }
@@ -213,7 +220,7 @@ test('a day without rain in the blend still counts the models that have rain', (
     [`wind_speed_10m_${id}`]: day.map(() => 5),
     [`precipitation_${id}`]: day.map(() => 0.05),
   });
-  const hourly = { time: day, ...model('ecmwf_ifs025', 36), ...model('gfs_seamless', 22), ...model('gem_seamless', 22), ...model('icon_seamless', 22) };
+  const hourly = { time: day, ...model('ecmwf_ifs', 36), ...model('ecmwf_aifs025_single', 22), ...model('gfs_seamless', 22), ...model('gem_seamless', 22) };
   const [blend] = buildApexForecast({ hourly, queriedElevationFt: 2500 }).dailyPoints;
   assert.ok(blend.rainIn < 0.05 && blend.snowIn > 3, `${blend.rainIn} rain, ${blend.snowIn} snow`);
   assert.equal(blend.rainyModels, 1);
@@ -240,4 +247,87 @@ test('before 6 AM the last station report stays until the new one arrives', () =
   assert.deepEqual([report('2024-03-01T06:00').source, report('2024-03-01T06:00').cutoff], ['Modeled', '2024-03-01T06:00']);
   station.set('2024-03-01', 5);
   assert.deepEqual([report('2024-03-01T03:00').cutoff, report('2024-03-01T03:00').totals[1]], ['2024-03-01T00:00', 5]);
+});
+
+test('non-NBM models recover 3D frozen phase from Open-Meteo 7:1 snowfall and apply full dynamic SLR', () => {
+  // Cold all-snow hour: Open-Meteo reports 0.7" at 7:1 for 0.1" water; dynamic SLR at 18°F is ~15.4:1.
+  const cold = computeModelSnowIn({ modelId: 'ecmwf_ifs', precipIn: 0.1, wetBulbF: 18, windMph: 8, nativeSnowIn: 0.7 });
+  assert.ok(Math.abs(cold.snowFrac - 1) < 1e-12, `snowFrac ${cold.snowFrac}`);
+  assert.ok(cold.snowIn > 1.4 && cold.snowIn < 1.7, `cold snow ${cold.snowIn}`);
+  // Warm-nose freezing rain: surface wet-bulb is 25°F, yet model reports 0 snowfall -> 0 snow, not fabricated powder.
+  const ice = computeModelSnowIn({ modelId: 'ecmwf_ifs', precipIn: 0.2, wetBulbF: 25, windMph: 8, nativeSnowIn: 0 });
+  assert.equal(ice.snowFrac, 0);
+  assert.equal(ice.snowIn, 0);
+  // Warm surface air caps snow to 0 even if a coarse model still reported residual snowfall.
+  const warm = computeModelSnowIn({ modelId: 'ecmwf_ifs', precipIn: 0.2, wetBulbF: 36, windMph: 8, nativeSnowIn: 0.5 });
+  assert.equal(warm.snowIn, 0);
+  // NOAA NBM keeps its own calibrated ratio (85% native).
+  const nbm = computeModelSnowIn({ modelId: 'ncep_nbm_conus', precipIn: 0.1, wetBulbF: 18, windMph: 8, nativeSnowIn: 2.1 });
+  assert.ok(nbm.snowIn > 1.95 && nbm.snowIn < 2.1, `nbm snow ${nbm.snowIn}`);
+  // Dynamic SLR is continuous across 9°F.
+  assert.ok(Math.abs(computeDynamicSLR(9, 10) - computeDynamicSLR(8.99, 10)) <= 0.1);
+});
+
+test('model weights interpolate smoothly with lead time and taper before dropout', () => {
+  const m = { weight: 0.34, longWeight: 0.18 };
+  assert.equal(modelWeightAtHour(m, 0, null), 0.34);
+  assert.equal(modelWeightAtHour(m, 24, null), 0.34);
+  assert.ok(Math.abs(modelWeightAtHour(m, 72, null) - 0.26) < 1e-9);
+  assert.equal(modelWeightAtHour(m, 120, null), 0.18);
+  assert.equal(modelWeightAtHour(m, 240, null), 0.18);
+  // Final 6 hours taper linearly toward 0 (6/7 down to 1/7).
+  assert.ok(Math.abs(modelWeightAtHour(m, 12, 5) - 0.34 * (6 / 7)) < 1e-9);
+  assert.ok(Math.abs(modelWeightAtHour(m, 12, 0) - 0.34 * (1 / 7)) < 1e-9);
+});
+
+test('wind direction uses a weighted circular mean instead of averaging across north', () => {
+  assert.equal(blendWindDirectionDeg([{ deg: 350, weight: 0.5 }, { deg: 10, weight: 0.5 }]), 0);
+  assert.equal(blendWindDirectionDeg([{ deg: 270, weight: 0.75 }, { deg: 360, weight: 0.25 }]), 288);
+  assert.equal(blendWindDirectionDeg([{ deg: 90, weight: 0.7 }, { deg: 270, weight: 0.3 }]), 90);
+  assert.equal(blendWindDirectionDeg([]), null);
+});
+
+test('hourly elevation projection preserves warm-nose freezing rain while crossing rain-snow lines', () => {
+  const base = { snowIn: 0, precipIn: 0.1, tempF: 38, wetBulbF: 36.5, humidityPct: 90, windMph: 8 };
+  assert.equal(projectHourlySnowAtHour(base, 0), 0);
+  assert.ok(projectHourlySnowAtHour(base, 3000) > 0.8, 'rain at base turns into snow 3,000 ft higher');
+  // Cold freezing rain (warm nose aloft) stays 0 higher up instead of inventing snow.
+  const ice = { snowIn: 0, precipIn: 0.1, tempF: 25, wetBulbF: 24, humidityPct: 95, windMph: 8 };
+  assert.equal(projectHourlySnowAtHour(ice, 2000), 0);
+  // Going lower from a cold snow hour reduces accumulation.
+  const mid = { snowIn: 0.2, precipIn: 0.15, tempF: 30, wetBulbF: 29, humidityPct: 90, windMph: 8 };
+  assert.ok(projectHourlySnowAtHour(mid, -2500) < 0.05);
+});
+
+test('forecast snapshot archiving writes once per 12h UTC cycle and keeps the newest 14 cycles', async () => {
+  const { archiveForecastSnapshot, utcCycleKey } = await import('../server/services/openMeteo.ts');
+  const { persistentCache } = await import('../server/services/persistentCache.ts');
+  assert.equal(utcCycleKey(Date.UTC(2026, 11, 28, 5, 30)), '2026-12-28T00Z');
+  assert.equal(utcCycleKey(Date.UTC(2026, 11, 28, 12, 0)), '2026-12-28T12Z');
+
+  const makeSnap = (ms: number, precip: number) => ({
+    updatedAt: ms,
+    data: {
+      snowbird: {
+        utc_offset_seconds: 0,
+        daily: {
+          time: ['2026-12-28', '2026-12-29'],
+          precipitation_sum_ecmwf_ifs: [precip, 0.5],
+          snowfall_sum_ecmwf_ifs: [precip * 7, 3.5],
+        },
+      },
+    },
+  });
+  const baseMs = Date.UTC(2027, 5, 1, 2, 0);
+  assert.equal(await archiveForecastSnapshot(makeSnap(baseMs, 0.25)), true);
+  // Second call inside the same 12-hour cycle is a no-op.
+  assert.equal(await archiveForecastSnapshot(makeSnap(baseMs + 3 * 3_600_000, 0.99)), false);
+  // Writing 15 more distinct 12-hour cycles trims the archive to 14.
+  for (let c = 1; c <= 15; c++) {
+    assert.equal(await archiveForecastSnapshot(makeSnap(baseMs + c * 12 * 3_600_000, c * 0.1)), true);
+  }
+  const saved = await persistentCache.stored<{ cycle: string; resorts: Record<string, { models: Record<string, [number | null, number | null][]> }> }[]>('forecast-archive-v1.json');
+  assert.equal(saved?.length, 14);
+  assert.equal(saved![0].cycle, utcCycleKey(baseMs + 2 * 12 * 3_600_000));
+  assert.deepEqual(saved![13].resorts.snowbird.models.ecmwf_ifs[0], [1.5, 10.5]);
 });

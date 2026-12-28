@@ -70,7 +70,7 @@ test('the likely gust lies halfway between the strongest model and the weighted 
   const time = hours(24).map((h) => h.time);
   const series = (value: number) => time.map(() => value);
   const hourly: Record<string, (number | null)[] | string[]> = { time };
-  for (const [model, gust] of [['ncep_nbm_conus', 20], ['ecmwf_ifs025', 20], ['gfs_seamless', 60]] as const) {
+  for (const [model, gust] of [['ncep_nbm_conus', 20], ['ecmwf_ifs', 20], ['gfs_seamless', 60]] as const) {
     Object.assign(hourly, {
       [`temperature_2m_${model}`]: series(20), [`relative_humidity_2m_${model}`]: series(80), [`precipitation_${model}`]: series(0),
       [`snowfall_${model}`]: series(0), [`wind_speed_10m_${model}`]: series(10), [`wind_gusts_10m_${model}`]: series(gust),
@@ -78,7 +78,7 @@ test('the likely gust lies halfway between the strongest model and the weighted 
   }
   const [point] = buildApexForecast({ hourly: hourly as Parameters<typeof buildApexForecast>[0]['hourly'], queriedElevationFt: 9000 }).hourlyPoints;
   const weights = new Map(getModelsForProfile('north-america').map((m) => [m.id, m.weight]));
-  const [nbm, euro, gfs] = [weights.get('ncep_nbm_conus')!, weights.get('ecmwf_ifs025')!, weights.get('gfs_seamless')!];
+  const [nbm, euro, gfs] = [weights.get('ncep_nbm_conus')!, weights.get('ecmwf_ifs')!, weights.get('gfs_seamless')!];
   const mean = (20 * nbm + 20 * euro + 60 * gfs) / (nbm + euro + gfs);
   assert.equal(point.windGustMph, 60);
   assert.ok(Math.abs(point.windGustLikelyMph - (60 + mean) / 2) < 0.06, String(point.windGustLikelyMph));

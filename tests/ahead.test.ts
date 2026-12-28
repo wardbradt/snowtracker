@@ -10,7 +10,7 @@ test('snow that fell earlier today is not part of the days ahead', async (t) => 
   t.mock.timers.enable({ apis: ['Date'], now });
   const date = (offset: number) => new Date(now + offset * DAY).toISOString().slice(0, 10);
   const time = Array.from({ length: 11 * 24 }, (_, i) => `${date(Math.floor(i / 24) - 1)}T${String(i % 24).padStart(2, '0')}:00`);
-  const each = <V>(field: string, values: V[]) => ({ [`${field}_gfs_seamless`]: values, [`${field}_ecmwf_ifs025`]: values });
+  const each = <V>(field: string, values: V[]) => ({ [`${field}_gfs_seamless`]: values, [`${field}_ecmwf_ifs`]: values });
   // Snow falls only before noon: 12 inches today, 1.2 inches on each of the next days.
   const snow = time.map((at) => (at.slice(11) >= '12:00' ? 0 : at.startsWith(date(0)) ? 1 : 0.1));
   const hourly = {

@@ -89,6 +89,63 @@ The bias shrank in every region in both seasons. The smaller error is not certai
 tuning season was scored, had ruled this out. It was relaxed because a total that is always too low misleads more than a
 slightly larger error. Europe and Japan are unchanged, because nothing was measured there.
 
+## Decision: IFS 9 km, AIFS (AI), 3D frozen-phase recovery, and lead-time weights (2026-12-28)
+
+Live probes of Open-Meteo across Zermatt, Niseko, Snowbird, Whistler, Alyeska, and Tremblant showed that every
+non-NBM model (`ecmwf_ifs`, `ecmwf_ifs025`, `ecmwf_aifs025_single`, `gfs_seamless`, `gem_seamless`, `icon_seamless`,
+`meteoswiss_icon_seamless`, `meteofrance_seamless`, `jma_seamless`) returns `snowfall` at a flat `7:1` ratio of
+frozen water (`0.7 cm` per `mm` SWE). Only NOAA NBM exports its own meteorological snow ratio. Previously the app
+mixed `45%` to `65%` of that `7:1` output directly into snowfall, diluting cold powder while relying on surface
+wet-bulb alone for phase.
+
+The app now:
+
+1. **Upgrades ECMWF from 0.25° (`ecmwf_ifs025`) to 9 km (`ecmwf_ifs`)** in every region (same model count).
+2. **Adds ECMWF AIFS (`ecmwf_aifs025_single`) in North America**, replacing `icon_seamless` in the 5-model detail
+   blend (`ncep_nbm_conus`, `ecmwf_ifs`, `ecmwf_aifs025_single`, `gfs_seamless`, `gem_seamless`) and `gfs_seamless`
+   in the 3-model leaderboard blend (`ncep_nbm_conus` 0.40, `ecmwf_ifs` 0.35, `ecmwf_aifs025_single` 0.25) so the
+   Open-Meteo request budget stays unchanged.
+3. **Separates phase from snow ratio** for non-NBM models via `min(wetBulbFrac, native / (7 * precip))` multiplied
+   by the dynamic wet-bulb SLR (keeping NBM at `85%` native + `15%` SLR, and fixing the tiny discontinuity at 9°F).
+   This removes `7:1` dilution on cold storms while catching warm-nose freezing-rain and sleet hours.
+4. **Interpolates North American weights with lead time** from hour 24 to 120 (NBM `0.34 → 0.18`, IFS 9 km
+   `0.26 → 0.32`, AIFS `0.14 → 0.28`, GFS `0.13 → 0.11`, GEM `0.13 → 0.11`), tapers any model over its final 6 valid
+   hours before it drops out, blends cloud cover / freezing level / circular wind direction instead of taking only
+   the first model, and ramps days 11–15 ensemble weight smoothly (`0.50, 0.65, 0.75, 0.75, 0.75`) when deterministic
+   runs are present.
+5. **Uses `mountainPoint` for forecasts** (Park City, Steamboat, Jackson Hole) and **projects the hourly forecast**
+   across base/mid/summit on days 1–10 instead of scaling from a daily-mean blend.
+
+Because `ecmwf_ifs` and `ecmwf_aifs025_single` are not archived in winter 2024–25, phase/SLR and lead-time weights
+were explored on the tuning season (`2024-12-13` to `2025-04-30`), the new models were screened on early `2026–27`
+(`2026-11-01` to `2026-12-26`), and the finished rule was confirmed **once** on the held-out `2025–26` season
+(`2025-11-15` to `2026-04-30`) across matched station-days where all models were present (`n = 8,424` West across
+leads 1, 2, 3, 5, 7 d; `n = 2,507` Northeast across leads 1, 3, 5 d). Pre-registered pass rule: lower snow MAE in
+both West and Northeast and lower water MAE in West for the new 5-model blend, and lower snow MAE in both for the
+new 3-model leaderboard blend. **Passed on every metric and all six western regions.**
+
+| Held-out 2025–26 (matched days) | Before | After | Diff (95% block CI) |
+| :--- | ---: | ---: | ---: |
+| West detail blend, snow MAE (bias) | 1.361 (-0.386) | 1.282 (-0.327) | -0.079 (-0.114 to -0.045) |
+| West old 5 models + new phase/decay only | 1.361 (-0.386) | 1.343 (-0.407) | -0.017 (-0.036 to -0.001) |
+| West detail blend, water MAE (bias) | 0.1222 (+0.008) | 0.1182 (+0.004) | -0.004 (-0.007 to -0.002) |
+| West resort list (3 daily models), snow MAE | 1.391 (-0.303) | 1.325 (-0.168) | -0.065 (-0.106 to -0.026) |
+| Northeast detail blend, snow MAE (bias) | 0.750 (-0.210) | 0.703 (-0.108) | -0.047 (-0.082 to -0.005) |
+| Northeast detail blend, water MAE (bias) | 0.0856 (+0.000) | 0.0783 (-0.002) | -0.007 (-0.011 to -0.004) |
+| Northeast resort list (3 daily models), snow MAE | 0.775 (-0.164) | 0.755 (-0.035) | -0.019 (-0.052 to +0.020) |
+
+Every western region improved (Tahoe & Sierra `1.407 → 1.268`, PNW `1.707 → 1.605`, WY/MT/ID `1.753 → 1.665`,
+Utah/Wasatch `1.622 → 1.548`, Southwest `0.653 → 0.613`, Colorado `0.807 → 0.777`), and every lead time improved
+(West `1.03/1.12/1.25/1.54/1.89 → 1.00/1.08/1.19/1.41/1.75`; NE `0.56/0.67/1.02 → 0.53/0.63/0.95`). In the archive,
+`ecmwf_aifs025_single` lacks archived `snowfall` and falls back to wet-bulb phase; in the live forecast API it
+provides full `snowfall`. Europe and Japan model rosters and weights are unchanged (aside from upgrading
+`ecmwf_ifs025 → ecmwf_ifs` and removing the `7:1` dilution verified on live European/Japanese output) because no
+local station benchmark exists there yet.
+
+`npm run backtest` now also reports non-circular SNOTEL SWE gain MAE/bias, heavy-snow days (6"+), and 72-hour
+rolling snowfall totals, while continuing to score the legacy 5-model roster (`LEGACY_MODELS`) on the 2024–25
+archive.
+
 ## Decision: weights unchanged
 
 On the tuning season, the best of 1,001 weight sets lowered the error by 0.02" a day (1.5%). Snow error favored

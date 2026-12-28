@@ -17,8 +17,17 @@ export interface WeatherModelConfig {
   shortName: string;
   description: string;
   color: string;
+  /** Weight through the first 24 hours (and across all hours when `longWeight` is omitted). */
   weight: number;
+  /** Optional target weight from day 5 (120 h) onward, linearly interpolated from hour 24 to 120. */
+  longWeight?: number;
 }
+
+/**
+ * Open-Meteo converts frozen precipitation to snowfall at a flat 7:1 ratio (0.7 cm per mm SWE)
+ * for every model except NOAA NBM, which exports its own meteorological snow-to-liquid ratio.
+ */
+export const OPEN_METEO_SNOW_RATIO = 7;
 
 export const WEATHER_MODELS: WeatherModelConfig[] = [
   {
@@ -27,39 +36,44 @@ export const WEATHER_MODELS: WeatherModelConfig[] = [
     shortName: 'NBM 2.5km',
     description: 'NOAA National Blend of Models — 2.5 km mountain-calibrated bias-corrected blend',
     color: '#38bdf8',
-    weight: 0.45,
+    weight: 0.34,
+    longWeight: 0.18,
   },
   {
-    id: 'ecmwf_ifs025',
-    name: 'ECMWF (Euro)',
-    shortName: 'Euro',
-    description: 'European Centre medium-range global model (0.25°)',
+    id: 'ecmwf_ifs',
+    name: 'ECMWF IFS (9km)',
+    shortName: 'Euro 9km',
+    description: 'European Centre high-resolution global model (9 km)',
     color: '#a78bfa',
-    weight: 0.22,
+    weight: 0.26,
+    longWeight: 0.32,
+  },
+  {
+    id: 'ecmwf_aifs025_single',
+    name: 'ECMWF AIFS (AI)',
+    shortName: 'AIFS',
+    description: 'European Centre AI global forecast model (0.25°)',
+    color: '#f472b6',
+    weight: 0.14,
+    longWeight: 0.28,
   },
   {
     id: 'gfs_seamless',
     name: 'NOAA GFS',
     shortName: 'GFS',
-    description: 'NOAA Global Forecast System seamless blend',
+    description: 'NOAA Global Forecast System seamless blend (HRRR 3 km + GFS)',
     color: '#34d399',
-    weight: 0.15,
+    weight: 0.13,
+    longWeight: 0.11,
   },
   {
     id: 'gem_seamless',
     name: 'GEM (Canadian)',
     shortName: 'GEM',
-    description: 'Environment Canada Global Environmental Multiscale',
+    description: 'Environment Canada Global Environmental Multiscale (HRDPS 2.5 km + RDPS/GDPS)',
     color: '#fbbf24',
-    weight: 0.10,
-  },
-  {
-    id: 'icon_seamless',
-    name: 'ICON (DWD)',
-    shortName: 'ICON',
-    description: 'German Weather Service global/regional model (ICON-D2 2.2 km in Alps)',
-    color: '#fb7185',
-    weight: 0.08,
+    weight: 0.13,
+    longWeight: 0.11,
   },
 ];
 
@@ -81,10 +95,10 @@ const EUROPE_WEATHER_MODELS: WeatherModelConfig[] = [
     weight: 0.22,
   },
   {
-    id: 'ecmwf_ifs025',
-    name: 'ECMWF (Euro)',
-    shortName: 'Euro',
-    description: 'European Centre medium-range global model (0.25°)',
+    id: 'ecmwf_ifs',
+    name: 'ECMWF IFS (9km)',
+    shortName: 'Euro 9km',
+    description: 'European Centre high-resolution global model (9 km)',
     color: '#a78bfa',
     weight: 0.22,
   },
@@ -116,10 +130,10 @@ const JAPAN_WEATHER_MODELS: WeatherModelConfig[] = [
     weight: 0.38,
   },
   {
-    id: 'ecmwf_ifs025',
-    name: 'ECMWF (Euro)',
-    shortName: 'Euro',
-    description: 'European Centre medium-range global model (0.25°)',
+    id: 'ecmwf_ifs',
+    name: 'ECMWF IFS (9km)',
+    shortName: 'Euro 9km',
+    description: 'European Centre high-resolution global model (9 km)',
     color: '#a78bfa',
     weight: 0.24,
   },
@@ -256,7 +270,7 @@ export function computeDynamicSLR(wetBulbF: number, windMph: number): number {
     // Dendritic growth zone — blower powder!
     baseSlr = 15.0 + ((19 - wetBulbF) / 10) * 4.2; // 15.0 to 19.2
   } else if (wetBulbF >= 0) {
-    baseSlr = 16.8 + (wetBulbF / 9) * 2.0; // 16.8 to 18.8
+    baseSlr = 16.8 + (wetBulbF / 9) * 2.4; // 16.8 to 19.2 (continuous at 9°F)
   } else {
     baseSlr = 15.2;
   }
@@ -300,6 +314,125 @@ export function computeSnowFraction(wetBulbF: number): number {
   if (wetBulbF <= 30.0) return 1.0;
   if (wetBulbF >= 35.0) return 0.0;
   return (35.0 - wetBulbF) / 5.0;
+}
+
+/**
+ * Simple elevation-based precipitation multiplier (+8% per 1,000 ft, clamped to 0.85–1.20).
+ */
+export function orographicMultiplier(deltaFt: number): number {
+  return Math.max(0.85, Math.min(1.20, 1 + (deltaFt / 1000) * 0.08));
+}
+
+/**
+ * Converts one model's liquid precipitation into snowfall depth (inches).
+ *
+ * NOAA NBM publishes its own meteorological snow-to-liquid ratio, so its native snowfall keeps 85%
+ * weight. Every other Open-Meteo model exports snowfall at a flat 7:1 ratio of frozen water, so we
+ * recover its 3D frozen-water fraction (`native / (7 * precip)`), intersect it with the surface
+ * wet-bulb snow fraction (catching both warm-nose sleet/freezing-rain aloft and warm surface air),
+ * and apply the dynamic SLR without 7:1 dilution.
+ */
+export function computeModelSnowIn(params: {
+  modelId: string;
+  precipIn: number;
+  wetBulbF: number;
+  windMph: number;
+  nativeSnowIn: number | null | undefined;
+  minPrecipIn?: number;
+}): { snowIn: number; snowFrac: number; slr: number } {
+  const { modelId, precipIn, wetBulbF, windMph, nativeSnowIn, minPrecipIn = 0.001 } = params;
+  const slr = computeDynamicSLR(wetBulbF, windMph);
+  const wbFrac = computeSnowFraction(wetBulbF);
+
+  if (modelId === 'ncep_nbm_conus') {
+    const slrSnow = precipIn * wbFrac * slr;
+    const native = nativeSnowIn !== null && nativeSnowIn !== undefined ? nativeSnowIn : slrSnow;
+    return { snowIn: Math.max(0, native * 0.85 + slrSnow * 0.15), snowFrac: wbFrac, slr };
+  }
+
+  if (precipIn <= minPrecipIn) {
+    return { snowIn: 0, snowFrac: wbFrac, slr };
+  }
+
+  const modelFrozenFrac =
+    nativeSnowIn !== null && nativeSnowIn !== undefined
+      ? Math.max(0, Math.min(1, nativeSnowIn / (OPEN_METEO_SNOW_RATIO * precipIn)))
+      : wbFrac;
+  const snowFrac = Math.min(wbFrac, modelFrozenFrac);
+  return { snowIn: Math.max(0, precipIn * snowFrac * slr), snowFrac, slr };
+}
+
+/**
+ * Effective blend weight for a model at `leadHours` ahead of now, smoothly interpolating from
+ * `weight` (≤24 h) to `longWeight` (≥120 h) and tapering linearly over the model's final 6 valid
+ * hours when it ends before the rest of the forecast horizon.
+ */
+export function modelWeightAtHour(
+  model: Pick<WeatherModelConfig, 'weight' | 'longWeight'>,
+  leadHours: number,
+  remainingValidHours: number | null
+): number {
+  const t = Math.max(0, Math.min(1, (leadHours - 24) / 96));
+  const base = model.weight + ((model.longWeight ?? model.weight) - model.weight) * t;
+  const taper =
+    remainingValidHours !== null && remainingValidHours >= 0 && remainingValidHours < 6
+      ? (remainingValidHours + 1) / 7
+      : 1;
+  return base * taper;
+}
+
+/**
+ * Weighted circular mean of wind bearings in degrees [0, 360).
+ */
+export function blendWindDirectionDeg(samples: { deg: number; weight: number }[]): number | null {
+  if (samples.length === 0) return null;
+  let sinSum = 0;
+  let cosSum = 0;
+  let top = samples[0];
+  for (const s of samples) {
+    const rad = (s.deg * Math.PI) / 180;
+    sinSum += Math.sin(rad) * s.weight;
+    cosSum += Math.cos(rad) * s.weight;
+    if (s.weight > top.weight) top = s;
+  }
+  if (Math.hypot(sinSum, cosSum) < 1e-6) {
+    return ((Math.round(top.deg) % 360) + 360) % 360;
+  }
+  return ((Math.round((Math.atan2(sinSum, cosSum) * 180) / Math.PI) % 360) + 360) % 360;
+}
+
+/**
+ * Projects one blended hourly point's snowfall to an elevation `deltaFt` away using the moist
+ * lapse rate (3.3°F / 1,000 ft), keeping NBM/model-phase ratios intact and preventing warm-nose
+ * freezing-rain hours from turning into fabricated snow.
+ */
+export function projectHourlySnowAtHour(
+  h: Pick<HourlyForecastPoint, 'snowIn' | 'precipIn' | 'tempF' | 'wetBulbF' | 'humidityPct' | 'windMph'>,
+  deltaFt: number
+): number {
+  if (Math.abs(deltaFt) < 1) return h.snowIn;
+  if (h.precipIn <= 0.001) return 0;
+
+  const mult = orographicMultiplier(deltaFt);
+  const targetTempF = h.tempF - (deltaFt / 1000) * 3.3;
+  const targetTw = computeWetBulbF(targetTempF, h.humidityPct);
+  const targetRaw =
+    h.precipIn * mult * computeSnowFraction(targetTw) * computeDynamicSLR(targetTw, h.windMph);
+  const baseRaw =
+    h.precipIn * computeSnowFraction(h.wetBulbF) * computeDynamicSLR(h.wetBulbF, h.windMph);
+
+  if (deltaFt < 0) {
+    if (baseRaw >= 0.02) return Math.min(h.snowIn, h.snowIn * (targetRaw / baseRaw));
+    return Math.min(h.snowIn, targetRaw);
+  }
+
+  if (h.snowIn > 0.001 && baseRaw >= 0.02) {
+    return Math.min(h.precipIn * mult * 24, Math.max(h.snowIn, h.snowIn * (targetRaw / baseRaw)));
+  }
+  if (h.wetBulbF >= 30) {
+    return Math.max(h.snowIn, targetRaw);
+  }
+  return h.snowIn * mult;
 }
 
 export function computePowderQuality(params: {
@@ -481,6 +614,10 @@ export function buildApexForecast(params: {
   queriedElevationFt: number;
   nowIndex?: number;
   profile?: ModelProfile;
+  /** Extra lead hours added when scoring archived forecasts ahead of valid time. */
+  leadHoursOffset?: number;
+  /** Override the profile's model list (e.g., when backtesting legacy archived models). */
+  models?: WeatherModelConfig[];
 }): {
   hourlyPoints: HourlyForecastPoint[];
   /** Position of the current hour in `hourlyPoints`. */
@@ -490,29 +627,41 @@ export function buildApexForecast(params: {
   todayLeft: DailyForecastPoint | null;
   modelSummaries: ModelSummary[];
 } {
-  const { hourly, queriedElevationFt, nowIndex = 0, profile = 'north-america' } = params;
+  const {
+    hourly,
+    queriedElevationFt,
+    nowIndex = 0,
+    profile = 'north-america',
+    leadHoursOffset = 0,
+    models,
+  } = params;
   const times = hourly.time ?? [];
-  const profileModels = getModelsForProfile(profile);
+  const profileModels = models ?? getModelsForProfile(profile);
 
-  const modelHourlySnow: Record<WeatherModelId, number[]> = {
-    ncep_nbm_conus: [],
-    ecmwf_ifs025: [],
-    gfs_seamless: [],
-    gem_seamless: [],
-    icon_seamless: [],
-    meteoswiss_icon_seamless: [],
-    meteofrance_seamless: [],
-    jma_seamless: [],
-  };
+  const modelHourlySnow: Record<string, number[]> = {};
+  const modelHourlyRain: Record<string, number[]> = {};
+  const lastValidIdx: Record<string, number> = {};
+  for (const m of profileModels) {
+    modelHourlySnow[m.id] = [];
+    const precipArr = getSeries(hourly, 'precipitation', m.id);
+    const tempArr = getSeries(hourly, 'temperature_2m', m.id);
+    let last = -1;
+    for (let i = times.length - 1; i >= 0; i--) {
+      if (precipArr[i] != null && tempArr[i] != null) {
+        last = i;
+        break;
+      }
+    }
+    lastValidIdx[m.id] = last;
+  }
 
-  /** Rain of each model by hour, in inches. */
-  const modelHourlyRain: Partial<Record<WeatherModelId, number[]>> = {};
   const points: (HourlyForecastPoint | null)[] = [];
   /** The blended wind misses three of four windy days at mountain stations, the strongest model fewer than half. */
   const strongestWind: number[] = [];
   let cumulativeSnow = 0;
 
   for (let i = 0; i < times.length; i++) {
+    const leadHours = leadHoursOffset + Math.max(0, i - nowIndex);
     let weightedSnow = 0;
     let weightSum = 0;
     let weightedTemp = 0;
@@ -532,6 +681,11 @@ export function buildApexForecast(params: {
     let weightedGust = 0;
     let gustWeightSum = 0;
     let weightedRawSnow = 0;
+    let weightedCloud = 0;
+    let cloudWeightSum = 0;
+    let weightedFreeze = 0;
+    let freezeWeightSum = 0;
+    const windDirSamples: { deg: number; weight: number }[] = [];
 
     for (const m of profileModels) {
       const tempArr = getSeries(hourly, 'temperature_2m', m.id);
@@ -541,6 +695,9 @@ export function buildApexForecast(params: {
       const rawSnowArr = getSeries(hourly, 'snowfall', m.id);
       const windArr = getSeries(hourly, 'wind_speed_10m', m.id);
       const gustArr = getSeries(hourly, 'wind_gusts_10m', m.id);
+      const cloudArr = getSeries(hourly, 'cloud_cover', m.id);
+      const freezeArr = getSeries(hourly, 'freezing_level_height', m.id);
+      const windDirArr = getSeries(hourly, 'wind_direction_10m', m.id);
 
       const t = tempArr[i];
       const rh = rhArr[i];
@@ -549,23 +706,30 @@ export function buildApexForecast(params: {
       const rs = rawSnowArr[i];
       const w = windArr[i];
       const g = gustArr[i];
+      const cc = cloudArr[i];
+      const fl = freezeArr[i];
+      const wd = windDirArr[i];
+
+      const last = lastValidIdx[m.id];
+      const remaining = last >= 0 && last < times.length - 1 ? last - i : null;
+      const wm = modelWeightAtHour(m, leadHours, remaining);
 
       if (t !== null && t !== undefined) {
-        weightedTemp += t * m.weight;
-        tempWeightSum += m.weight;
+        weightedTemp += t * wm;
+        tempWeightSum += wm;
       }
       if (rh !== null && rh !== undefined) {
-        weightedRh += rh * m.weight;
-        rhWeightSum += m.weight;
+        weightedRh += rh * wm;
+        rhWeightSum += wm;
       }
       if (w !== null && w !== undefined) {
-        weightedWind += w * m.weight;
-        windWeightSum += m.weight;
+        weightedWind += w * wm;
+        windWeightSum += wm;
         strongestWind[i] = Math.max(strongestWind[i], w);
       }
       if (pop !== null && pop !== undefined) {
-        weightedPop += pop * m.weight;
-        popWeightSum += m.weight;
+        weightedPop += pop * wm;
+        popWeightSum += wm;
       }
       if (p !== null && p !== undefined) {
         precipModelCount++;
@@ -573,42 +737,45 @@ export function buildApexForecast(params: {
       }
       if (g !== null && g !== undefined) {
         maxGust = Math.max(maxGust, g);
-        weightedGust += g * m.weight;
-        gustWeightSum += m.weight;
+        weightedGust += g * wm;
+        gustWeightSum += wm;
+      }
+      if (cc !== null && cc !== undefined) {
+        weightedCloud += cc * wm;
+        cloudWeightSum += wm;
+      }
+      if (fl !== null && fl !== undefined) {
+        weightedFreeze += fl * wm;
+        freezeWeightSum += wm;
+      }
+      if (wd !== null && wd !== undefined) {
+        windDirSamples.push({ deg: wd, weight: wm });
       }
 
       if (p != null && t != null && rh != null && w != null) {
         const tw = computeWetBulbF(t, rh);
-        const slr = computeDynamicSLR(tw, w);
-        const snowFrac = computeSnowFraction(tw);
-        const slrSnow = p * snowFrac * slr;
-        const nativeSnow = rs !== null && rs !== undefined ? rs : slrSnow;
+        const { snowIn: modelSnow, snowFrac } = computeModelSnowIn({
+          modelId: m.id,
+          precipIn: p,
+          wetBulbF: tw,
+          windMph: w,
+          nativeSnowIn: rs,
+        });
+        const nativeSnow = rs !== null && rs !== undefined ? rs : modelSnow;
         (modelHourlyRain[m.id] ??= [])[i] = p * (1 - snowFrac);
-        // Trust NOAA NBM 2.5km native snowfall heavily (85%), high-res Alpine/Japan regional
-        // models at 65% native + 35% wet-bulb SLR, and coarse global models at 45% native + 55% SLR.
-        const modelSnow =
-          m.id === 'ncep_nbm_conus'
-            ? Math.max(0, nativeSnow * 0.85 + slrSnow * 0.15)
-            : isHighResRegionalModel(m.id)
-            ? p > 0.001
-              ? Math.max(0, nativeSnow * 0.65 + slrSnow * 0.35)
-              : 0
-            : p > 0.001
-            ? Math.max(0, slrSnow * 0.55 + nativeSnow * 0.45)
-            : 0;
 
         modelHourlySnow[m.id].push(modelSnow);
-        weightedSnow += modelSnow * m.weight;
-        weightedRawSnow += nativeSnow * m.weight;
-        weightSum += m.weight;
-        weightedPrecip += p * m.weight;
-        precipWeightSum += m.weight;
+        weightedSnow += modelSnow * wm;
+        weightedRawSnow += nativeSnow * wm;
+        weightSum += wm;
+        weightedPrecip += p * wm;
+        precipWeightSum += wm;
       } else if (m.id === 'ncep_nbm_conus' && rs !== null && rs !== undefined) {
         const modelSnow = Math.max(0, rs);
         modelHourlySnow[m.id].push(modelSnow);
-        weightedSnow += modelSnow * m.weight;
-        weightedRawSnow += modelSnow * m.weight;
-        weightSum += m.weight;
+        weightedSnow += modelSnow * wm;
+        weightedRawSnow += modelSnow * wm;
+        weightSum += wm;
       } else {
         modelHourlySnow[m.id].push(NaN);
       }
@@ -646,10 +813,8 @@ export function buildApexForecast(params: {
 
     // Wet-bulb adjusted snow level (3.3°F/1000ft moist lapse rate from wet-bulb 32.5°F)
     const lapseEstimatedFL = queriedElevationFt + ((tempF - 32) / 3.5) * 1000;
-    const freezingLevelFt = Math.max(
-      0,
-      Math.round(pickFirstValid('freezing_level_height') ?? lapseEstimatedFL)
-    );
+    const blendedFL = freezeWeightSum > 0 ? weightedFreeze / freezeWeightSum : null;
+    const freezingLevelFt = Math.max(0, Math.round(blendedFL ?? lapseEstimatedFL));
     const wetBulbSnowLevelFt = Math.max(
       0,
       Math.round(queriedElevationFt + ((wetBulbF - 32.5) / 3.3) * 1000)
@@ -659,8 +824,8 @@ export function buildApexForecast(params: {
       Math.round((Math.max(0, freezingLevelFt - 900) * 0.45 + wetBulbSnowLevelFt * 0.55) / 100) * 100
     );
 
-    const windDirDeg = pickFirstValid('wind_direction_10m');
-    const cloudCoverPct = pickFirstValid('cloud_cover');
+    const windDirDeg = blendWindDirectionDeg(windDirSamples);
+    const cloudCoverPct = cloudWeightSum > 0 ? Math.round(weightedCloud / cloudWeightSum) : null;
     const weatherCode = matchWeatherCode(pickFirstValid('weather_code'), { precipIn, snowIn, rainIn, cloudCoverPct });
 
     // Snowfall is stamped at the end of its hour, so the current stamp is already past.
@@ -851,25 +1016,25 @@ export function buildApexForecast(params: {
   const apexMeta =
     profile === 'europe' && !activeModels.some((m) => m.id === 'meteoswiss_icon_seamless')
       ? // ICON-CH ends a little beyond the Alps. The French and German series are global models further out.
-        { name: 'APEX Blend (Europe)', description: 'Météo-France + DWD ICON + Euro + GFS multi-model wet-bulb blend' }
+        { name: 'APEX Blend (Europe)', description: 'Météo-France + DWD ICON + Euro 9km + GFS multi-model wet-bulb blend' }
       : profile === 'europe'
       ? {
           name: 'APEX Blend (Alpine High-Res)',
-          description: 'MeteoSwiss ICON-CH (1–2km) + Météo-France AROME + DWD ICON-D2 + Euro + GFS',
+          description: 'MeteoSwiss ICON-CH (1–2km) + Météo-France AROME + DWD ICON-D2 + Euro 9km + GFS',
         }
       : profile === 'japan'
       ? {
           name: 'APEX Blend (JMA + Global)',
-          description: 'JMA MSM (5km) + Euro, GFS, GEM & ICON multi-model wet-bulb blend',
+          description: 'JMA MSM (5km) + Euro 9km, GFS, GEM & ICON multi-model wet-bulb blend',
         }
       : hasNbm
       ? {
           name: 'APEX Blend (NBM + Global)',
-          description: 'NOAA NBM 2.5km mountain-calibrated blend + Euro, GFS, GEM, ICON',
+          description: 'NOAA NBM 2.5km + Euro 9km, AIFS (AI), GFS & GEM lead-weighted blend',
         }
       : {
           name: 'APEX Blend (Euro + Global)',
-          description: 'ECMWF (Euro) + GFS, GEM & ICON multi-model wet-bulb blend',
+          description: 'ECMWF Euro 9km + AIFS (AI), GFS & GEM lead-weighted wet-bulb blend',
         };
 
   // From the current hour on, so the first value is what is left of today.

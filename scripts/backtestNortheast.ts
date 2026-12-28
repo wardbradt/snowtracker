@@ -56,7 +56,7 @@ export async function loadNortheastRows(begin: string, end: string, notArchived:
         if (!byDate.has(shift(date, -1))) continue;
         // The last of the 24 hours is stamped with the time of the reading.
         const start = archive.time.indexOf(readingHourUtc(date, reading.SNOW_ATTRIBUTES)) - 23;
-        const forecast = forecastDay(archive, date, station.elevationFt, expected, start);
+        const forecast = forecastDay(archive, date, station.elevationFt, expected, start, lead * 24);
         if (!forecast) continue;
         const obs = { snowIn: Number(reading.SNOW), gaugeIn: reading.PRCP === undefined ? null : Number(reading.PRCP) };
         rows.push({ station: station.name, region: station.name, date, lead, obs, forecast });

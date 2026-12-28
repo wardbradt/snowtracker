@@ -1,10 +1,24 @@
 import type { SnotelDayPoint } from '../shared/types.ts';
 import { computeSnotelDailyNewSnowMap } from '../server/services/snotel.ts';
 import { extractDailySnowBlend } from '../server/services/openMeteo.ts';
-import { buildApexForecast } from '../server/services/snowEngine.ts';
+import { buildApexForecast, type WeatherModelConfig } from '../server/services/snowEngine.ts';
 
 export const MODELS = ['ncep_nbm_conus', 'ecmwf_ifs025', 'gfs_seamless', 'gem_seamless', 'icon_seamless'] as const;
 export type Model = (typeof MODELS)[number];
+
+/** Legacy 5-model roster archived since Dec 2024 (before IFS 9 km and AIFS were archived). */
+export const LEGACY_MODELS: WeatherModelConfig[] = [
+  { id: 'ncep_nbm_conus', name: 'NOAA NBM (2.5km)', shortName: 'NBM 2.5km', description: '', color: '#38bdf8', weight: 0.38, longWeight: 0.20 },
+  { id: 'ecmwf_ifs025' as WeatherModelConfig['id'], name: 'ECMWF (Euro 0.25°)', shortName: 'Euro 0.25°', description: '', color: '#a78bfa', weight: 0.22, longWeight: 0.40 },
+  { id: 'gfs_seamless', name: 'NOAA GFS', shortName: 'GFS', description: '', color: '#34d399', weight: 0.16 },
+  { id: 'gem_seamless', name: 'GEM (Canadian)', shortName: 'GEM', description: '', color: '#fbbf24', weight: 0.12 },
+  { id: 'icon_seamless', name: 'ICON (DWD)', shortName: 'ICON', description: '', color: '#fb7185', weight: 0.12 },
+];
+const LEGACY_DAILY_MODELS = [
+  { id: 'ncep_nbm_conus', weight: 0.40 },
+  { id: 'ecmwf_ifs025', weight: 0.35 },
+  { id: 'gfs_seamless', weight: 0.25 },
+];
 export const VARS = [
   'snowfall',
   'precipitation',
@@ -57,8 +71,11 @@ export function forecastDay(
   archive: Archive,
   date: string,
   elevationFt: number,
-  expected: readonly Model[],
-  start = snotelDayStart(archive.time, date)
+  expected: readonly string[],
+  start = snotelDayStart(archive.time, date),
+  leadHoursOffset = 0,
+  models: WeatherModelConfig[] = LEGACY_MODELS,
+  dailyModels: { id: string; weight: number }[] = LEGACY_DAILY_MODELS
 ): DayForecast | null {
   if (start < 0) return null;
   const hourly: Record<string, string[] | Series> = {
@@ -70,39 +87,46 @@ export function forecastDay(
   let wet = 0;
   let wetHumidity = 0;
   for (const m of expected) {
-    const day = {} as Record<Var, number[]>;
+    const day = {} as Record<Var, (number | null)[]>;
     for (const v of VARS) {
       const values = (archive.series[`${v}_${m}`] ?? []).slice(start, start + 24);
-      if (!complete(values)) return null;
+      if (v !== 'snowfall' && !complete(values)) return null;
+      if (v === 'snowfall' && values.length < 24) return null;
       day[v] = values;
       hourly[`${v}_${m}`] = values;
     }
-    daily[`snowfall_sum_${m}`] = [total(day.snowfall)];
-    daily[`precipitation_sum_${m}`] = [total(day.precipitation)];
-    daily[`temperature_2m_max_${m}`] = [Math.max(...day.temperature_2m)];
-    daily[`temperature_2m_min_${m}`] = [Math.min(...day.temperature_2m)];
-    daily[`wind_speed_10m_max_${m}`] = [Math.max(...day.wind_speed_10m)];
-    out.native[m] = total(day.snowfall);
-    out.liquid[m] = total(day.precipitation);
-    day.precipitation.forEach((p, h) => {
+    const snowVals = day.snowfall;
+    const hasSnow = complete(snowVals);
+    if (!hasSnow && m !== 'ecmwf_aifs025_single') return null;
+    daily[`snowfall_sum_${m}`] = [hasSnow ? total(snowVals) : null];
+    daily[`precipitation_sum_${m}`] = [total(day.precipitation as number[])];
+    daily[`temperature_2m_max_${m}`] = [Math.max(...(day.temperature_2m as number[]))];
+    daily[`temperature_2m_min_${m}`] = [Math.min(...(day.temperature_2m as number[]))];
+    daily[`wind_speed_10m_max_${m}`] = [Math.max(...(day.wind_speed_10m as number[]))];
+    out.native[m as Model] = hasSnow ? total(snowVals) : 0;
+    out.liquid[m as Model] = total(day.precipitation as number[]);
+    (day.precipitation as number[]).forEach((p, h) => {
       wet += p;
-      wetHumidity += p * day.relative_humidity_2m[h];
+      wetHumidity += p * (day.relative_humidity_2m as number[])[h];
     });
   }
   const apex = buildApexForecast({
     hourly: hourly as Parameters<typeof buildApexForecast>[0]['hourly'],
     queriedElevationFt: elevationFt,
+    leadHoursOffset,
+    models,
   }).dailyPoints[0];
   const board = extractDailySnowBlend(
     daily as unknown as Parameters<typeof extractDailySnowBlend>[0],
     0,
     0,
-    'north-america'
+    'north-america',
+    dailyModels
   );
   if (!apex || !board) return null;
   out.apex = apex.snowIn;
   out.daily = board.blended;
-  for (const m of expected) out.app[m] = apex.modelSnow[m];
+  for (const m of expected) out.app[m as Model] = apex.modelSnow[m as WeatherModelConfig['id']];
   out.wetHumidityPct = wet >= 0.1 ? wetHumidity / wet : null;
   return out;
 }

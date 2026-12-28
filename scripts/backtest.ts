@@ -9,13 +9,14 @@
  * .cache/backtest. docs/backtest.md explains the results and their limits.
  */
 import { RESORTS } from '../shared/resorts.ts';
-import { getModelsForProfile } from '../server/services/snowEngine.ts';
+import { modelWeightAtHour } from '../server/services/snowEngine.ts';
 import { fetchArchive, fetchStationDays, fetchStations } from './backtestData.ts';
 import { loadNortheastRows, NORTHEAST_LEADS } from './backtestNortheast.ts';
 import { reportStations } from './backtestStations.ts';
 import {
   blockInterval,
   forecastDay,
+  LEGACY_MODELS,
   MODELS,
   observations,
   score,
@@ -58,7 +59,7 @@ export interface Row {
   region: string;
   date: string;
   lead: number;
-  obs: Pick<Observation, 'snowIn' | 'gaugeIn'>;
+  obs: Pick<Observation, 'snowIn' | 'gaugeIn'> & { sweGainIn?: number };
   forecast: DayForecast;
 }
 
@@ -82,7 +83,7 @@ export async function loadRows(season: keyof typeof SEASONS): Promise<Row[]> {
       const expected = MODELS.filter((m) => !NOT_ARCHIVED[lead]?.includes(m));
       for (const [date, obs] of observed) {
         if (date > end) continue;
-        const forecast = forecastDay(archive, date, station.elevationFt, expected);
+        const forecast = forecastDay(archive, date, station.elevationFt, expected, undefined, lead * 24);
         if (forecast) rows.push({ station: station.name, region: resort.regionLabel, date, lead, obs, forecast });
       }
     }
@@ -98,7 +99,7 @@ export const FORECASTERS: [string, (f: DayForecast) => number | undefined][] = [
   ['Resort list blend', (f) => f.daily],
   ['Plain average of the models', (f) => mean(values(f.native))],
   ['Plain average with app snow ratios', (f) => mean(values(f.app))],
-  ...getModelsForProfile('north-america').flatMap((m): [string, (f: DayForecast) => number | undefined][] => [
+  ...LEGACY_MODELS.flatMap((m): [string, (f: DayForecast) => number | undefined][] => [
     [`${m.shortName}, own snowfall`, (f) => f.native[m.id as Model]],
   ]),
 ];
@@ -138,27 +139,49 @@ function report(rows: Row[], season: keyof typeof SEASONS, leads = LEADS) {
     ['Forecast', ...leadColumns],
     FORECASTERS.map(([name, pick]) => [name, ...leads.map((l) => cell(atLead(l), pick))])
   );
-  const weights = new Map(getModelsForProfile('north-america').map((m) => [m.id as string, m.weight]));
-  const water = (name: string, pick: (f: DayForecast) => number | undefined) => [
+  const water = (name: string, pick: (f: DayForecast, lead: number) => number | undefined) => [
     name,
     ...leads.map((l) => {
       const measured = atLead(l).filter((r) => r.obs.gaugeIn !== null);
-      const s = compare(measured, pick, (r) => r.obs.gaugeIn!);
+      const s = compare(measured, (f) => pick(f, l), (r) => r.obs.gaugeIn!);
       return s.n ? `${s.mae.toFixed(3)} (${signed(s.bias)})` : '—';
     }),
   ];
+  const weightedLiquid = (f: DayForecast, lead: number) => {
+    const parts = Object.entries(f.liquid).map(([m, v]) => {
+      const cfg = LEGACY_MODELS.find((c) => c.id === m);
+      return [v, cfg ? modelWeightAtHour(cfg, lead * 24, null) : 0] as const;
+    });
+    const den = parts.reduce((a, [, w]) => a + w, 0);
+    return den > 0 ? parts.reduce((a, [v, w]) => a + v * w, 0) / den : undefined;
+  };
   table(
     'Rain and melted snow against the precipitation gauge: mean absolute error (bias), inches of water',
     ['Forecast', ...leadColumns],
     [
-      water('Resort page weights', (f) => {
-        const parts = Object.entries(f.liquid).map(([m, v]) => [v, weights.get(m) ?? 0]);
-        return parts.reduce((a, [v, w]) => a + v * w, 0) / parts.reduce((a, [, w]) => a + w, 0);
-      }),
+      water('Resort page weights', weightedLiquid),
       water('Plain average of the models', (f) => mean(values(f.liquid))),
-      ...getModelsForProfile('north-america').map((m) => water(m.shortName, (f) => f.liquid[m.id as Model])),
+      ...LEGACY_MODELS.map((m) => water(m.shortName, (f) => f.liquid[m.id as Model])),
     ]
   );
+  if (rows.some((r) => r.obs.sweGainIn !== undefined)) {
+    const swe = (name: string, pick: (f: DayForecast, lead: number) => number | undefined) => [
+      name,
+      ...leads.map((l) => {
+        const measured = atLead(l).filter((r) => r.obs.sweGainIn !== undefined);
+        const s = compare(measured, (f) => pick(f, l), (r) => r.obs.sweGainIn!);
+        return s.n ? `${s.mae.toFixed(3)} (${signed(s.bias)})` : '—';
+      }),
+    ];
+    table(
+      'Liquid precipitation against SNOTEL SWE gain (non-circular snowpack water): MAE (bias), inches',
+      ['Forecast', ...leadColumns],
+      [
+        swe('Resort page weights', weightedLiquid),
+        swe('Plain average of the models', (f) => mean(values(f.liquid))),
+      ]
+    );
+  }
   table(
     'Snow error (bias) on snowy days (3 inches or more observed or in the plain average)',
     ['Forecast', ...leadColumns],
@@ -168,6 +191,47 @@ function report(rows: Row[], season: keyof typeof SEASONS, leads = LEADS) {
         cell(atLead(l).filter((r) => r.obs.snowIn >= 3 || mean(values(r.forecast.native)) >= 3), pick)
       ),
     ])
+  );
+  table(
+    'Snow error (bias) on heavy-snow days (6 inches or more observed or in the plain average)',
+    ['Forecast', ...leadColumns],
+    FORECASTERS.slice(0, 4).map(([name, pick]) => [
+      name,
+      ...leads.map((l) =>
+        cell(atLead(l).filter((r) => r.obs.snowIn >= 6 || mean(values(r.forecast.native)) >= 6), pick)
+      ),
+    ])
+  );
+  // 72-hour rolling storm totals reduce double-penalizing slight 3–6 hour timing shifts.
+  const rolling72 = (lead: number, pick: (f: DayForecast) => number | undefined) => {
+    const byStation = new Map<string, Map<string, Row>>();
+    for (const r of atLead(lead)) {
+      const m = byStation.get(r.station) ?? new Map<string, Row>();
+      m.set(r.date, r);
+      byStation.set(r.station, m);
+    }
+    const pairs: { forecast: number; observed: number }[] = [];
+    for (const days of byStation.values()) {
+      for (const [d0, r0] of days) {
+        const d1 = nextDay(d0);
+        const d2 = nextDay(d1);
+        const r1 = days.get(d1);
+        const r2 = days.get(d2);
+        if (!r1 || !r2) continue;
+        const f0 = pick(r0.forecast);
+        const f1 = pick(r1.forecast);
+        const f2 = pick(r2.forecast);
+        if (f0 === undefined || f1 === undefined || f2 === undefined) continue;
+        pairs.push({ forecast: f0 + f1 + f2, observed: r0.obs.snowIn + r1.obs.snowIn + r2.obs.snowIn });
+      }
+    }
+    const s = score(pairs);
+    return s.n ? `${s.mae.toFixed(2)} (${signed(s.bias)})` : '—';
+  };
+  table(
+    '72-hour rolling snowfall totals: mean absolute error (bias), inches',
+    ['Forecast', ...leadColumns],
+    FORECASTERS.slice(0, 4).map(([name, pick]) => [name, ...leads.map((l) => rolling72(l, pick))])
   );
   const regions = [...new Set(rows.map((r) => r.region))];
   table(
