@@ -581,6 +581,9 @@ export const RESORTS: Resort[] = [
       snotel: station('407:MT:SNTL', 'Cole Creek', 7910, 0.5) },
     { id: 'great-divide', name: 'Great Divide', state: 'MT', pass: 'Independent', nwsOffice: 'TFX',
       lat: 46.7515, lon: -112.3257, baseElevationFt: 5880, summitElevationFt: 7210 },
+    { id: 'yellowstone-club', name: 'Yellowstone Club', state: 'MT', pass: 'Independent', nwsOffice: 'TFX',
+      lat: 45.2393, lon: -111.4313, baseElevationFt: 7160, summitElevationFt: 9860,
+      snotel: station('590:MT:SNTL', 'Lone Mountain', 8820, 2.4) },
   ]),
 
   // PACIFIC NORTHWEST

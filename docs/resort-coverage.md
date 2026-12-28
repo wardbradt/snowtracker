@@ -1,6 +1,6 @@
 # Resort coverage survey
 
-On December 26, 2026, the catalog grew from 83 to 182 forecast locations. The 99 additions cover 60 US ski areas, 21 Canadian ski areas, 15 European destinations and three Japanese resorts. Colorado grew from eight locations to 21.
+On December 26, 2026, the catalog grew from 83 to 182 forecast locations. The 99 additions cover 60 US ski areas, 21 Canadian ski areas, 15 European destinations and three Japanese resorts. Colorado grew from eight locations to 21. On December 28, 2026, Yellowstone Club (MT, private club tagged `Independent`) was added, bringing the catalog to 183.
 
 ## How we selected destinations
 
@@ -41,11 +41,11 @@ A location represents a forecast point. The four Aspen Snowmass mountains have s
 
 | List data | Approximate weight per refresh | Minimum interval |
 | --- | ---: | ---: |
-| Forecast and current conditions | 595 | 2 hours |
-| Snow history | 421 | 12 hours |
-| North American ensemble | 468 | 12 hours |
+| Forecast and current conditions | 598 | 2 hours |
+| Snow history | 423 | 12 hours |
+| North American ensemble | 471 | 12 hours |
 | European and Japanese ensemble | 177 | 12 hours |
 
-The list alone uses an estimated 9,266 calls per day at these intervals. Retries, concurrent instances, individual resort pages and custom forecasts can still hit rate limits. The first request with an empty cache loads forecasts for every location. Subsequent visits or scheduled checks fill in history and ensemble data one group at a time, at least a minute apart. Until then, some past totals are unavailable and the long-range forecast uses the daily blend. The list recalculates rolling totals from saved weather between model refreshes. Resort detail requests keep their own schedule.
+The list alone uses an estimated 9,314 calls per day at these intervals. Retries, concurrent instances, individual resort pages and custom forecasts can still hit rate limits. The first request with an empty cache loads forecasts for every location. Subsequent visits or scheduled checks fill in history and ensemble data one group at a time, at least a minute apart. Until then, some past totals are unavailable and the long-range forecast uses the daily blend. The list recalculates rolling totals from saved weather between model refreshes. Resort detail requests keep their own schedule.
 
-Before adding more locations, check the weighted request sizes in [the leaderboard test](../tests/leaderboard.test.ts). The forecast group is close to the minute limit. Change the snapshot keys when changing the catalog so older snapshots cannot hide new destinations.
+Before adding more locations, check the weighted request sizes in [the leaderboard test](../tests/leaderboard.test.ts). The forecast group is 2.4 calls below the 600/minute limit, so another addition will require splitting or trimming the forecast refresh. Change the snapshot keys when changing the catalog so older snapshots cannot hide new destinations.

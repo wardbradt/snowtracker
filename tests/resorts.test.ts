@@ -31,6 +31,7 @@ test('major destinations are found under familiar names with the right pass', ()
     ['Big Bear', 'snow-summit', 'Ikon'], ['SkiBig3', 'lake-louise', 'Ikon'],
     ['Blue Mountain PA', 'blue-mountain-pa', 'Ikon'], ['Blue Mountain Ontario', 'blue-mountain-on', 'Ikon'],
     ['Meribel', 'meribel', 'Epic'], ['Madarao', 'madarao', 'Ikon'],
+    ['Yellowstone Club', 'yellowstone-club', 'Independent'],
   ]) {
     assert.equal(searchResorts(query).find((r) => r.id === id)?.pass, pass, query);
   }

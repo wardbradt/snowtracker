@@ -153,11 +153,11 @@ export async function fetchDailySnowReports(force = false): Promise<Snapshot<Dai
   };
 
   if (force) {
-    return persistentCache.forceRefresh('daily-snow-v5.json', loader);
+    return persistentCache.forceRefresh('daily-snow-v6.json', loader);
   }
   const hour = 60 * 60 * 1000;
   return persistentCache.getOrRefresh(
-    'daily-snow-v5.json',
+    'daily-snow-v6.json',
     { freshMs: hour / 2, maxStaleMs: 12 * hour, maxFallbackMs: 48 * hour },
     loader
   );

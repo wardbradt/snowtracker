@@ -1236,9 +1236,9 @@ async function listSupplements(forecastAt: number) {
     canRefresh = false;
     return persistentCache.forceRefresh(key, load).then((s) => s.data, () => saved?.data);
   }
-  const past = await optional('leaderboard-past-v4.json', fetchPastSnow);
+  const past = await optional('leaderboard-past-v5.json', fetchPastSnow);
   const inNorthAmerica = (r: Resort) => getModelProfileForLocation(r) === 'north-america';
-  const america = await optional('leaderboard-gefs-na-v1.json', () => fetchEnsembles(RESORTS.filter(inNorthAmerica)));
+  const america = await optional('leaderboard-gefs-na-v2.json', () => fetchEnsembles(RESORTS.filter(inNorthAmerica)));
   const abroad = await optional('leaderboard-gefs-intl-v1.json', () => fetchEnsembles(RESORTS.filter((r) => !inNorthAmerica(r))));
   return { past: past ?? {}, ensembles: { ...america, ...abroad } };
 }
@@ -1424,7 +1424,7 @@ export async function fetchLeaderboard(wait = false): Promise<Snapshot<ResortLea
   const { freshMs } = LEADERBOARD_LIMITS;
   const [weather, alertsByResort] = await Promise.all([
     persistentCache.getOrRefresh(
-      'leaderboard-weather-v2.json',
+      'leaderboard-weather-v3.json',
       wait ? { freshMs, maxStaleMs: freshMs, maxFallbackMs: freshMs } : LEADERBOARD_LIMITS,
       fetchListWeather
     ),
@@ -1522,7 +1522,7 @@ export async function refreshAllSnapshots(): Promise<{
   ]);
   // Archive once per 12h cycle without blocking or failing the refresh.
   persistentCache
-    .saved<ListWeather>('leaderboard-weather-v2.json', 24 * HOUR)
+    .saved<ListWeather>('leaderboard-weather-v3.json', 24 * HOUR)
     .then((w) => (w ? archiveForecastSnapshot(w) : false))
     .catch((err) => console.warn('Forecast archive failed:', err instanceof Error ? err.message : err));
   return {
