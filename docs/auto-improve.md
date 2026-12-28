@@ -35,18 +35,17 @@ Screenshots of the five main screens at 390 px and 1440 px were taken for compar
 
 The five main screens were compared at 390 px and 1440 px, with live data. No sideways overflow and no script errors.
 
-## Production (2026-12-27)
+## Production (2026-12-28)
 
-- wardsnow.com runs revision `snowtracker-00039-qeg`: commit `6293a1f` plus light mode. **Light mode is not committed.** It is only in the worktree
+- wardsnow.com runs revision `snowtracker-00041-cut`: commit `f5594a7` plus light mode. **Light mode is still not committed.** It is only in the worktree
   `.claude/worktrees/light-mode`. A deployment from this branch alone would remove it from the site. To restore the previous revision, run
-  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00027-zl4=100 --region=us-west1 --project=snowtracker-apex-2026`.
+  `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00039-qeg=100 --region=us-west1 --project=snowtracker-apex-2026`.
   After that, a new deployment gets no traffic until `--to-latest` is set again.
+- Checked on `snowtracker-00041-cut` before routing traffic (canary) and on `wardsnow.com`: 182 resorts, 58 station depths (`snotelDepthIn`), 73 official morning reports, all 5d/15d totals complete, Snowbird detail matched leaderboard (`14.0"` vs `13.9"` 5d), and light-mode assets (`index-BCPiOxEg.js`, `index-BE9YQQLF.css`) served. Combined build passed 242 tests and `tsc --noEmit`.
 - The secret `snowtracker-cron-secret` in Secret Manager is `CRON_SECRET` in the service and the `X-Cron-Secret` header of the scheduler job
   `snowtracker-cache-refresh`, which runs every 30 minutes.
-- Checked on wardsnow.com: 70 of 182 resorts show their own morning report, all have complete totals, and 58 show station depth. Jackson Hole's
-  page was compared in light and dark mode at 375 px. The combined build passed 236 tests and the TypeScript check.
 - **Before giving a revision traffic, check that `/api/leaderboard` has station depths** (`snotelDepthIn`, 58 resorts). Some server instances cannot
-  connect to USDA for hours. On this day two of three new instances could not, and their resorts showed model estimates. Deploying the same image again
+  connect to USDA for hours. On Dec 27 two of three new instances could not, and their resorts showed model estimates. Deploying the same image again
   gives another instance.
 - Open one uncached resort page at a time when checking. Eight at once made Open-Meteo refuse requests, and the live site paused for a minute.
 - **Known and left:** when saving a file to the bucket times out, `persistentCache.ts` reads nothing from it for a minute. That happens
