@@ -2,17 +2,20 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
 import { PageBoundary } from './components/PageBoundary.tsx';
+import { ThemeProvider } from './context/ThemeContext.tsx';
 import { UnitsProvider } from './context/UnitsContext.tsx';
 import { saveFirstVisit, watchLoads } from './firstVisit.ts';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <UnitsProvider>
-      <PageBoundary>
-        <App />
-      </PageBoundary>
-    </UnitsProvider>
+    <ThemeProvider>
+      <UnitsProvider>
+        <PageBoundary>
+          <App />
+        </PageBoundary>
+      </UnitsProvider>
+    </ThemeProvider>
   </React.StrictMode>
 );
 

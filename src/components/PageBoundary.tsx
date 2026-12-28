@@ -20,7 +20,7 @@ export class PageBoundary extends Component<PageBoundaryProps, { failed: boolean
 
   render() {
     const { children, onClose } = this.props;
-    const frame = onClose ? 'fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/80 p-6' : 'px-4 py-16';
+    const frame = onClose ? 'fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/90 p-6' : 'px-4 py-16';
     if (!this.state.failed) {
       return (
         <Suspense

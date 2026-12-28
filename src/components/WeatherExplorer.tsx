@@ -161,7 +161,7 @@ export function WeatherArchive({ data }: Props) {
               min={MIN_MONTH}
               max={maxMonth}
               value={monthText}
-              className={control + ' [color-scheme:dark]'}
+              className={control + ' [color-scheme:var(--field-scheme)]'}
               onChange={(e) => {
                 setMonthText(e.target.value);
                 const chosen = monthFromText(e.target.value, MIN_MONTH, maxMonth);

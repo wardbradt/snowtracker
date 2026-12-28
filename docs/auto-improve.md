@@ -37,8 +37,7 @@ The five main screens were compared at 390 px and 1440 px, with live data. No si
 
 ## Production (2026-12-28)
 
-- wardsnow.com runs revision `snowtracker-00043-fug`: commit `85501e9` plus light mode. **Light mode is still not committed.** It is only in the worktree
-  `.claude/worktrees/light-mode`. A deployment from this branch alone would remove it from the site. To restore the previous revision, run
+- wardsnow.com runs revision `snowtracker-00043-fug`: commit `85501e9` plus light mode (now committed on `expand-resort-coverage`, so future deploys from this branch include it directly). To restore the previous revision, run
   `gcloud run services update-traffic snowtracker --to-revisions=snowtracker-00041-cut=100 --region=us-west1 --project=snowtracker-apex-2026`.
   After that, a new deployment gets no traffic until `--to-latest` is set again.
 - Checked on `snowtracker-00043-fug` before routing traffic (canary) and on `wardsnow.com`: 183 resorts, 59 station depths (`snotelDepthIn`), 73 official morning reports, all 5d/15d/past-15d totals complete, Yellowstone Club detail matched leaderboard (`2.2"` 5d, Lone Mountain SNOTEL 2.4 mi, GNFAC Northern Madison Range, `TFX`, link-preview title verified), and light-mode assets (`index-C3iftCZm.js`, `index-BE9YQQLF.css`) served. Combined build passed 242 tests and `tsc --noEmit`.

@@ -1,19 +1,21 @@
-import { darkCanvas } from '../utils/basemap.ts';
+import { grayCanvas, setCanvasTheme } from '../utils/basemap.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import { Box, Map as MapIcon, Triangle } from 'lucide-react';
 import type { Resort } from '../../shared/types.ts';
+import { useTheme } from '../context/ThemeContext.tsx';
 import { ensureMapProtocols } from '../utils/mapProtocols.ts';
 import { MapLayerNotice, useFailedSources } from './MapLayerNotice.tsx';
 import { SlopeLegend } from './SlopeLegend.tsx';
 
-type TrailBasemap = 'satellite' | 'topo' | 'dark';
+type TrailBasemap = 'satellite' | 'topo' | 'canvas';
 
 interface ResortTrailMapCardProps {
   resort: Resort;
 }
 
 export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }) => {
+  const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
@@ -51,8 +53,8 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
             maxzoom: 18,
             attribution: '&copy; Esri Topo',
           },
-          dark: darkCanvas('Base'),
-          labels: darkCanvas('Reference'),
+          canvas: grayCanvas('Base', theme),
+          labels: grayCanvas('Reference', 'dark'),
           'aws-terrarium': {
             type: 'raster-dem',
             tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
@@ -80,7 +82,7 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
         layers: [
           { id: 'layer-satellite', type: 'raster', source: 'satellite', layout: { visibility: 'visible' } },
           { id: 'layer-topo', type: 'raster', source: 'topo', layout: { visibility: 'none' } },
-          { id: 'layer-dark', type: 'raster', source: 'dark', layout: { visibility: 'none' } },
+          { id: 'layer-canvas', type: 'raster', source: 'canvas', layout: { visibility: 'none' } },
           {
             id: 'layer-slope',
             type: 'raster',
@@ -145,9 +147,12 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
     if (!map || !ready) return;
     map.setLayoutProperty('layer-satellite', 'visibility', basemap === 'satellite' ? 'visible' : 'none');
     map.setLayoutProperty('layer-topo', 'visibility', basemap === 'topo' ? 'visible' : 'none');
-    map.setLayoutProperty('layer-dark', 'visibility', basemap === 'dark' ? 'visible' : 'none');
+    map.setLayoutProperty('layer-canvas', 'visibility', basemap === 'canvas' ? 'visible' : 'none');
     map.setLayoutProperty('layer-labels', 'visibility', basemap !== 'topo' ? 'visible' : 'none');
-  }, [basemap, ready]);
+    setCanvasTheme(map, 'canvas', 'Base', theme);
+    // The light labels are dark text, which cannot be read on satellite pictures.
+    setCanvasTheme(map, 'labels', 'Reference', basemap === 'canvas' ? theme : 'dark');
+  }, [basemap, theme, ready]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -185,7 +190,7 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
 
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="inline-flex items-center bg-slate-950 border border-slate-800 rounded-xl p-0.5">
-            {(['satellite', 'topo', 'dark'] as const).map((b) => (
+            {(['satellite', 'topo', 'canvas'] as const).map((b) => (
               <button
                 key={b}
                 type="button"
@@ -194,7 +199,7 @@ export const ResortTrailMapCard: React.FC<ResortTrailMapCardProps> = ({ resort }
                   basemap === b ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {b}
+                {b === 'canvas' ? theme : b}
               </button>
             ))}
           </div>

@@ -90,7 +90,7 @@ export const HourlyForecastTable: React.FC<HourlyForecastTableProps> = ({
                   <span
                     className={`font-mono-num text-[10px] px-1.5 py-0.2 rounded ${
                       active
-                        ? 'bg-slate-950/20 text-slate-950'
+                        ? 'bg-black/20 text-slate-950'
                         : 'bg-sky-500/15 text-sky-300'
                     }`}
                   >

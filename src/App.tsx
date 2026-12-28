@@ -547,7 +547,7 @@ export const App: React.FC = () => {
     : SOURCES_BY_TAB[activeTab];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#060b16] text-slate-100">
+    <div className="min-h-screen flex flex-col bg-page text-slate-100">
       <Navbar
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -645,7 +645,7 @@ export const App: React.FC = () => {
         </PageBoundary>
       </main>
 
-      <footer className="border-t border-slate-800/80 bg-[#050912] pt-5 pb-24 md:pb-5 px-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-800/80 bg-footer pt-5 pb-24 md:pb-5 px-4 text-center text-xs text-slate-500">
         <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <div>
             <strong className="text-slate-300">WardSnow APEX</strong> — Global Multi-Model Snow Forecasts · 82-Member Ensembles · Backcountry Pins

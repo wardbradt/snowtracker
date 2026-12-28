@@ -4,6 +4,139 @@
 /* Lighter than Tailwind's, so small gray text reaches 4.5:1 on the dark cards. */
 @theme {
   --color-slate-500: #8391a7;
+
+  /* Surfaces outside Tailwind's palette. */
+  --color-page: #060b16;
+  --color-bar: #070d1b;
+  --color-footer: #050912;
+  --color-timeline: #111318;
+  --color-timeline-report: #050608;
+  --color-timeline-total: #161920;
+  --color-apex-row: #0c2132;
+}
+
+:root {
+  --bar-shadow: rgba(0, 0, 0, 0.45);
+  --map-shadow: rgba(0, 0, 0, 0.6);
+  /* How much black goes into the chart colors, see seriesColor(). */
+  --series-shade: 0%;
+  /* Icons the browser draws inside fields, such as the calendar of the month picker. */
+  --field-scheme: dark;
+
+  /* Snow timeline. "deep" is 6 inches or more. */
+  --snow-total-deep-past: #d97724;
+  --snow-total-deep-next: #eb8327;
+  --snow-total-some-past: #5588c2;
+  --snow-total-some-next: #4f96e8;
+  --snow-label-deep-past: #cf7b34;
+  --snow-label-deep-next: #f28c33;
+  --snow-label-some-past: #6699cc;
+  --snow-label-some-next: #63a4ee;
+  --snow-bar-deep-past: #865327;
+  --snow-bar-deep-next: #e07a24;
+  --snow-bar-some-past: #355c87;
+  --snow-bar-some-next: #4a8dd8;
+  --snow-cap-deep-past: rgba(217, 130, 54, 0.36);
+  --snow-cap-deep-next: rgba(245, 158, 11, 0.42);
+  --snow-cap-some-past: rgba(102, 153, 204, 0.34);
+  --snow-cap-some-next: rgba(125, 211, 252, 0.42);
+  --snow-edge-deep-past: rgba(245, 158, 11, 0.7);
+  --snow-edge-deep-next: rgba(253, 186, 116, 0.9);
+  --snow-edge-some-past: rgba(147, 197, 253, 0.65);
+  --snow-edge-some-next: rgba(186, 230, 253, 0.9);
+}
+
+/*
+ * Light mode turns the palette around, so components keep one set of classes. Slate 950 to 700 are surfaces and
+ * borders, slate 500 to 100 and white are text. Colored text gets dark, and so do filled buttons, whose text is slate 950.
+ * A shade that is new in a component also needs a value here (tests/theme.test.ts).
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --color-page: #eef2f7;
+  --color-bar: #ffffff;
+  --color-footer: #e6ebf2;
+  --color-timeline: #ffffff;
+  --color-timeline-report: #f3f6fa;
+  --color-timeline-total: #ffffff;
+  --color-apex-row: #e2f0f4;
+
+  --color-white: #0b1220;
+  --color-slate-100: #0f172a;
+  --color-slate-200: #1e293b;
+  --color-slate-300: #334155;
+  --color-slate-400: #475569;
+  --color-slate-500: #505e73;
+  --color-slate-600: #94a3b8;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #e2e8f0;
+  --color-slate-900: #ffffff;
+  --color-slate-950: #f3f6fa;
+
+  --color-sky-100: #082f49;
+  --color-sky-200: #0c4a6e;
+  --color-sky-300: #075985;
+  --color-sky-400: #0270a8;
+  --color-sky-500: #02629a;
+  --color-sky-950: #cfe8f7;
+  --color-cyan-200: #164e63;
+  --color-cyan-300: #155e75;
+  --color-cyan-400: #0e7490;
+  --color-cyan-500: #0e7490;
+  --color-indigo-200: #312e81;
+  --color-indigo-300: #3730a3;
+  --color-indigo-400: #4338ca;
+  --color-indigo-500: #4f46e5;
+  --color-fuchsia-300: #86198f;
+  --color-fuchsia-400: #a21caf;
+  --color-fuchsia-500: #a21caf;
+  --color-emerald-300: #065f46;
+  --color-emerald-400: #047857;
+  --color-emerald-500: #047857;
+  --color-yellow-300: #854d0e;
+  --color-yellow-500: #a16207;
+  --color-amber-100: #5f2a0c;
+  --color-amber-200: #78350f;
+  --color-amber-300: #8a3d0c;
+  --color-amber-400: #a84a06;
+  --color-amber-500: #b45309;
+  --color-orange-300: #9a3412;
+  --color-orange-500: #c2410c;
+  --color-rose-200: #881337;
+  --color-rose-300: #9f1239;
+  --color-rose-400: #be123c;
+  --color-rose-500: #be123c;
+
+  --bar-shadow: rgba(15, 23, 42, 0.1);
+  --map-shadow: rgba(15, 23, 42, 0.25);
+  --series-shade: 44%;
+  --field-scheme: light;
+
+  --snow-total-deep-past: #a35a20;
+  --snow-total-deep-next: #b8500a;
+  --snow-total-some-past: #47719f;
+  --snow-total-some-next: #1f66c1;
+  --snow-label-deep-past: #a35a20;
+  --snow-label-deep-next: #b8500a;
+  --snow-label-some-past: #47719f;
+  --snow-label-some-next: #1f66c1;
+  --snow-bar-deep-past: #e9b98e;
+  --snow-bar-deep-next: #e07a24;
+  --snow-bar-some-past: #9dbbdd;
+  --snow-bar-some-next: #3f84d6;
+  --snow-cap-deep-past: rgba(224, 122, 36, 0.16);
+  --snow-cap-deep-next: rgba(224, 122, 36, 0.3);
+  --snow-cap-some-past: rgba(63, 132, 214, 0.14);
+  --snow-cap-some-next: rgba(63, 132, 214, 0.28);
+  --snow-edge-deep-past: #dda06c;
+  --snow-edge-deep-next: #d06a15;
+  --snow-edge-some-past: #86abd4;
+  --snow-edge-some-next: #3576c4;
+}
+
+.switching-theme * {
+  transition: none !important;
 }
 
 @layer base {
@@ -15,8 +148,8 @@
 
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #060b16;
-    color: #e2e8f0;
+    background-color: var(--color-page);
+    color: var(--color-slate-200);
   }
 
   button,
@@ -55,9 +188,9 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* MapLibre GL dark alpine styling */
+/* MapLibre GL in the colors of the app */
 .maplibregl-map {
-  background: #0b1222;
+  background: var(--color-page);
   font-family: 'Inter', sans-serif;
 }
 
@@ -67,60 +200,60 @@
 }
 
 .maplibregl-popup-content {
-  background: #0f172a !important;
-  color: #f1f5f9 !important;
-  border: 1px solid #334155 !important;
+  background: var(--color-slate-900) !important;
+  color: var(--color-slate-100) !important;
+  border: 1px solid var(--color-slate-700) !important;
   border-radius: 14px !important;
   padding: 12px 14px !important;
-  box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.75) !important;
+  box-shadow: 0 20px 35px -10px var(--map-shadow) !important;
 }
 
 .maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
-  border-top-color: #0f172a !important;
+  border-top-color: var(--color-slate-900) !important;
 }
 .maplibregl-popup-anchor-top .maplibregl-popup-tip {
-  border-bottom-color: #0f172a !important;
+  border-bottom-color: var(--color-slate-900) !important;
 }
 .maplibregl-popup-anchor-left .maplibregl-popup-tip {
-  border-right-color: #0f172a !important;
+  border-right-color: var(--color-slate-900) !important;
 }
 .maplibregl-popup-anchor-right .maplibregl-popup-tip {
-  border-left-color: #0f172a !important;
+  border-left-color: var(--color-slate-900) !important;
 }
 
 .maplibregl-popup-close-button {
-  color: #94a3b8 !important;
+  color: var(--color-slate-400) !important;
   font-size: 18px !important;
   padding: 4px 8px !important;
 }
 
 .maplibregl-popup-close-button:hover {
-  color: #fff !important;
+  color: var(--color-white) !important;
   background: transparent !important;
 }
 
 .maplibregl-ctrl-group {
-  background: rgba(15, 23, 42, 0.92) !important;
-  border: 1px solid #334155 !important;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+  background: color-mix(in srgb, var(--color-slate-900) 92%, transparent) !important;
+  border: 1px solid var(--color-slate-700) !important;
+  box-shadow: 0 8px 20px var(--map-shadow) !important;
 }
 
 .maplibregl-ctrl-group button + button {
-  border-top: 1px solid #334155 !important;
+  border-top: 1px solid var(--color-slate-700) !important;
 }
 
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+:root:not([data-theme='light']) .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
   filter: invert(0.9) hue-rotate(180deg);
 }
 
 .maplibregl-ctrl-attrib {
-  background: rgba(2, 6, 23, 0.78) !important;
-  color: #94a3b8 !important;
+  background: color-mix(in srgb, var(--color-slate-950) 78%, transparent) !important;
+  color: var(--color-slate-400) !important;
   font-size: 9.5px !important;
 }
 
 .maplibregl-ctrl-attrib a {
-  color: #38bdf8 !important;
+  color: var(--color-sky-400) !important;
 }
 
 /* Custom sleek scrollbars (desktop) */
@@ -130,13 +263,13 @@
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: #0b1222;
+    background: var(--color-page);
   }
   ::-webkit-scrollbar-thumb {
-    background: #1e293b;
+    background: var(--color-slate-800);
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+    background: var(--color-slate-700);
   }
 }

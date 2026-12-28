@@ -1,4 +1,4 @@
-import { darkCanvas } from '../utils/basemap.ts';
+import { grayCanvas, setCanvasTheme } from '../utils/basemap.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { FeatureCollection, Geometry } from 'geojson';
@@ -26,6 +26,7 @@ import { getPointElevation } from '../api.ts';
 import { html, webLink } from '../utils/html.ts';
 import { describeAge, formatClock, formatElevation, formatSnow, snowHeatColor } from '../utils/weather.ts';
 import { currentRating, readableOn } from '../utils/avalanche.ts';
+import { useTheme, type Theme } from '../context/ThemeContext.tsx';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { ensureMapProtocols, RADAR_TILE_SIZE } from '../utils/mapProtocols.ts';
 import { inDrawingOrder, MAP_REGIONS, pinAmount, type MapMetric } from '../utils/mapPins.ts';
@@ -38,13 +39,19 @@ import { SLOPE_MIN_ZOOM, SlopeLegend } from './SlopeLegend.tsx';
 const pinColor = (amount: number, metric: MapMetric) =>
   metric === 'snotelDepth' ? baseDepthColor(amount) : snowHeatColor(amount);
 
-type BasemapStyle = 'dark' | 'satellite' | 'topo';
+type BasemapStyle = 'canvas' | 'satellite' | 'topo';
 
-function buildInitialMapStyle(): maplibregl.StyleSpecification {
+/** Lights up the slopes in dark mode, and only shades them in light mode. */
+const HILLSHADE: Record<Theme, { shadow: string; highlight: string }> = {
+  dark: { shadow: '#020617', highlight: '#38bdf8' },
+  light: { shadow: '#475569', highlight: '#ffffff' },
+};
+
+function buildInitialMapStyle(theme: Theme): maplibregl.StyleSpecification {
   return {
     version: 8,
     sources: {
-      'base-dark': darkCanvas('Base'),
+      'base-canvas': grayCanvas('Base', theme),
       'base-satellite': {
         type: 'raster',
         tiles: [
@@ -54,7 +61,7 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
         maxzoom: 18,
         attribution: '&copy; Esri World Imagery',
       },
-      'base-labels': darkCanvas('Reference'),
+      'base-labels': grayCanvas('Reference', theme),
       'base-topo': {
         type: 'raster',
         tiles: [
@@ -123,7 +130,7 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
       },
     },
     layers: [
-      { id: 'layer-base-dark', type: 'raster', source: 'base-dark', layout: { visibility: 'visible' } },
+      { id: 'layer-base-canvas', type: 'raster', source: 'base-canvas', layout: { visibility: 'visible' } },
       { id: 'layer-base-satellite', type: 'raster', source: 'base-satellite', layout: { visibility: 'none' } },
       { id: 'layer-base-topo', type: 'raster', source: 'base-topo', layout: { visibility: 'none' } },
       {
@@ -132,8 +139,8 @@ function buildInitialMapStyle(): maplibregl.StyleSpecification {
         source: 'aws-terrarium',
         layout: { visibility: 'visible' },
         paint: {
-          'hillshade-shadow-color': '#020617',
-          'hillshade-highlight-color': '#38bdf8',
+          'hillshade-shadow-color': HILLSHADE[theme].shadow,
+          'hillshade-highlight-color': HILLSHADE[theme].highlight,
           'hillshade-exaggeration': 0.25,
         },
       },
@@ -301,13 +308,16 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   const onSelectCustomRef = useRef(onSelectCustomLocation);
   onSelectCustomRef.current = onSelectCustomLocation;
 
+  const { theme } = useTheme();
   const { units } = useUnits();
   const unitsRef = useRef(units);
   unitsRef.current = units;
 
   const [metric, setMetric] = useState<MapMetric>(lastView.metric);
   const isForecast = metric.startsWith('snow');
-  const [basemap, setBasemap] = useState<BasemapStyle>('dark');
+  const [basemap, setBasemap] = useState<BasemapStyle>('canvas');
+  // Weak echoes are pale blue, which would be lost on the light canvas.
+  const radarBrightness = theme === 'light' && basemap === 'canvas' ? 0.7 : 1;
   const [terrain3d, setTerrain3d] = useState(false);
   const [showRadar, setShowRadar] = useState(true);
   const [showForecastSnow, setShowForecastSnow] = useState(false);
@@ -386,7 +396,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
 
     const map = new maplibregl.Map({
       container,
-      style: buildInitialMapStyle(),
+      style: buildInitialMapStyle(theme),
       center: lastView.center,
       zoom: lastView.zoom,
       minZoom: 2,
@@ -434,16 +444,16 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
             : 'looking up...';
 
         box.innerHTML = `
-          <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:#22d3ee;font-weight:700">Forecast Anywhere Pin</div>
-          <div style="font-size:13px;font-weight:800;color:#fff;margin-top:2px;font-family:'JetBrains Mono',monospace">${lat.toFixed(3)}°, ${lon.toFixed(3)}°</div>
-          <div style="font-size:11px;color:#cbd5e1;margin-top:4px">DEM Elevation: <strong style="color:#38bdf8">${elevLabel}</strong></div>
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-cyan-400);font-weight:700">Forecast Anywhere Pin</div>
+          <div style="font-size:13px;font-weight:800;color:var(--color-white);margin-top:2px;font-family:'JetBrains Mono',monospace">${lat.toFixed(3)}°, ${lon.toFixed(3)}°</div>
+          <div style="font-size:11px;color:var(--color-slate-300);margin-top:4px">DEM Elevation: <strong style="color:var(--color-sky-400)">${elevLabel}</strong></div>
         `;
 
         if (elevFt !== null || failed) {
           const btn = document.createElement('button');
           btn.textContent = 'Forecast This Peak →';
           btn.style.cssText =
-            'margin-top:10px;width:100%;padding:9px 12px;border-radius:10px;background:#22d3ee;color:#020617;font-weight:800;font-size:12.5px;border:none;cursor:pointer;';
+            'margin-top:10px;width:100%;padding:9px 12px;border-radius:10px;background:var(--color-cyan-400);color:var(--color-slate-950);font-weight:800;font-size:12.5px;border:none;cursor:pointer;';
           btn.onclick = () => {
             onSelectCustomRef.current({
               id: `pin-${lat.toFixed(3)}-${lon.toFixed(3)}`,
@@ -495,14 +505,14 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       const p = feat.properties as Record<string, string | number>;
       const content = html`
         <div style="min-width:210px">
-          <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;font-weight:700">${p.center}</div>
-          <div style="font-size:14px;font-weight:700;color:#fff;margin-top:2px">${p.name}</div>
+          <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:var(--color-slate-400);font-weight:700">${p.center}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--color-white);margin-top:2px">${p.name}</div>
           <div style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;text-transform:uppercase;background:${p.color};color:${p.textColor}">
             ${p.danger}
           </div>
-          <div style="font-size:11px;color:#94a3b8;margin-top:4px">${p.dates}</div>
-          <p style="font-size:11.5px;color:#cbd5e1;margin-top:8px;line-height:1.4">${String(p.travelAdvice || 'Check official avalanche forecast before entering backcountry terrain.').slice(0, 220)}</p>
-          <a href="${webLink(p.link)}" target="_blank" rel="noreferrer" style="display:inline-block;margin-top:6px;font-size:12px;color:#38bdf8;font-weight:600">
+          <div style="font-size:11px;color:var(--color-slate-400);margin-top:4px">${p.dates}</div>
+          <p style="font-size:11.5px;color:var(--color-slate-300);margin-top:8px;line-height:1.4">${String(p.travelAdvice || 'Check official avalanche forecast before entering backcountry terrain.').slice(0, 220)}</p>
+          <a href="${webLink(p.link)}" target="_blank" rel="noreferrer" style="display:inline-block;margin-top:6px;font-size:12px;color:var(--color-sky-400);font-weight:600">
             Official Bulletin →
           </a>
         </div>
@@ -555,12 +565,17 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    map.setLayoutProperty('layer-base-dark', 'visibility', basemap === 'dark' ? 'visible' : 'none');
+    map.setLayoutProperty('layer-base-canvas', 'visibility', basemap === 'canvas' ? 'visible' : 'none');
     map.setLayoutProperty('layer-base-satellite', 'visibility', basemap === 'satellite' ? 'visible' : 'none');
     map.setLayoutProperty('layer-base-topo', 'visibility', basemap === 'topo' ? 'visible' : 'none');
     map.setLayoutProperty('layer-base-labels', 'visibility', basemap !== 'topo' ? 'visible' : 'none');
-    map.setLayoutProperty('layer-hillshade', 'visibility', basemap === 'dark' ? 'visible' : 'none');
-  }, [basemap, mapReady]);
+    map.setLayoutProperty('layer-hillshade', 'visibility', basemap === 'canvas' ? 'visible' : 'none');
+    setCanvasTheme(map, 'base-canvas', 'Base', theme);
+    // The light labels are dark text, which cannot be read on satellite pictures.
+    setCanvasTheme(map, 'base-labels', 'Reference', basemap === 'canvas' ? theme : 'dark');
+    map.setPaintProperty('layer-hillshade', 'hillshade-shadow-color', HILLSHADE[theme].shadow);
+    map.setPaintProperty('layer-hillshade', 'hillshade-highlight-color', HILLSHADE[theme].highlight);
+  }, [basemap, theme, mapReady]);
 
   // Sync 3D Terrain
   useEffect(() => {
@@ -689,6 +704,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         const needed = url === visibleUrl || url === active.tileUrl || url === next.tileUrl;
         map.setLayoutProperty(layerId, 'visibility', needed ? 'visible' : 'none');
         map.setPaintProperty(layerId, 'raster-opacity', url === visibleUrl ? 0.8 : 0);
+        map.setPaintProperty(layerId, 'raster-brightness-max', radarBrightness);
       }
     };
     draw(shownUrl);
@@ -707,7 +723,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       map.off('render', showWhenLoaded);
       map.off('error', showWhenLoaded);
     };
-  }, [showRadar, frameIdx, radarFrames, playing, shownFrame, mapReady]);
+  }, [showRadar, frameIdx, radarFrames, playing, shownFrame, radarBrightness, mapReady]);
 
   // Sync Resort Snow Pill Markers
   useEffect(() => {
@@ -743,23 +759,23 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       const popupEl = document.createElement('div');
       popupEl.style.minWidth = '215px';
       popupEl.innerHTML = `
-        <div style="font-size:14px;font-weight:800;color:#fff">${item.resort.name}, ${item.resort.state}</div>
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">${formatElevation(item.resort.midElevationFt, units)} mid · ${item.resort.pass}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;background:#020617;padding:8px;border-radius:8px;font-family:'JetBrains Mono',monospace">
-          <div><div style="font-size:10px;color:#8391a7">Next 24h</div><div style="font-size:13px;font-weight:700;color:#7dd3fc">${formatSnow(item.snow24hIn, units, true)}</div></div>
-          <div><div style="font-size:10px;color:#8391a7">5-Day</div><div style="font-size:13px;font-weight:800;color:#22d3ee">${formatSnow(item.snow5dIn, units, true)}</div></div>
-          <div><div style="font-size:10px;color:#8391a7">15-Day</div><div style="font-size:13px;font-weight:700;color:#fbbf24">${formatSnow(item.snow15dIn, units, true)}</div></div>
+        <div style="font-size:14px;font-weight:800;color:var(--color-white)">${item.resort.name}, ${item.resort.state}</div>
+        <div style="font-size:11px;color:var(--color-slate-400);margin-bottom:8px">${formatElevation(item.resort.midElevationFt, units)} mid · ${item.resort.pass}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;background:var(--color-slate-950);padding:8px;border-radius:8px;font-family:'JetBrains Mono',monospace">
+          <div><div style="font-size:10px;color:var(--color-slate-500)">Next 24h</div><div style="font-size:13px;font-weight:700;color:var(--color-sky-300)">${formatSnow(item.snow24hIn, units, true)}</div></div>
+          <div><div style="font-size:10px;color:var(--color-slate-500)">5-Day</div><div style="font-size:13px;font-weight:800;color:var(--color-cyan-400)">${formatSnow(item.snow5dIn, units, true)}</div></div>
+          <div><div style="font-size:10px;color:var(--color-slate-500)">15-Day</div><div style="font-size:13px;font-weight:700;color:var(--color-amber-400)">${formatSnow(item.snow15dIn, units, true)}</div></div>
         </div>
         ${
           item.powderQuality
-            ? `<div style="margin-top:8px;font-size:11px;color:#cbd5e1">Quality: <strong>${item.powderQuality.label}</strong> (${item.powderQuality.avgSlr}:1)</div>`
+            ? `<div style="margin-top:8px;font-size:11px;color:var(--color-slate-300)">Quality: <strong>${item.powderQuality.label}</strong> (${item.powderQuality.avgSlr}:1)</div>`
             : ''
         }
       `;
 
       if (metric === 'report24h' || metric === 'report7d') {
         const source = document.createElement('p');
-        source.style.cssText = 'color:#7dd3fc;font-size:12px;margin-top:6px';
+        source.style.cssText = 'color:var(--color-sky-300);font-size:12px;margin-top:6px';
         source.textContent = [metric === 'report24h' ? 'Past 24h' : 'Past 7d', labelText,
           item.timeline.report?.source, item.timeline.last24hTimestamp].join(' · ');
         popupEl.appendChild(source);
@@ -770,13 +786,13 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
       const btn = document.createElement('button');
       btn.textContent = 'Full Forecast →';
       btn.style.cssText =
-        'padding:9px 10px;border-radius:10px;background:#0ea5e9;color:#020617;font-weight:800;font-size:12px;border:none;cursor:pointer;';
+        'padding:9px 10px;border-radius:10px;background:var(--color-sky-500);color:var(--color-slate-950);font-weight:800;font-size:12px;border:none;cursor:pointer;';
       btn.onclick = () => onSelectResortRef.current(item.resort.id);
 
       const zoomBtn = document.createElement('button');
       zoomBtn.textContent = '3D Trails';
       zoomBtn.style.cssText =
-        'padding:9px 10px;border-radius:10px;background:#1e293b;color:#38bdf8;font-weight:700;font-size:11.5px;border:1px solid #334155;cursor:pointer;';
+        'padding:9px 10px;border-radius:10px;background:var(--color-slate-800);color:var(--color-sky-400);font-weight:700;font-size:11.5px;border:1px solid var(--color-slate-700);cursor:pointer;';
       zoomBtn.onclick = () => {
         setBasemap('satellite');
         setTerrain3d(true);
@@ -900,7 +916,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
           <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl p-1">
             {(
               [
-                { id: 'dark', label: 'Dark' },
+                { id: 'canvas', label: theme === 'light' ? 'Light' : 'Dark' },
                 { id: 'satellite', label: 'Satellite' },
                 { id: 'topo', label: 'Topo' },
               ] as const
@@ -1135,7 +1151,10 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
               />
               <div className="flex items-center gap-1.5 mt-1 text-[9.5px] text-slate-400 font-mono-num">
                 <span>Light</span>
-                <div className="flex-1 h-1.5 rounded-full bg-gradient-to-r from-sky-300/60 via-blue-500 via-65% via-indigo-500 to-fuchsia-400" />
+                <div
+                  className="flex-1 h-1.5 rounded-full bg-gradient-to-r from-[#7dd3fc]/60 via-[#3b82f6] via-65% via-[#6366f1] to-[#e879f9]"
+                  style={{ filter: `brightness(${radarBrightness})` }}
+                />
                 <span>Heavy</span>
               </div>
             </div>

@@ -34,8 +34,9 @@ import {
   pctNormalClass,
   snowUnitSuffix,
 } from '../utils/weather.ts';
+import { CHART_GRID, CHART_TEXT, CHART_TOOLTIP, seriesColor } from '../utils/chartColors.ts';
 
-const COMPARE_COLORS = ['#38bdf8', '#c084fc', '#34d399', '#fbbf24'];
+const COMPARE_COLORS = ['#38bdf8', '#c084fc', '#34d399', '#fbbf24'].map(seriesColor);
 
 interface CompareResortsModalProps {
   open: boolean;
@@ -156,16 +157,11 @@ export const CompareResortsModal: React.FC<CompareResortsModalProps> = ({
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 6, right: 8, left: -8, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                    <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={sUnit} width={50} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+                    <XAxis dataKey="date" tick={{ fill: CHART_TEXT, fontSize: 11 }} />
+                    <YAxis tick={{ fill: CHART_TEXT, fontSize: 11 }} unit={sUnit} width={50} />
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#0f172a',
-                        borderColor: '#334155',
-                        borderRadius: 12,
-                        fontSize: 12,
-                      }}
+                      contentStyle={CHART_TOOLTIP}
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     {items.map((item, idx) => (

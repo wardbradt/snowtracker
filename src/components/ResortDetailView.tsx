@@ -76,7 +76,7 @@ import {
   formatWindShort,
   axisLabels,
   MI_TO_KM,
-  snowHeatColor,
+  snowBarColor,
   snowTextClass,
   snowUnitSuffix,
   textInUnits,
@@ -96,6 +96,7 @@ import { LiveOpsAndWebcamsCard } from './LiveOpsAndWebcamsCard.tsx';
 import { useAutoRefresh } from '../utils/useAutoRefresh.ts';
 import { AlertCoverageNotice } from './AlertCoverageNotice.tsx';
 import { DataAge } from './DataAge.tsx';
+import { CHART_GRID, CHART_TEXT, CHART_TOOLTIP, seriesColor } from '../utils/chartColors.ts';
 
 const ResortTrailMapCard = lazy(() => import('./ResortTrailMapCard.tsx').then((m) => ({ default: m.ResortTrailMapCard })));
 
@@ -528,7 +529,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               style={{
                 borderColor: `${firstChair.verdictColor}66`,
                 backgroundColor: `${firstChair.verdictColor}18`,
-                color: firstChair.verdictColor,
+                color: seriesColor(firstChair.verdictColor),
               }}
             >
               {firstChair.verdict}
@@ -823,7 +824,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                           className="w-full rounded-sm transition-all"
                           style={{
                             height: `${barH}%`,
-                            backgroundColor: snowHeatColor(d.snowIn * 2),
+                            backgroundColor: snowBarColor(d.snowIn * 2),
                           }}
                         />
                       </div>
@@ -979,16 +980,16 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               <div className="h-56 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={hourly72} margin={{ top: 8, right: 2, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} {...axisLabels(hourly72.map((h) => h.shortTime), 12)} />
-                    <YAxis yAxisId="left" width={44} tick={{ fill: '#38bdf8', fontSize: 10 }} unit={sUnit} />
-                    <YAxis yAxisId="right" width={44} orientation="right" tick={{ fill: '#22d3ee', fontSize: 10 }} unit={sUnit} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+                    <XAxis dataKey="shortTime" tick={{ fill: CHART_TEXT, fontSize: 10 }} {...axisLabels(hourly72.map((h) => h.shortTime), 12)} />
+                    <YAxis yAxisId="left" width={44} tick={{ fill: seriesColor('#38bdf8'), fontSize: 10 }} unit={sUnit} />
+                    <YAxis yAxisId="right" width={44} orientation="right" tick={{ fill: seriesColor('#22d3ee'), fontSize: 10 }} unit={sUnit} />
                     <Tooltip
-                      contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }}
+                      contentStyle={CHART_TOOLTIP}
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar yAxisId="left" dataKey="snowDisp" name={`Hourly Snow (${units === 'metric' ? 'cm' : 'in'})`} fill="#0ea5e9" radius={[3, 3, 0, 0]} />
-                    <Area yAxisId="right" type="monotone" dataKey="cumSnowDisp" name={`Cumulative (${units === 'metric' ? 'cm' : 'in'})`} stroke="#22d3ee" fill="#22d3ee" fillOpacity={0.14} strokeWidth={2} />
+                    <Bar yAxisId="left" dataKey="snowDisp" name={`Hourly Snow (${units === 'metric' ? 'cm' : 'in'})`} fill={seriesColor('#0ea5e9')} radius={[3, 3, 0, 0]} />
+                    <Area yAxisId="right" type="monotone" dataKey="cumSnowDisp" name={`Cumulative (${units === 'metric' ? 'cm' : 'in'})`} stroke={seriesColor('#22d3ee')} fill={seriesColor('#22d3ee')} fillOpacity={0.14} strokeWidth={2} />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
@@ -1006,12 +1007,12 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               <div className="h-56 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={hourly72} margin={{ top: 8, right: 2, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} {...axisLabels(hourly72.map((h) => h.shortTime), 12)} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+                    <XAxis dataKey="shortTime" tick={{ fill: CHART_TEXT, fontSize: 10 }} {...axisLabels(hourly72.map((h) => h.shortTime), 12)} />
                     <YAxis
                       yAxisId="elev"
                       width={40}
-                      tick={{ fill: '#94a3b8', fontSize: 10 }}
+                      tick={{ fill: CHART_TEXT, fontSize: 10 }}
                       tickFormatter={(v: number) =>
                         units === 'metric' ? `${v}m` : `${(v / 1000).toFixed(0)}k`
                       }
@@ -1020,16 +1021,16 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                         (max: number) => Math.max(max, summitElevDisp) + (units === 'metric' ? 300 : 1000),
                       ]}
                     />
-                    <YAxis yAxisId="temp" width={32} orientation="right" tick={{ fill: '#fb7185', fontSize: 10 }} unit="°" />
+                    <YAxis yAxisId="temp" width={32} orientation="right" tick={{ fill: seriesColor('#fb7185'), fontSize: 10 }} unit="°" />
                     <Tooltip
-                      contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }}
+                      contentStyle={CHART_TOOLTIP}
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <ReferenceLine yAxisId="elev" y={baseElevDisp} stroke="#34d399" strokeDasharray="4 4" label={{ value: bandLabel(resort, 'base', units), fill: '#34d399', fontSize: 10, position: 'insideBottomLeft' }} />
-                    <ReferenceLine yAxisId="elev" y={summitElevDisp} stroke="#a78bfa" strokeDasharray="4 4" label={{ value: bandLabel(resort, 'summit', units), fill: '#a78bfa', fontSize: 10, position: 'insideTopLeft' }} />
-                    <Area yAxisId="elev" type="monotone" dataKey="snowLevelDisp" name={`Snow Level (${units === 'metric' ? 'm' : 'ft'})`} stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.12} strokeWidth={2} />
-                    <Line yAxisId="temp" type="monotone" dataKey="wetBulbDisp" name={`Wet-Bulb (${units === 'metric' ? '°C' : '°F'})`} stroke="#22d3ee" dot={false} strokeWidth={1.8} />
-                    <Line yAxisId="temp" type="monotone" dataKey="tempDisp" name={`Air Temp (${units === 'metric' ? '°C' : '°F'})`} stroke="#fb7185" dot={false} strokeWidth={1.3} strokeDasharray="3 3" />
+                    <ReferenceLine yAxisId="elev" y={baseElevDisp} stroke={seriesColor('#34d399')} strokeDasharray="4 4" label={{ value: bandLabel(resort, 'base', units), fill: seriesColor('#34d399'), fontSize: 10, position: 'insideBottomLeft' }} />
+                    <ReferenceLine yAxisId="elev" y={summitElevDisp} stroke={seriesColor('#a78bfa')} strokeDasharray="4 4" label={{ value: bandLabel(resort, 'summit', units), fill: seriesColor('#a78bfa'), fontSize: 10, position: 'insideTopLeft' }} />
+                    <Area yAxisId="elev" type="monotone" dataKey="snowLevelDisp" name={`Snow Level (${units === 'metric' ? 'm' : 'ft'})`} stroke={seriesColor('#38bdf8')} fill={seriesColor('#38bdf8')} fillOpacity={0.12} strokeWidth={2} />
+                    <Line yAxisId="temp" type="monotone" dataKey="wetBulbDisp" name={`Wet-Bulb (${units === 'metric' ? '°C' : '°F'})`} stroke={seriesColor('#22d3ee')} dot={false} strokeWidth={1.8} />
+                    <Line yAxisId="temp" type="monotone" dataKey="tempDisp" name={`Air Temp (${units === 'metric' ? '°C' : '°F'})`} stroke={seriesColor('#fb7185')} dot={false} strokeWidth={1.3} strokeDasharray="3 3" />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
@@ -1195,14 +1196,14 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={hourly72} margin={{ top: 5, right: 12, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="shortTime" tick={{ fill: '#8391a7', fontSize: 10 }} {...axisLabels(hourly72.map((h) => h.shortTime), 12)} />
-                  <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={wUnit} />
-                  <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+                  <XAxis dataKey="shortTime" tick={{ fill: CHART_TEXT, fontSize: 10 }} {...axisLabels(hourly72.map((h) => h.shortTime), 12)} />
+                  <YAxis tick={{ fill: CHART_TEXT, fontSize: 11 }} unit={wUnit} />
+                  <Tooltip contentStyle={CHART_TOOLTIP} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <ReferenceLine y={windHoldRefLine} stroke="#f59e0b" strokeDasharray="3 3" label={{ value: resort.isCustom ? 'Strong wind' : 'Wind Hold Zone', fill: '#f59e0b', fontSize: 10, position: 'insideTopRight' }} />
-                  <Line type="monotone" dataKey="windDisp" name={`Sustained, average of the models (${units === 'metric' ? 'km/h' : 'mph'})`} stroke="#818cf8" dot={false} strokeWidth={2} />
-                  <Line type="monotone" dataKey="gustDisp" name={`Strongest gust of any model (${units === 'metric' ? 'km/h' : 'mph'})`} stroke="#f59e0b" dot={false} strokeWidth={1.5} strokeDasharray="4 2" />
+                  <ReferenceLine y={windHoldRefLine} stroke={seriesColor('#f59e0b')} strokeDasharray="3 3" label={{ value: resort.isCustom ? 'Strong wind' : 'Wind Hold Zone', fill: seriesColor('#f59e0b'), fontSize: 10, position: 'insideTopRight' }} />
+                  <Line type="monotone" dataKey="windDisp" name={`Sustained, average of the models (${units === 'metric' ? 'km/h' : 'mph'})`} stroke={seriesColor('#818cf8')} dot={false} strokeWidth={2} />
+                  <Line type="monotone" dataKey="gustDisp" name={`Strongest gust of any model (${units === 'metric' ? 'km/h' : 'mph'})`} stroke={seriesColor('#f59e0b')} dot={false} strokeWidth={1.5} strokeDasharray="4 2" />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -1427,7 +1428,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full" style={{ backgroundColor: m.color }} />
+                    <span className="w-3 h-3 rounded-full" style={{ backgroundColor: seriesColor(m.color) }} />
                     <span className="font-bold text-white text-sm">{m.name}</span>
                   </div>
                   <span className="font-mono-num text-lg font-extrabold text-cyan-300">
@@ -1464,10 +1465,10 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={cumulativeModelChartData} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="day" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                  <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} unit={sUnit} />
-                  <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+                  <XAxis dataKey="day" tick={{ fill: CHART_TEXT, fontSize: 11 }} />
+                  <YAxis tick={{ fill: CHART_TEXT, fontSize: 11 }} unit={sUnit} />
+                  <Tooltip contentStyle={CHART_TOOLTIP} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   {models.map((m) => (
                     <Line
@@ -1475,7 +1476,7 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       type="monotone"
                       dataKey={m.id}
                       name={m.shortName}
-                      stroke={m.color}
+                      stroke={seriesColor(m.color)}
                       strokeWidth={m.id === 'apex' ? 3.5 : 1.8}
                       strokeDasharray={m.id === 'apex' ? undefined : '4 2'}
                       dot={{ r: m.id === 'apex' ? 3 : 2 }}
@@ -1506,9 +1507,9 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                 <tbody className="divide-y divide-slate-800/70 font-mono-num text-xs">
                   {models.map((m) => (
                     <tr key={m.id} className={m.id === 'apex' ? 'bg-cyan-500/10 font-bold' : 'hover:bg-slate-800/40'}>
-                      <td className={`py-3 px-3 sm:px-4 font-sans sticky left-0 z-10 ${m.id === 'apex' ? 'bg-[#0c2132]' : 'bg-slate-900'}`}>
+                      <td className={`py-3 px-3 sm:px-4 font-sans sticky left-0 z-10 ${m.id === 'apex' ? 'bg-apex-row' : 'bg-slate-900'}`}>
                         <div className="flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: seriesColor(m.color) }} />
                           <span className="text-slate-100 whitespace-nowrap">{m.shortName || m.name}</span>
                         </div>
                       </td>
@@ -1677,11 +1678,11 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={hourlyStakeData} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                        <XAxis dataKey="time" tick={{ fill: '#94a3b8', fontSize: 10 }} {...axisLabels(hourlyStakeData.map((h) => h.time), 12)} />
-                        <YAxis tick={{ fill: '#38bdf8', fontSize: 11 }} unit={sUnit} domain={['dataMin - 2', 'dataMax + 2']} />
-                        <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
-                        <Area type="monotone" dataKey="depth" name={`Hourly Snow Depth (${units === 'metric' ? 'cm' : 'in'})`} stroke="#22d3ee" fill="#22d3ee" fillOpacity={0.2} strokeWidth={2.5} />
+                        <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+                        <XAxis dataKey="time" tick={{ fill: CHART_TEXT, fontSize: 10 }} {...axisLabels(hourlyStakeData.map((h) => h.time), 12)} />
+                        <YAxis tick={{ fill: seriesColor('#38bdf8'), fontSize: 11 }} unit={sUnit} domain={['dataMin - 2', 'dataMax + 2']} />
+                        <Tooltip contentStyle={CHART_TOOLTIP} />
+                        <Area type="monotone" dataKey="depth" name={`Hourly Snow Depth (${units === 'metric' ? 'cm' : 'in'})`} stroke={seriesColor('#22d3ee')} fill={seriesColor('#22d3ee')} fillOpacity={0.2} strokeWidth={2.5} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -1733,15 +1734,15 @@ export const ResortDetailView: React.FC<ResortDetailViewProps> = ({
                       data={snotelHistoryChartData}
                       margin={{ top: 8, right: 2, left: 0, bottom: 0 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                      <XAxis dataKey="shortDate" tick={{ fill: '#94a3b8', fontSize: 10 }} />
-                      <YAxis yAxisId="depth" width={36} tick={{ fill: '#38bdf8', fontSize: 10 }} unit={sUnit} />
-                      <YAxis yAxisId="swe" width={36} orientation="right" tick={{ fill: '#34d399', fontSize: 10 }} unit={sUnit} />
-                      <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 12, fontSize: 12 }} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+                      <XAxis dataKey="shortDate" tick={{ fill: CHART_TEXT, fontSize: 10 }} />
+                      <YAxis yAxisId="depth" width={36} tick={{ fill: seriesColor('#38bdf8'), fontSize: 10 }} unit={sUnit} />
+                      <YAxis yAxisId="swe" width={36} orientation="right" tick={{ fill: seriesColor('#34d399'), fontSize: 10 }} unit={sUnit} />
+                      <Tooltip contentStyle={CHART_TOOLTIP} />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Area yAxisId="depth" type="monotone" dataKey="snowDepthDisp" name={`Snow Depth (${units === 'metric' ? 'cm' : 'in'})`} stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.18} strokeWidth={2.5} />
-                      <Line yAxisId="swe" type="monotone" dataKey="sweDisp" name={`SWE (${units === 'metric' ? 'cm' : 'in'})`} stroke="#34d399" strokeWidth={2} dot={false} />
-                      <Line yAxisId="swe" type="monotone" dataKey="medianSweDisp" name="30-Yr Median SWE" stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={1.8} dot={false} />
+                      <Area yAxisId="depth" type="monotone" dataKey="snowDepthDisp" name={`Snow Depth (${units === 'metric' ? 'cm' : 'in'})`} stroke={seriesColor('#38bdf8')} fill={seriesColor('#38bdf8')} fillOpacity={0.18} strokeWidth={2.5} />
+                      <Line yAxisId="swe" type="monotone" dataKey="sweDisp" name={`SWE (${units === 'metric' ? 'cm' : 'in'})`} stroke={seriesColor('#34d399')} strokeWidth={2} dot={false} />
+                      <Line yAxisId="swe" type="monotone" dataKey="medianSweDisp" name="30-Yr Median SWE" stroke={seriesColor('#94a3b8')} strokeDasharray="4 4" strokeWidth={1.8} dot={false} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 </div>

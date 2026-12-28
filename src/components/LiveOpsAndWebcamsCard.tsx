@@ -276,9 +276,9 @@ export const LiveOpsAndWebcamsCard: React.FC<LiveOpsAndWebcamsCardProps> = ({
                   <span
                     className={`absolute top-2 left-2 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md backdrop-blur-md border ${
                       cam.category === 'snow-stake'
-                        ? 'bg-cyan-500/80 text-slate-950 border-cyan-300'
+                        ? 'bg-cyan-500 text-slate-950 border-cyan-300'
                         : cam.category === 'highway'
-                        ? 'bg-amber-500/80 text-slate-950 border-amber-300'
+                        ? 'bg-amber-500 text-slate-950 border-amber-300'
                         : 'bg-slate-950/75 text-sky-300 border-slate-700'
                     }`}
                   >

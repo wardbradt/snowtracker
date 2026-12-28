@@ -34,7 +34,7 @@ import {
   formatTemp,
   formatWindShort,
   pctNormalClass,
-  snowHeatColor,
+  snowBarColor,
   snowTextClass,
   byMostSnow,
   formatSnowRange,
@@ -787,7 +787,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                                   className="w-full rounded-t-sm"
                                   style={{
                                     height: `${hPct}%`,
-                                    backgroundColor: snowHeatColor(d.snowIn === null ? null : snow * 2),
+                                    backgroundColor: snowBarColor(d.snowIn === null ? null : snow * 2),
                                   }}
                                 />
                               </div>

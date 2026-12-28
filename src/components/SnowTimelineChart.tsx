@@ -49,36 +49,9 @@ function bracketSum(days: SnowTimelineDay[], field: 'snowIn' | 'summitSnowIn'): 
   return completeSum(days.map((d) => d[field]));
 }
 
-function bracketTotalColor(totalIn: number, isPast: boolean): string {
-  if (totalIn >= 6) return isPast ? '#d97724' : '#eb8327';
-  if (totalIn >= 1) return isPast ? '#5588c2' : '#4f96e8';
-  return '#8391a7';
-}
-
-function barFillColor(snowIn: number, isPast: boolean): string {
-  const rounded = Math.round(snowIn);
-  if (rounded >= 6) return isPast ? '#865327' : '#e07a24';
-  if (rounded >= 1) return isPast ? '#355c87' : '#4a8dd8';
-  return 'transparent';
-}
-
-function summitCapColor(summitIn: number, isPast: boolean): string {
-  const rounded = Math.round(summitIn);
-  if (rounded >= 6) return isPast ? 'rgba(217, 130, 54, 0.36)' : 'rgba(245, 158, 11, 0.42)';
-  return isPast ? 'rgba(102, 153, 204, 0.34)' : 'rgba(125, 211, 252, 0.42)';
-}
-
-function summitCapTopBorder(summitIn: number, isPast: boolean): string {
-  const rounded = Math.round(summitIn);
-  if (rounded >= 6) return isPast ? 'rgba(245, 158, 11, 0.7)' : 'rgba(253, 186, 116, 0.9)';
-  return isPast ? 'rgba(147, 197, 253, 0.65)' : 'rgba(186, 230, 253, 0.9)';
-}
-
-function barLabelColor(snowIn: number, isPast: boolean): string {
-  const rounded = Math.round(snowIn);
-  if (rounded >= 6) return isPast ? '#cf7b34' : '#f28c33';
-  if (rounded >= 1) return isPast ? '#6699cc' : '#63a4ee';
-  return '#cbd5e1';
+/** The colors are in index.css, because they differ between light and dark mode. */
+function snowColor(part: 'total' | 'label' | 'bar' | 'cap' | 'edge', inches: number, isPast: boolean): string {
+  return `var(--snow-${part}-${Math.round(inches) >= 6 ? 'deep' : 'some'}-${isPast ? 'past' : 'next'})`;
 }
 
 const BracketHeader: React.FC<{
@@ -88,7 +61,8 @@ const BracketHeader: React.FC<{
   isPast: boolean;
   units: UnitSystem;
 }> = ({ label, midTotalIn, summitTotalIn, isPast, units }) => {
-  const color = bracketTotalColor(Math.round(midTotalIn ?? 0), isPast);
+  const total = Math.round(midTotalIn ?? 0);
+  const color = total >= 1 ? snowColor('total', total, isPast) : 'var(--color-slate-500)';
   const midDisp = midTotalIn === null ? null : convertSnowInt(midTotalIn, units);
   const sumDisp = summitTotalIn === null ? null : convertSnowInt(summitTotalIn, units);
   const showSummit = midDisp !== null && sumDisp !== null && sumDisp > midDisp;
@@ -205,7 +179,7 @@ const DayBarStrip: React.FC<{
               )}
               <span
                 className="text-[10px] sm:text-[11px] font-mono-num font-semibold leading-none mb-1"
-                style={{ color: barLabelColor(mid, isPast) }}
+                style={{ color: midVal >= 1 ? snowColor('label', mid, isPast) : 'var(--color-slate-300)' }}
               >
                 {d.snowIn === null ? '—' : midDisp}
               </span>
@@ -217,8 +191,8 @@ const DayBarStrip: React.FC<{
                       className="w-full transition-all"
                       style={{
                         height: `${capPx}px`,
-                        backgroundColor: summitCapColor(sumVal, isPast),
-                        borderTop: `1.5px solid ${summitCapTopBorder(sumVal, isPast)}`,
+                        backgroundColor: snowColor('cap', sumVal, isPast),
+                        borderTop: `1.5px solid ${snowColor('edge', sumVal, isPast)}`,
                       }}
                     />
                   )}
@@ -227,7 +201,7 @@ const DayBarStrip: React.FC<{
                       className="w-full transition-all"
                       style={{
                         height: `${midPx}px`,
-                        backgroundColor: barFillColor(mid, isPast),
+                        backgroundColor: midVal >= 1 ? snowColor('bar', mid, isPast) : 'transparent',
                       }}
                     />
                   )}
@@ -342,12 +316,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
   const barHeight = compact ? 42 : 56;
 
   const last24Rounded = Math.round(last24hIn ?? 0);
-  const last24Color =
-    last24Rounded >= 6
-      ? '#eb8327'
-      : last24Rounded >= 1
-      ? '#4f96e8'
-      : '#cbd5e1';
+  const last24Color = last24Rounded >= 1 ? snowColor('total', last24Rounded, false) : 'var(--color-slate-300)';
 
   return (
     <div className="space-y-1.5">
@@ -435,7 +404,7 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
           }}
           className="w-full overflow-x-auto no-scrollbar scroll-touch rounded-xl"
         >
-          <div className="min-w-[820px] sm:min-w-[900px] rounded-xl bg-[#111318] border border-slate-800/90 overflow-hidden grid grid-cols-[1fr_114px_1fr] sm:grid-cols-[1fr_154px_1fr] items-stretch">
+          <div className="min-w-[820px] sm:min-w-[900px] rounded-xl bg-timeline border border-slate-800/90 overflow-hidden grid grid-cols-[1fr_114px_1fr] sm:grid-cols-[1fr_154px_1fr] items-stretch">
             {/* LEFT HALF: PAST 15 DAYS */}
             <div className="relative px-2 sm:px-3.5 py-2 sm:py-2.5 flex flex-col justify-between overflow-hidden">
               <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center">
@@ -488,13 +457,13 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
             {/* CENTER ANCHOR: LAST 24 HOURS + MID/SUMMIT KEY */}
             <div
               ref={centerRef}
-              className="bg-[#050608] border-x border-slate-800/90 px-2 sm:px-2.5 py-2 sm:py-2.5 flex flex-col items-center justify-between text-center"
+              className="bg-timeline-report border-x border-slate-800/90 px-2 sm:px-2.5 py-2 sm:py-2.5 flex flex-col items-center justify-between text-center"
             >
               <div className="text-[10px] sm:text-xs font-bold text-slate-100 tracking-tight whitespace-nowrap">
                 24h Report
               </div>
 
-              <div className="w-full my-1 py-1.5 sm:py-2 rounded-lg bg-[#161920] border border-slate-800/80 flex items-center justify-center">
+              <div className="w-full my-1 py-1.5 sm:py-2 rounded-lg bg-timeline-total border border-slate-800/80 flex items-center justify-center">
                 <span
                   className="text-2xl sm:text-[32px] font-extrabold font-mono-num leading-none"
                   style={{ color: last24Color }}
@@ -519,14 +488,14 @@ export const SnowTimelineChart: React.FC<SnowTimelineChartProps> = ({
                     className="inline-flex items-center gap-0.5 sm:gap-1"
                     title={`Solid bar: Mid-Mtn (${formatElevation(midElevationFt, units)})`}
                   >
-                    <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-[#4a8dd8]" />
+                    <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-(--snow-bar-some-next)" />
                     {formatElevationShort(midElevationFt, units)}
                   </span>
                   <span
                     className="inline-flex items-center gap-0.5 sm:gap-1"
                     title={`Translucent cap: Summit (${formatElevation(summitElevationFt, units)})`}
                   >
-                    <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-sky-300/40 border-t border-sky-200" />
+                    <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-(--snow-cap-some-next) border-t border-(--snow-edge-some-next)" />
                     {formatElevationShort(summitElevationFt, units)}
                   </span>
                 </div>

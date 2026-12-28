@@ -224,6 +224,12 @@ export function snowHeatColor(inches: number | null): string {
   return '#1e293b';
 }
 
+/** For bars on a card. The darkest two colors of the pins would stand out most on white, for the least snow. */
+export function snowBarColor(inches: number | null): string {
+  if (inches === null || inches >= 2) return snowHeatColor(inches);
+  return inches >= 0.5 ? 'var(--color-slate-700)' : 'var(--color-slate-800)';
+}
+
 export function snowTextClass(inches: number | null): string {
   if (inches === null) return 'text-slate-500';
   if (inches >= 20) return 'text-fuchsia-300';

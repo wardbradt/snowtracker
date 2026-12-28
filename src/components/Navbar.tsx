@@ -3,16 +3,19 @@ import {
   Bell,
   Compass,
   Map as MapIcon,
+  Moon,
   Mountain,
   Newspaper,
   Search,
   ShieldAlert,
   Snowflake,
+  Sun,
   X,
 } from 'lucide-react';
 import type { CustomLocationResult } from '../../shared/types.ts';
 import { searchResorts } from '../utils/searchResorts.ts';
 import { searchCustomLocations } from '../api.ts';
+import { useTheme } from '../context/ThemeContext.tsx';
 import { useUnits } from '../context/UnitsContext.tsx';
 import { formatElevation } from '../utils/weather.ts';
 
@@ -38,6 +41,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAlerts,
 }) => {
   const { units, toggleUnits } = useUnits();
+  const { theme, toggleTheme } = useTheme();
+  const otherTheme = theme === 'dark' ? 'light' : 'dark';
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -219,7 +224,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#070d1b]/92 backdrop-blur-md pt-safe">
+      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-bar/92 backdrop-blur-md pt-safe">
         <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-3">
           {/* Mobile Expandable Full-Width Search Mode */}
           {mobileSearchOpen ? (
@@ -274,9 +279,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="flex items-center gap-2.5 group shrink-0 cursor-pointer"
               >
                 <div className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 group-hover:scale-105 transition">
-                  <Mountain className="w-4 h-4 md:w-5 md:h-5 text-white" />
+                  <Mountain className="w-4 h-4 md:w-5 md:h-5 text-[#fff]" />
                 </div>
-                <div className="text-left leading-tight max-[340px]:hidden">
+                <div className="text-left leading-tight max-[359px]:hidden">
                   <div className="flex items-center gap-1.5">
                     <span className="font-extrabold tracking-tight text-white text-base">
                       WardSnow
@@ -314,7 +319,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </nav>
 
               {/* Right Actions: Search + Powder Alerts */}
-              <div className="flex items-center gap-2 justify-end">
+              <div className="flex items-center gap-2 max-[400px]:gap-1 justify-end min-w-0">
                 {/* Mobile Search Icon Button */}
                 <button
                   onClick={() => setMobileSearchOpen(true)}
@@ -325,7 +330,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
 
                 {/* Desktop Inline Search */}
-                <div ref={boxRef} className="relative hidden xl:block w-60 2xl:w-72">
+                <div ref={boxRef} className="relative hidden xl:block min-w-0 w-60 2xl:w-72">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
@@ -359,25 +364,34 @@ export const Navbar: React.FC<NavbarProps> = ({
                   )}
                 </div>
 
-                {/* Imperial / Metric Unit Toggle */}
+                {/* Imperial / Metric Unit Toggle. Narrow phones only have room for the unit in use. */}
                 <button
                   onClick={toggleUnits}
-                  className="flex items-center justify-center h-10 md:h-auto px-2.5 md:py-2 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-sky-500/60 active:bg-slate-800 text-xs font-mono-num font-bold transition cursor-pointer shrink-0"
+                  className="flex items-center justify-center min-w-10 h-10 md:h-auto px-2.5 md:py-2 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-sky-500/60 active:bg-slate-800 text-xs font-mono-num font-bold transition cursor-pointer shrink-0"
                   title={units === 'imperial' ? 'Switch to Metric (cm, m, °C, km/h)' : 'Switch to Imperial (in, ft, °F, mph)'}
                   aria-label="Toggle measurement units"
                 >
-                  <span className={units === 'imperial' ? 'text-sky-300' : 'text-slate-500'}>
+                  <span className={units === 'imperial' ? 'text-sky-300' : 'text-slate-500 max-[400px]:hidden'}>
                     in
                   </span>
-                  <span className="text-slate-500 mx-1">/</span>
-                  <span className={units === 'metric' ? 'text-cyan-300' : 'text-slate-500'}>
+                  <span className="text-slate-500 mx-1 max-[400px]:hidden">/</span>
+                  <span className={units === 'metric' ? 'text-cyan-300' : 'text-slate-500 max-[400px]:hidden'}>
                     cm
                   </span>
                 </button>
 
                 <button
+                  onClick={toggleTheme}
+                  className="flex items-center justify-center w-10 h-10 md:h-9 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-sky-500/60 active:bg-slate-800 text-slate-300 transition cursor-pointer shrink-0"
+                  title={`Switch to ${otherTheme} mode`}
+                  aria-label={`Switch to ${otherTheme} mode`}
+                >
+                  {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                </button>
+
+                <button
                   onClick={onOpenAlerts}
-                  className="relative flex items-center justify-center gap-1.5 min-w-[40px] h-10 md:h-auto px-2.5 md:px-3 md:py-2 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-sky-500/60 active:bg-slate-800 text-slate-200 text-sm font-medium transition cursor-pointer shrink-0"
+                  className="relative flex items-center justify-center gap-1.5 min-w-[40px] h-10 md:h-auto px-2.5 max-[400px]:px-2 md:px-3 md:py-2 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-sky-500/60 active:bg-slate-800 text-slate-200 text-sm font-medium transition cursor-pointer shrink-0"
                   title="Powder Alerts"
                   aria-label="Powder Alerts"
                 >
@@ -398,7 +412,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Mobile Fixed Bottom Tab Bar (Thumb-Reachable, All 4 Tabs Always Visible) */}
       <nav
         aria-label="Primary mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#070d1b]/95 backdrop-blur-xl border-t border-slate-800/90 pb-safe shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-bar/95 backdrop-blur-xl border-t border-slate-800/90 pb-safe shadow-[0_-8px_24px_var(--bar-shadow)]"
       >
         <div className="grid grid-cols-4 h-15 px-1">
           {navItems.map((item) => {
@@ -412,7 +426,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }`}
               >
                 {active && (
-                  <span className="absolute top-0 inset-x-4 h-[2px] rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" />
+                  <span className="absolute top-0 inset-x-4 h-[2px] rounded-full bg-sky-400 shadow-[0_0_8px_var(--color-sky-400)]" />
                 )}
                 <div
                   className={`p-1 rounded-lg transition ${

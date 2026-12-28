@@ -23,6 +23,7 @@ import {
   axisLabels,
   snowUnitSuffix,
 } from '../utils/weather.ts';
+import { CHART_GRID, CHART_TEXT, CHART_TOOLTIP, seriesColor } from '../utils/chartColors.ts';
 
 interface EnsembleProbabilityCardProps {
   ensembleDaily: EnsembleDayProbability[];
@@ -194,24 +195,19 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
         <div className="h-52">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 6, right: 8, left: -4, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 10 }} {...axisLabels(chartData.map((d) => d.label), 2)} />
-              <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} unit={sUnit} width={44} />
+              <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
+              <XAxis dataKey="label" tick={{ fill: CHART_TEXT, fontSize: 10 }} {...axisLabels(chartData.map((d) => d.label), 2)} />
+              <YAxis tick={{ fill: CHART_TEXT, fontSize: 10 }} unit={sUnit} width={44} />
               <Tooltip
-                contentStyle={{
-                  backgroundColor: '#0f172a',
-                  borderColor: '#334155',
-                  borderRadius: 12,
-                  fontSize: 12,
-                }}
+                contentStyle={CHART_TOOLTIP}
               />
               <Legend wrapperStyle={{ fontSize: 11 }} />
               <Area
                 type="monotone"
                 dataKey="p90"
                 name={`P90 Upside (${sUnit})`}
-                stroke="#c084fc"
-                fill="#c084fc"
+                stroke={seriesColor('#c084fc')}
+                fill={seriesColor('#c084fc')}
                 fillOpacity={0.14}
                 strokeWidth={1.5}
                 strokeDasharray="3 3"
@@ -220,7 +216,7 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
                 type="monotone"
                 dataKey="p50"
                 name={`P50 Median (${sUnit})`}
-                stroke="#22d3ee"
+                stroke={seriesColor('#22d3ee')}
                 strokeWidth={2.5}
                 dot={{ r: 2.5 }}
               />
@@ -228,7 +224,7 @@ export const EnsembleProbabilityCard: React.FC<EnsembleProbabilityCardProps> = (
                 type="monotone"
                 dataKey="p10"
                 name={`P10 Low (${sUnit})`}
-                stroke="#8391a7"
+                stroke={seriesColor('#8391a7')}
                 strokeWidth={1.5}
                 dot={false}
               />
